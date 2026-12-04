@@ -1,14 +1,6 @@
-//! What a press on the drawing does while no point is asked for (no command
-//! running, or "Select objects"), by the selection style.
-//!
-//! - Click clears (the default): a drag makes a box, Window to the right and
-//!   Crossing to the left; a click reports what it hit, and a click on
-//!   nothing with no command running clears the selection (the app does
-//!   that).
-//! - Window and lasso: a click on nothing starts a box that the next click closes
-//!   (an implied window), and a drag draws a lasso: Window when it sets off
-//!   to the right, Crossing to the left; Space cycles Window, Crossing and
-//!   Fence while it is drawn. Esc drops either.
+//! Empty-space selection while idle or at a Select objects prompt.
+//! The pick mode chooses which gestures start a selection area. Lasso
+//! changes the shape of a held drag. Two clicks always draw a rectangle.
 
 use egui::{Key, Modifiers, PointerButton, Rect, Response, Ui};
 use loricad_core::block::DynamicItem;
@@ -22,15 +14,23 @@ use crate::select::Region;
 /// Pointer moves shorter than this (screen points) add no point to a lasso.
 const LASSO_STEP_PX: f32 = 3.0;
 
-/// How a click on nothing and a drag select (Settings, Display).
+/// How the corners of a selection area are entered.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum SelectionStyle {
-    /// A click on nothing clears the selection; a drag makes a box.
+#[repr(u8)]
+pub enum PickMode {
+    TwoClicks = 0,
     #[default]
-    ClickClears,
-    /// A click on nothing starts a window, a drag draws a lasso.
-    WindowLasso,
+    Drag = 1,
+    Both = 2,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct SelectionOptions {
+    pub mode: PickMode,
+    /// Use a freehand outline for a held drag.
+    pub lasso: bool,
 }
 
 /// What a lasso selects.
@@ -51,7 +51,7 @@ impl LassoKind {
     }
 }
 
-/// A window or lasso under way (the window and lasso style).
+/// A window waiting for its other corner, or a freehand drag.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Pending {
     /// An implied window from this corner to the pointer.
@@ -85,13 +85,13 @@ pub(super) struct Press {
 }
 
 impl View {
-    /// How a click on nothing and a drag select from now on. A change drops
-    /// what is under way.
-    pub fn set_selection_style(&mut self, style: SelectionStyle) {
-        if style != self.selection_style {
-            self.selection_style = style;
-            self.pending = None;
-            self.drag = None;
+    /// A change of selection options drops any gesture in progress.
+    pub fn set_selection_options(&mut self, options: SelectionOptions) {
+        if options != self.selection_options {
+            self.selection_options = options;
+            if self.selection_pending() {
+                self.cancel_selection_gesture();
+            }
         }
     }
 
@@ -105,31 +105,38 @@ impl View {
         self.schema_pick = pick;
     }
 
-    /// Whether an implied window or a lasso is under way.
+    /// Whether a selection area is under way.
     pub fn selection_pending(&self) -> bool {
-        self.pending.is_some()
+        self.pending.is_some() || self.drag.is_some()
+    }
+
+    fn cancel_selection_gesture(&mut self) {
+        self.pending = None;
+        self.drag = None;
+        // The rest of a held drag starts nothing new.
+        self.press_taken = true;
     }
 
     /// The keys of a selection under way, taken before the app's own: Esc
     /// drops it, and Space cycles a lasso between Window, Crossing and Fence.
     pub fn take_selection_keys(&mut self, ctx: &egui::Context) {
         self.take_twist_keys(ctx);
-        let Some(pending) = &mut self.pending else {
+        if !self.selection_pending() {
             return;
-        };
-        let mut dropped = false;
-        ctx.input_mut(|i| {
-            dropped = i.consume_key(Modifiers::NONE, Key::Escape);
-            if let Pending::Lasso { kind, .. } = pending {
+        }
+        let dropped = ctx.input_mut(|i| {
+            if i.consume_key(Modifiers::NONE, Key::Escape) {
+                return true;
+            }
+            if let Some(Pending::Lasso { kind, .. }) = &mut self.pending {
                 if i.consume_key(Modifiers::NONE, Key::Space) {
                     *kind = Some(kind.unwrap_or(LassoKind::Window).next());
                 }
             }
+            false
         });
         if dropped {
-            self.pending = None;
-            // The rest of a held drag starts nothing new.
-            self.press_taken = true;
+            self.cancel_selection_gesture();
         }
     }
 
@@ -142,10 +149,46 @@ impl View {
         document: &Document,
         press: Press,
     ) -> Selected {
-        match self.selection_style {
-            SelectionStyle::ClickClears => self.box_frame(ui, response, rect, document, press),
-            SelectionStyle::WindowLasso => self.lasso_frame(ui, response, rect, document, press),
+        let mode = self.selection_options.mode;
+        let clicked = response.clicked_by(PointerButton::Primary) && !press.taken;
+        let released = response.drag_stopped_by(PointerButton::Primary) && !press.taken;
+        let cursor = ui.input(|i| i.pointer.latest_pos());
+        let mut out = Selected::default();
+        if let Some(Pending::Window(corner)) = self.pending {
+            if let Some(to) = cursor.filter(|_| clicked || (mode == PickMode::Both && released)) {
+                self.pending = None;
+                out.region = Some(RegionSelect {
+                    region: box_region(corner, self.camera.screen_to_world(to, rect), &self.camera),
+                    remove: press.shift,
+                });
+            }
+            return out;
         }
+
+        if mode != PickMode::TwoClicks {
+            let dragging = response.dragged_by(PointerButton::Primary)
+                && !press.taken
+                && self.drag_owned(ui, rect);
+            if self.selection_options.lasso {
+                out.region = self.lasso_drag(ui, rect, cursor, dragging, released, press.shift);
+            } else {
+                out.region = self.box_drag(ui, rect, cursor, dragging, released, press.shift);
+            }
+        }
+        if let Some(at) = press.cursor.filter(|_| clicked) {
+            let (entity, item) = self.pick_all(document, rect, at, press.tolerance);
+            if entity.is_none() && item.is_none() && mode != PickMode::Drag {
+                self.pending = Some(Pending::Window(at));
+                out.started_window = true;
+            } else {
+                out.click = Some(Click {
+                    entity,
+                    item,
+                    remove: press.shift,
+                });
+            }
+        }
+        out
     }
 
     /// What a click at `at` hits: an object, and in the Block Editor a
@@ -179,31 +222,16 @@ impl View {
                 .is_some_and(|p| rect.contains(p) && !self.blocked(p))
     }
 
-    /// Click clears: a click reports what it hit, a drag makes a box.
-    fn box_frame(
+    fn box_drag(
         &mut self,
         ui: &Ui,
-        response: &Response,
         rect: Rect,
-        document: &Document,
-        press: Press,
-    ) -> Selected {
-        let mut out = Selected::default();
-        if response.clicked_by(PointerButton::Primary) && !press.taken {
-            out.click = press.cursor.map(|c| {
-                let (entity, item) = self.pick_all(document, rect, c, press.tolerance);
-                Click {
-                    entity,
-                    remove: press.shift,
-                    item,
-                }
-            });
-        }
-        if response.dragged_by(PointerButton::Primary) && !press.taken && self.drag_owned(ui, rect)
-        {
-            let now = ui
-                .input(|i| i.pointer.latest_pos())
-                .unwrap_or(rect.center());
+        cursor: Option<egui::Pos2>,
+        dragging: bool,
+        released: bool,
+        remove: bool,
+    ) -> Option<RegionSelect> {
+        if let Some(now) = cursor.filter(|_| dragging) {
             let start = self
                 .drag
                 .map(|(start, _)| start)
@@ -211,93 +239,46 @@ impl View {
                 .unwrap_or(now);
             self.drag = Some((start, now));
         }
-        if response.drag_stopped_by(PointerButton::Primary) {
-            if let Some((start, end)) = self.drag.take() {
-                if (end - start).abs().max_elem() > BOX_MIN_PX {
-                    let (a, b) = (
-                        self.camera.screen_to_world(start, rect),
-                        self.camera.screen_to_world(end, rect),
-                    );
-                    out.region = Some(RegionSelect {
-                        region: box_region(a, b, &self.camera),
-                        remove: press.shift,
-                    });
-                }
-            }
+        if !released {
+            return None;
         }
-        out
+        let (start, last) = self.drag.take()?;
+        let end = cursor.unwrap_or(last);
+        if (end - start).abs().max_elem() <= BOX_MIN_PX {
+            return None;
+        }
+        let a = self.camera.screen_to_world(start, rect);
+        let b = self.camera.screen_to_world(end, rect);
+        Some(RegionSelect {
+            region: box_region(a, b, &self.camera),
+            remove,
+        })
     }
 
-    /// Window and lasso: a click on nothing starts an implied window that the next
-    /// click (or release) closes; a drag draws a lasso.
-    fn lasso_frame(
+    fn lasso_drag(
         &mut self,
         ui: &Ui,
-        response: &Response,
         rect: Rect,
-        document: &Document,
-        press: Press,
-    ) -> Selected {
-        let mut out = Selected::default();
-        let pointer = ui
-            .input(|i| i.pointer.latest_pos())
-            .map(|p| self.camera.screen_to_world(p, rect));
-        let clicked = response.clicked_by(PointerButton::Primary) && !press.taken;
-        if let Some(Pending::Window(corner)) = self.pending {
-            let released = clicked || response.drag_stopped_by(PointerButton::Primary);
-            if let (true, Some(to)) = (released, pointer) {
-                self.pending = None;
-                out.region = Some(RegionSelect {
-                    region: box_region(corner, to, &self.camera),
-                    remove: press.shift,
-                });
-            }
-            return out;
+        cursor: Option<egui::Pos2>,
+        dragging: bool,
+        released: bool,
+        remove: bool,
+    ) -> Option<RegionSelect> {
+        if let Some(now) = cursor.filter(|_| dragging) {
+            self.follow_lasso(ui, rect, self.camera.screen_to_world(now, rect));
         }
-        if response.dragged_by(PointerButton::Primary) && !press.taken && self.drag_owned(ui, rect)
-        {
-            if let Some(now) = pointer {
-                self.follow_lasso(ui, rect, now);
-            }
+        if !released {
+            return None;
         }
-        if response.drag_stopped_by(PointerButton::Primary) {
-            if let Some(Pending::Lasso { path, kind }) = self.pending.take() {
-                let region = match kind.unwrap_or(LassoKind::Window) {
-                    LassoKind::Window => Region::Window(path),
-                    LassoKind::Crossing => Region::Crossing(path),
-                    LassoKind::Fence => Region::Fence(path),
-                };
-                if region_points(&region) >= region.min_points() {
-                    out.region = Some(RegionSelect {
-                        region,
-                        remove: press.shift,
-                    });
-                }
-            }
-        }
-        if let (true, Some(at)) = (clicked, press.cursor) {
-            match self.pick_all(document, rect, at, press.tolerance) {
-                (None, Some(item)) => {
-                    out.click = Some(Click {
-                        entity: None,
-                        remove: press.shift,
-                        item: Some(item),
-                    });
-                }
-                (Some(id), item) => {
-                    out.click = Some(Click {
-                        entity: Some(id),
-                        remove: press.shift,
-                        item,
-                    });
-                }
-                (None, None) => {
-                    self.pending = Some(Pending::Window(at));
-                    out.started_window = true;
-                }
-            }
-        }
-        out
+        let Pending::Lasso { path, kind } = self.pending.take()? else {
+            return None;
+        };
+        let region = match kind.unwrap_or(LassoKind::Window) {
+            LassoKind::Window => Region::Window(path),
+            LassoKind::Crossing => Region::Crossing(path),
+            LassoKind::Fence => Region::Fence(path),
+        };
+        (region_points(&region) >= region.min_points()).then_some(RegionSelect { region, remove })
     }
 
     /// Start a lasso at the press, or add the pointer to the one being drawn

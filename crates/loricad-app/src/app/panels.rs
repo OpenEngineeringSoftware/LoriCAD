@@ -320,7 +320,7 @@ impl PanelViewer<'_> {
         }
         doc.view.set_pointer_sizes(sizes);
         doc.view
-            .set_selection_style(self.state.settings.selection_style);
+            .set_selection_options(self.state.settings.selection);
         // The kept picture of the plain entities (see `layer_cache`).
         doc.view.set_document_token(Some(doc.session.draw_token()));
         // Shared so a picture is made off this thread; weak, so edits copy nothing.

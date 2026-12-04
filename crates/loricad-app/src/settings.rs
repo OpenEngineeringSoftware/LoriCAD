@@ -3,7 +3,7 @@
 //! a range, a line in `sanitized`) and a control in `settings_ui.rs`; nothing
 //! to add for saving. Fields missing from a save take their default.
 
-use loricad_canvas::{Ortho, SelectionStyle, SnapModes, Tracking};
+use loricad_canvas::{Ortho, SelectionOptions, SnapModes, Tracking};
 use loricad_ui::Palette;
 use serde::{Deserialize, Serialize};
 
@@ -104,9 +104,8 @@ pub struct Settings {
     pub ortho: Ortho,
     /// Object snap tracking (F11) and polar tracking (F10).
     pub tracking: Tracking,
-    /// What a click on empty space and a drag do: clear the selection and
-    /// make a box (the default), or start a window and draw a lasso.
-    pub selection_style: SelectionStyle,
+    /// Selection gestures and the shape drawn by a held drag.
+    pub selection: SelectionOptions,
     /// Radius, in screen points, within which a click picks an object
     /// (`PICKBOX`).
     pub pick_size: u32,
@@ -185,7 +184,7 @@ impl Default for Settings {
             snap: SnapModes::default(),
             ortho: Ortho::default(),
             tracking: Tracking::default(),
-            selection_style: SelectionStyle::default(),
+            selection: SelectionOptions::default(),
             pick_size: 4,
             snap_aperture: 12,
             grip_size: 10,
@@ -274,12 +273,18 @@ impl Settings {
     pub fn from_json(text: &str) -> Self {
         use serde_json::Value;
         let default = Self::default();
-        let Ok(Value::Object(saved)) = serde_json::from_str(text) else {
+        let Ok(Value::Object(mut saved)) = serde_json::from_str(text) else {
             return default;
         };
         let Ok(Value::Object(mut merged)) = serde_json::to_value(&default) else {
             return default;
         };
+        // The old window-and-lasso preset enabled both gestures and a lasso.
+        if saved.get("selection_style").and_then(Value::as_str) == Some("window_lasso") {
+            saved
+                .entry("selection")
+                .or_insert_with(|| serde_json::json!({"mode": "both", "lasso": true}));
+        }
         for (key, value) in saved {
             // 7 was the default grip size before it was made larger, so a
             // saved 7 is the old default, not a choice.
@@ -421,6 +426,31 @@ mod tests {
     }
 
     #[test]
+    fn legacy_selection_styles_keep_their_gestures() {
+        use loricad_canvas::PickMode;
+
+        let old = |style| Settings::from_json(style).selection;
+        assert_eq!(
+            old(r#"{"selection_style":"click_clears"}"#),
+            SelectionOptions::default()
+        );
+        assert_eq!(
+            old(r#"{"selection_style":"window_lasso"}"#),
+            SelectionOptions {
+                mode: PickMode::Both,
+                lasso: true
+            }
+        );
+        assert_eq!(
+            old(r#"{"selection_style":"window_lasso","selection":{"mode":"both","lasso":false}}"#),
+            SelectionOptions {
+                mode: PickMode::Both,
+                lasso: false
+            }
+        );
+    }
+
+    #[test]
     fn defaults_when_nothing_is_saved() {
         assert_eq!(Settings::load(None), Settings::default());
         assert_eq!(
@@ -476,7 +506,10 @@ mod tests {
                 path_display: 2,
                 tooltips: false,
             },
-            selection_style: SelectionStyle::WindowLasso,
+            selection: SelectionOptions {
+                mode: loricad_canvas::PickMode::Both,
+                lasso: true,
+            },
             pick_size: 9,
             snap_aperture: 20,
             grip_size: 12,

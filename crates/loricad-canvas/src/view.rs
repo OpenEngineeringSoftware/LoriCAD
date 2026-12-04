@@ -64,7 +64,7 @@ mod types;
 use layout::LayoutInput;
 pub use layout::Space;
 pub use raster_paint::{ImageKey, ImageSlot, ImageSlots};
-pub use select_gesture::SelectionStyle;
+pub use select_gesture::{PickMode, SelectionOptions};
 use types::Request;
 pub use types::{
     CanvasOutput, CanvasStyle, Click, Crosshair, Ghost, GhostStyle, GridSettings, PointPrompt,
@@ -99,10 +99,10 @@ pub struct View {
     /// Screen start and current position of a selection box drag.
     drag: Option<(Pos2, Pos2)>,
     /// What a click on nothing and a drag do (see `select_gesture.rs`).
-    selection_style: SelectionStyle,
+    selection_options: SelectionOptions,
     /// The parameter or action picked in the Block Editor, drawn brighter.
     schema_pick: Option<loricad_core::block::DynamicItem>,
-    /// An implied window or lasso under way (window and lasso selection style).
+    /// An implied window or lasso under way.
     pending: Option<select_gesture::Pending>,
     /// Screen path of a press in empty space at a sweep prompt, while the
     /// button is down (see `sweep.rs`).

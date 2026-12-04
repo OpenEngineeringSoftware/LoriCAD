@@ -2349,3 +2349,14 @@
 "Trace": "Vettorializza"
 "Vectorize": "Vettorializzazione"
 "$IMAGETRACE": "VETTORIALIZZAIMMAGINE, VIT"
+
+# Selection gestures
+"Two clicks": "Due clic"
+"Press and drag": "Premi e trascina"
+"Two clicks or drag": "Due clic o trascinamento"
+"Selection mode (PICKMODE)": "Modalità di selezione (PICKMODE)"
+"Clicking empty space clears the selection.": "Un clic nello spazio vuoto annulla la selezione."
+"Lasso selection": "Selezione con lazo"
+"Drag to draw a lasso. Two clicks always draw a rectangle.": "Trascina per disegnare un lazo. Due clic disegnano sempre un rettangolo."
+"Selection mode: 0 two clicks, 1 drag, 2 both": "Modalità di selezione: 0 due clic, 1 trascinamento, 2 entrambi"
+"Freehand selection while dragging: 0 off, 1 on": "Selezione a mano libera durante il trascinamento: 0 disattivata, 1 attivata"

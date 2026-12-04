@@ -405,6 +405,7 @@ pub fn table() -> &'static SysVarTable<AppState> {
         let mut variables = build();
         variables.extend(crate::dynamic_settings::variables());
         variables.extend(crate::snap_vars::variables());
+        variables.extend(crate::selection_vars::variables());
         variables.extend(crate::units_vars::variables());
         variables.extend(crate::linetype_vars::variables());
         variables.extend(crate::point_vars::variables());

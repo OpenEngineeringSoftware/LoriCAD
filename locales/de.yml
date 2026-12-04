@@ -2351,3 +2351,14 @@
 "Trace": "Vektorisieren"
 "Vectorize": "Vektorisierung"
 "$IMAGETRACE": "BILDVEKTORISIEREN, BVE"
+
+# Selection gestures
+"Two clicks": "Zwei Klicks"
+"Press and drag": "Klicken und ziehen"
+"Two clicks or drag": "Zwei Klicks oder ziehen"
+"Selection mode (PICKMODE)": "Auswahlmodus (PICKMODE)"
+"Clicking empty space clears the selection.": "Ein Klick in den leeren Bereich hebt die Auswahl auf."
+"Lasso selection": "Lassoauswahl"
+"Drag to draw a lasso. Two clicks always draw a rectangle.": "Ziehen zeichnet ein Lasso. Zwei Klicks zeichnen immer ein Rechteck."
+"Selection mode: 0 two clicks, 1 drag, 2 both": "Auswahlmodus: 0 zwei Klicks, 1 ziehen, 2 beides"
+"Freehand selection while dragging: 0 off, 1 on": "Freihandauswahl beim Ziehen: 0 aus, 1 ein"

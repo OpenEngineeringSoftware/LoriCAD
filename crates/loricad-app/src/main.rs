@@ -307,7 +307,12 @@ const MULTISAMPLES: [u16; 2] = [4, 0];
 /// Builds the application once the window and its OpenGL context exist.
 fn app_creator() -> eframe::AppCreator<'static> {
     Box::new(|cc| {
-        let settings = settings::Settings::load(cc.storage);
+        let mut settings = settings::Settings::load(cc.storage);
+        // On a Wayland desktop the setting is the XWayland choice, which is
+        // kept outside the storage (`session.rs`).
+        if session::wayland_desktop() {
+            settings.popout_windows = session::wants_xwayland();
+        }
         language::apply(settings.language.as_deref());
         let defaults = std::sync::Arc::new(defaults::CommandDefaults::load(cc.storage));
         let theme = loricad_ui::Theme::with_palette(settings.palette);
@@ -335,6 +340,23 @@ fn is_no_matching_config(error: &eframe::Error) -> bool {
     matches!(error, eframe::Error::NoGlutinConfigs(..))
 }
 
+/// Start the event loop on X11 (XWayland) rather than Wayland when `x11`
+/// (`session::choose`).
+#[cfg(target_os = "linux")]
+fn on_x11(x11: bool) -> Option<eframe::EventLoopBuilderHook> {
+    use winit::platform::x11::EventLoopBuilderExtX11;
+    x11.then(|| -> eframe::EventLoopBuilderHook {
+        Box::new(|builder| {
+            builder.with_x11();
+        })
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn on_x11(_x11: bool) -> Option<eframe::EventLoopBuilderHook> {
+    None
+}
+
 fn main() -> eframe::Result {
     profile::seed_beta_from_release();
     crash_log::install();
@@ -347,6 +369,7 @@ fn main() -> eframe::Result {
     if let Some(icon) = app_icon() {
         viewport = viewport.with_icon(icon);
     }
+    let x11 = session::choose();
     let mut result = Ok(());
     for samples in MULTISAMPLES {
         let options = eframe::NativeOptions {
@@ -354,6 +377,7 @@ fn main() -> eframe::Result {
             // window_memory keeps the restore size that eframe loses when maximised.
             persist_window: false,
             multisampling: samples,
+            event_loop_builder: on_x11(x11),
             ..Default::default()
         };
         result = eframe::run_native(profile::name(), options, app_creator());

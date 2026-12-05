@@ -47,7 +47,7 @@ mod x11 {
     pub(super) fn query() -> Option<ScreenPointer> {
         let (conn, root) = DISPLAY
             .get_or_init(|| {
-                if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+                if crate::session::on_wayland() {
                     return None;
                 }
                 let (conn, screen) = x11rb::connect(None).ok()?;

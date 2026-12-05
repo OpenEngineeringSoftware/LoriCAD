@@ -214,6 +214,11 @@ impl LoriCADApp {
         if new.language != self.state.settings.language {
             crate::language::apply(new.language.as_deref());
         }
+        if crate::session::wayland_desktop()
+            && new.popout_windows != self.state.settings.popout_windows
+        {
+            crate::session::want_xwayland(new.popout_windows);
+        }
         self.state.use_folders_of(&new);
         self.state.set_settings(new);
     }

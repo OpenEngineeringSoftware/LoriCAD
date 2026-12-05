@@ -2620,6 +2620,8 @@
 "Windows": "Fenêtres"
 "Dialogs and panels pop out as windows": "Boîtes de dialogue et palettes dans des fenêtres séparées"
 "Dialogs and floating panels open as their own windows, which can be moved to another monitor. Off keeps them inside the main window.": "Les boîtes de dialogue et les palettes flottantes s'ouvrent dans leurs propres fenêtres, qu'on peut déplacer sur un autre écran. Décoché, elles restent dans la fenêtre principale."
+"Not available on Wayland: a window of its own would fall behind the main window. They stay inside it.": "Indisponible sous Wayland : une fenêtre séparée passerait derrière la fenêtre principale. Elles restent dedans."
+"On Wayland, windows of their own run through XWayland, from the next start.": "Sous Wayland, les fenêtres séparées passent par XWayland, à partir du prochain démarrage."
 
 # Boîtes de dialogue (étape 7c) : compléments des Options et de la mise en page
 "Layout paper": "Arrière-plan des présentations"

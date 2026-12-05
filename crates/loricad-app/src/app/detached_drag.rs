@@ -48,7 +48,7 @@ pub(super) struct Moved {
 /// compositor do that, so there the header moves the window by asking the
 /// compositor (no docking by dragging) and the dock icon is the way back.
 fn can_place_windows() -> bool {
-    !cfg!(target_os = "linux") || std::env::var_os("WAYLAND_DISPLAY").is_none()
+    !crate::session::on_wayland()
 }
 
 /// What the header of a window asked for.

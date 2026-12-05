@@ -58,6 +58,9 @@ sys-locale = "0.3.2"
 # Asks X11 where the pointer is while a detached panel's window is carried
 # (MIT OR Apache-2.0; winit already brings it in). Pure Rust connection.
 x11rb = "0.13.2"
+# Starts the event loop on X11 (XWayland) on a Wayland desktop when the user
+# wants windows of their own (Apache-2.0; eframe already brings it in).
+winit = { version = "0.30.13", default-features = false, features = ["x11"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -119,12 +119,19 @@ fn display_right(ui: &mut egui::Ui, theme: &Theme, draft: &mut Settings) {
     selection(ui, theme, draft);
     ui.add_space(6.0);
     widgets::group_box(ui, theme, &t!("Windows"), |ui| {
-        let can = crate::session::can_pop_out();
+        // On a Wayland desktop the checkbox is the XWayland choice
+        // (`session.rs`), which takes effect at the next start.
+        let wayland = crate::session::wayland_desktop();
+        let can = !wayland || crate::session::has_xwayland();
         let label = t!("Dialogs and panels pop out as windows");
         ui.add_enabled(can, egui::Checkbox::new(&mut draft.popout_windows, label))
             .on_hover_text(t!("Dialogs and floating panels open as their own windows, which can be moved to another monitor. Off keeps them inside the main window."));
         if !can {
             ui.label(t!("Not available on Wayland: a window of its own would fall behind the main window. They stay inside it."));
+        } else if wayland {
+            ui.label(t!(
+                "On Wayland, windows of their own run through XWayland, from the next start."
+            ));
         }
     });
     ui.add_space(6.0);

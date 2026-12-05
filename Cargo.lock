@@ -2146,6 +2146,7 @@ dependencies = [
  "sys-locale",
  "tempfile",
  "ureq",
+ "winit",
  "winresource",
  "x11rb",
 ]

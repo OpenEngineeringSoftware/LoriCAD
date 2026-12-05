@@ -52,6 +52,7 @@ mod ccs;
 mod dimension;
 mod dimension_style;
 mod entity;
+mod groups;
 mod hatch;
 mod hatch_fill;
 mod layout;
@@ -131,7 +132,7 @@ impl FileFormat for NativeFormat {
         // the start of the file read on its own, to say why.
         let file: FileDto = match serde_json::from_slice(bytes) {
             Ok(file) => file,
-            Err(parse) => return Err(explain(bytes, &parse)),
+            Err(parse) => return Err(load::explain(bytes, &parse)),
         };
         if file.format != MAGIC {
             return Err(FileError::Unreadable("not an LoriCAD drawing".into()));
@@ -182,43 +183,6 @@ struct Header {
     version: u32,
     #[serde(default)]
     saved_by: String,
-}
-
-/// Why `bytes` did not parse as a drawing: not ours, another version, or a
-/// body of the current version that is damaged.
-fn explain(bytes: &[u8], parse: &serde_json::Error) -> FileError {
-    let header: Header = match serde_json::from_slice(bytes) {
-        Ok(header) => header,
-        Err(e) => return FileError::Unreadable(e.to_string()),
-    };
-    if header.format != MAGIC {
-        return FileError::Unreadable("not an LoriCAD drawing".into());
-    }
-    if header.version != CURRENT_VERSION {
-        return FileError::WrongVersion {
-            found: header.version,
-            supported: CURRENT_VERSION,
-            saved_by: header.saved_by,
-        };
-    }
-    unreadable(&header, parse)
-}
-
-/// The error for a body of the current version that did not parse. While the
-/// format is in development (version 0) that usually means another build
-/// wrote it.
-fn unreadable(header: &Header, parse: &serde_json::Error) -> FileError {
-    if header.version != 0 {
-        return FileError::Unreadable(parse.to_string());
-    }
-    let by = if header.saved_by.is_empty() {
-        "an unknown build"
-    } else {
-        &header.saved_by
-    };
-    FileError::Unreadable(format!(
-        "{parse}; version 0 is the development format, which changes between builds, and this file was saved by {by}"
-    ))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -309,6 +273,8 @@ struct DrawingDto {
     /// The associative arrays.
     #[serde(flatten)]
     arrays: array::TableDto,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    groups: Vec<groups::GroupDto>,
     /// What PEDIT keeps beside polylines.
     #[serde(flatten)]
     polyline_curves: polyline_curve::TableDto,
@@ -441,6 +407,11 @@ impl DrawingDto {
             modify_settings: modify_settings::ModifySettingsDto::of(document),
             ccs: ccs::TableDto::of(document),
             arrays: array::TableDto::of(document),
+            groups: document
+                .groups()
+                .iter()
+                .map(groups::GroupDto::from)
+                .collect(),
             polyline_curves: polyline_curve::TableDto::of(document),
             rasters: raster::TableDto::of(document),
         })

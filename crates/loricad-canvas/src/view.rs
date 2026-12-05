@@ -28,6 +28,7 @@ mod dash_paint;
 mod dynamic_overlay;
 use constants::{BOX_MIN_PX, GRID_MAJOR_EVERY, GRID_MIN_PX, HIGHLIGHT_WIDTH, WHEEL_ZOOM_RATE};
 mod entity_paint;
+mod group_paint;
 mod hatch_paint;
 mod image_paint;
 mod infinite_paint;
@@ -114,6 +115,8 @@ pub struct View {
     point_prompt: Option<PointPrompt>,
     /// Set while a running command waits for objects to be selected.
     selecting_objects: bool,
+    show_group_frames: bool,
+    group_frames: Option<group_paint::Frames>,
     /// Tab cycling between the snap points under the pointer.
     snap_cycle: snap_choice::Cycle,
     /// What the pointer paused over (Extension and Parallel).
@@ -374,11 +377,11 @@ impl View {
             self.paint_xref_markers(&painter, rect, style, document);
             self.paint_clip_frames(&painter, rect, style, document);
         }
-        // Inside a viewport the model is only drawn within its window.
         let painter = match self.clip {
             Some(clip) => painter.with_clip_rect(clip.intersect(rect)),
             None => painter,
         };
+        self.paint_group_frames(&painter, rect, style, document, selection);
         if grips_on && self.drag.is_none() && self.pending.is_none() {
             let marks = paint::GripMarks {
                 hovered: grip_hover,
@@ -386,7 +389,6 @@ impl View {
             };
             self.paint_grips(&painter, rect, style, document, selection, marks);
         }
-
         self.paint_block_schema(&painter, rect, document);
         if let (Some(prompt), Some(to)) = (&self.point_prompt, preview_to) {
             self.paint_prompt_preview(&painter, rect, (style, document), prompt, to);

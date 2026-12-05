@@ -116,6 +116,7 @@ fn r12_name(name: &str) -> bool {
 /// `$MEASUREMENT` (a metric drawing would reopen as imperial).
 fn needs_r2000(document: &Document) -> bool {
     !document.layouts().is_empty()
+        || !document.groups().is_empty()
         || document.units().metric
         || document.model_twist() != 0.0
         || super::model_freeze::any(document.layers())

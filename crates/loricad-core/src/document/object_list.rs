@@ -132,6 +132,8 @@ impl Document {
         let old = std::mem::take(&mut self.objects);
         let mut objects = Vec::with_capacity(old.len());
         let mut replaced = 0;
+        let keep_groups = !self.groups().is_empty();
+        let mut group_replacements = std::collections::HashMap::new();
         let mut spaces = std::collections::HashSet::new();
         for object in old {
             let Some(parts) = pieces(&object) else {
@@ -140,15 +142,39 @@ impl Document {
             };
             replaced += 1;
             spaces.insert(object.layout);
+            let first = objects.len();
             for (entity, attrs) in parts {
                 let id = self.allocate_id();
                 objects.push(Object::new(id, entity, attrs, object.layout));
+            }
+            if keep_groups {
+                group_replacements.insert(object.id, first..objects.len());
             }
         }
         self.objects = objects;
         self.positions.clear();
         self.reindex_from(0);
         self.spatial.rebuild_spaces(&spaces, &self.objects);
+        if !group_replacements.is_empty() {
+            let mut groups = self.groups().to_vec();
+            for group in &mut groups {
+                group.entities = group
+                    .entities
+                    .iter()
+                    .flat_map(|id| {
+                        let replacements = group_replacements.get(id).cloned();
+                        let kept = replacements.is_none().then_some(*id);
+                        kept.into_iter().chain(
+                            replacements
+                                .into_iter()
+                                .flatten()
+                                .map(|i| self.objects[i].id),
+                        )
+                    })
+                    .collect();
+            }
+            self.set_groups(groups);
+        }
         replaced
     }
 

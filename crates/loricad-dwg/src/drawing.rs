@@ -67,8 +67,11 @@ pub struct DwgEntity {
     pub shape: Shape,
 }
 
+mod attributes;
 /// Block-table records (named blocks and external references).
 mod defs;
+use attributes::attributes;
+pub(crate) use attributes::table_color;
 pub use defs::{DwgBlock, DwgXref};
 
 #[derive(Debug)]
@@ -87,10 +90,19 @@ pub struct Drawing {
     pub xrefs: Vec<DwgXref>,
     /// The text styles, in handle order (the order they were made).
     pub text_styles: Vec<DwgTextStyle>,
+    pub groups: Vec<crate::DwgGroup>,
     pub report: ImportReport,
 }
 
-fn decode(v: &mut Visit<'_, '_>, limits: &DwgLimits, pass: &mut Pass) -> Result<(), DwgError> {
+fn decode(
+    v: &mut Visit<'_, '_>,
+    limits: &DwgLimits,
+    pass: &mut Pass,
+    header: &DwgHeader,
+) -> Result<(), DwgError> {
+    if v.common.is_some() && v.refs.is_some() && crate::groups::visit(v, limits, header, pass) {
+        return Ok(());
+    }
     let (Some(common), Some(refs)) = (&v.common, &v.refs) else {
         return Ok(());
     };
@@ -186,51 +198,8 @@ fn unread(pass: &mut Pass, handle: DwgHandle, name: &str) -> Result<(), DwgError
     Ok(())
 }
 
-pub(crate) fn table_color(c: &crate::common::TableColor) -> DwgColor {
-    if let Some(rgb) = c.true_color() {
-        return DwgColor::True((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
-    }
-    DwgColor::Aci(c.aci().unwrap_or(7))
-}
-
 fn invalid(handle: DwgHandle) -> DwgError {
     DwgError::new(DwgErrorKind::InvalidObject, DwgStage::Object).of_object(handle)
-}
-
-/// The look of one entity with every handle resolved.
-fn attributes(
-    handle: DwgHandle,
-    look: &Look,
-    pass: &Pass,
-    report: &mut ImportReport,
-) -> Result<(DwgHandle, DwgColor, DwgLinetype, DwgLineweight), DwgError> {
-    let layer = look
-        .layer
-        .filter(|l| pass.layers.contains_key(l))
-        .ok_or_else(|| invalid(handle))?;
-    let color = match (look.true_color, look.color_index) {
-        (Some(rgb), _) => DwgColor::True((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8),
-        (None, 256) => DwgColor::ByLayer,
-        (None, 0 | 257) => DwgColor::ByBlock,
-        (None, i) if i <= 255 => DwgColor::Aci(i as u8),
-        (None, _) => DwgColor::ByLayer,
-    };
-    let linetype = match look.linetype_flags {
-        1 => DwgLinetype::ByBlock,
-        2 => DwgLinetype::Named("Continuous".to_owned()),
-        3 => match look.linetype.and_then(|h| pass.linetypes.get(&h)) {
-            Some(l) if l.name.eq_ignore_ascii_case("bylayer") => DwgLinetype::ByLayer,
-            Some(l) if l.name.eq_ignore_ascii_case("byblock") => DwgLinetype::ByBlock,
-            Some(l) => DwgLinetype::Named(l.name.clone()),
-            None => {
-                report.degrade(Degradation::MissingLinetype);
-                DwgLinetype::ByLayer
-            }
-        },
-        _ => DwgLinetype::ByLayer,
-    };
-    let weight = lineweight(look.lineweight);
-    Ok((layer, color, linetype, weight))
 }
 
 fn shape_of(record: &Record, pass: &Pass, report: &mut ImportReport) -> Result<Shape, Skipped> {
@@ -356,7 +325,9 @@ impl Drawing {
     ) -> Result<Drawing, DwgError> {
         let db = Database::load(bytes, limits, cancelled)?;
         let mut pass = Pass::default();
-        db.visit(limits, cancelled, |v| decode(v, limits, &mut pass))?;
+        db.visit(limits, cancelled, |v| {
+            decode(v, limits, &mut pass, &db.header)
+        })?;
 
         let mut report = ImportReport::new(db.version);
         let model = db
@@ -432,6 +403,7 @@ impl Drawing {
             .collect();
         let linetypes = pass.linetypes.values().cloned().collect();
         let text_styles = pass.styles.values().cloned().collect();
+        let groups = crate::groups::finish(pass);
         Ok(Drawing {
             version: db.version,
             header: db.header,
@@ -441,6 +413,7 @@ impl Drawing {
             blocks,
             xrefs,
             text_styles,
+            groups,
             report,
         })
     }

@@ -19,6 +19,7 @@ mod clip;
 mod dimension;
 mod encode;
 mod entities;
+mod groups;
 mod hatch;
 mod insert;
 mod leader;
@@ -28,6 +29,7 @@ mod objects;
 mod tables;
 mod text;
 
+use super::block_file::BlockExtras;
 use entities::{write_object, write_viewports};
 use objects::write_objects;
 use tables::{block_name, write_tables};
@@ -77,6 +79,7 @@ struct Ids {
     /// The handles of each clipped reference's insert, extension dictionary,
     /// `ACAD_FILTER` dictionary and `SPATIAL_FILTER`.
     clips: Vec<(loricad_core::EntityId, clip::ClipHandles)>,
+    groups: groups::GroupHandles,
 }
 
 /// The sheets to write. AutoCAD requires `*Paper_Space` and a layout besides
@@ -113,13 +116,6 @@ fn true_color(color: Color) -> Option<i32> {
     }
 }
 
-/// What a block file's DXF adds to an ordinary drawing's: the base point for
-/// `$INSBASE`, and the marker that says which block it is (see `block_file`).
-pub struct BlockExtras<'a> {
-    pub insbase: loricad_core::Point,
-    pub marker: &'a str,
-}
-
 pub fn write(document: &Document) -> Result<Encoded, FileError> {
     write_with(document, None)
 }
@@ -144,6 +140,7 @@ pub fn write_with(document: &Document, extras: Option<&BlockExtras>) -> Result<E
         dim_styles: document.dim_styles().iter().map(|_| h.next()).collect(),
         blocks: HashMap::new(),
         clips: Vec::new(),
+        groups: Default::default(),
     };
     for def in document.blocks() {
         ids.blocks.insert(def.id, h.next());
@@ -155,6 +152,7 @@ pub fn write_with(document: &Document, extras: Option<&BlockExtras>) -> Result<E
     for id in leader::annotation_ids(document) {
         ids.annotations.insert(id, h.next());
     }
+    ids.groups = groups::GroupHandles::new(document, &ids, &mut h);
     let leaders = mleader::has_any(document);
     for layer in document.layers() {
         ids.layers.insert(layer.id, h.next());

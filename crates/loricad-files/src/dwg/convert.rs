@@ -385,6 +385,7 @@ pub(super) fn to_document(
     let attached = records.len() as u64;
     document.set_xrefs(records);
 
+    let mut group_members = super::groups::MemberMap::new(&drawing.groups);
     for (n, e) in drawing.entities.iter().enumerate() {
         if n % 1024 == 0 && cancelled.load(Ordering::Relaxed) {
             return Err(FileError::Cancelled);
@@ -402,9 +403,11 @@ pub(super) fn to_document(
             }
         };
         if let Some(entity) = entity {
-            document.add_with(entity, attrs);
+            let id = document.add_with(entity, attrs);
+            group_members.insert(e.handle, id);
         }
     }
+    super::groups::install(&mut document, &drawing.groups, &group_members);
     notes.linetypes.finish(&mut document);
     notes.blocks = blocks.warnings();
     if attached > 0 {

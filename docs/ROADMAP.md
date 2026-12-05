@@ -116,7 +116,7 @@ Dynamic blocks come last of these, and are built in stages that show a user noth
 
 What to build next, roughly in order, beside the phases above. The details of each are in `docs/parking_lot.md`; take an item off this list when it is done.
 
-1. The commands still dimmed on the Home tab (`NOT_BUILT` in `loricad-app/src/ribbon_def/home.rs`): Groups, Table, Isolate, Layer States and the rest.
+1. The commands still dimmed on the Home tab (`NOT_BUILT` in `loricad-app/src/ribbon_def/home.rs`): Table, Isolate, Layer States and the rest.
 2. Associative arrays as one object, with grips.
 3. Annotation: the MTEXT toolbar's font menu and symbols, then its ruler (waits for AutoCAD paragraph samples); the dimensions that are left, starting with DWG dimension import; leaders and multileaders.
 4. LC Roman: the PDF hidden text layer, the DXF round trip, and the glyphs still to draw.

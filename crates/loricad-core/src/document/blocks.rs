@@ -290,6 +290,7 @@ impl Document {
             point_style: self.point_style,
             modify_settings: self.modify_settings,
             arrays: Vec::new(),
+            groups: Default::default(),
             polyline_curves: Vec::new(),
             raster_defs: self.raster_defs.clone(),
             next_raster_def_id: self.next_raster_def_id,

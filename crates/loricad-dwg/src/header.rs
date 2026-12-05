@@ -42,6 +42,8 @@ pub struct DwgHeader {
     pub current_layer: Option<DwgHandle>,
     pub model_space: Option<DwgHandle>,
     pub paper_space: Option<DwgHandle>,
+    pub group_dictionary: Option<DwgHandle>,
+    pub named_objects: Option<DwgHandle>,
     /// `HANDSEED`: the next handle AutoCAD would assign.
     pub handle_seed: DwgHandle,
     /// Model space's current UCS: `UCSORG`, `UCSXDIR` and `UCSYDIR`, in WCS.
@@ -204,7 +206,9 @@ pub(crate) fn parse_header(
     s.handles(5 + 3)?; // DIMTXSTY, DIMLDRBLK, DIMBLK, DIMBLK1, DIMBLK2, DIMLTYPE, DIMLTEX1, DIMLTEX2
     s.shorts(2)?; // DIMLWD, DIMLWE
     s.handles(9)?; // the nine table control objects
-    s.handles(3)?; // ACAD_GROUP, ACAD_MLINESTYLE, named objects
+    let group_dictionary = s.handle()?;
+    s.handles(1)?; // ACAD_MLINESTYLE
+    let named_objects = s.handle()?;
     s.shorts(2)?; // TSTACKALIGN, TSTACKSIZE
     s.texts(2)?; // HYPERLINKBASE, STYLESHEET
     s.handles(3 + 2 + 1)?; // LAYOUTS, PLOTSETTINGS, PLOTSTYLES, MATERIALS, COLORS, VISUALSTYLE
@@ -258,6 +262,8 @@ pub(crate) fn parse_header(
         current_layer,
         model_space,
         paper_space,
+        group_dictionary,
+        named_objects,
         handle_seed,
         model_ucs,
     })

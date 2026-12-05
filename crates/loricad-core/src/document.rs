@@ -133,6 +133,7 @@ pub struct Document {
     modify_settings: crate::ModifySettings,
     /// The associative arrays: what is needed to lay their items out again.
     arrays: Vec<crate::ArrayRecord>,
+    pub(crate) groups: crate::groups::GroupTable,
     /// The tangents and curve frames PEDIT keeps beside polylines.
     polyline_curves: Vec<crate::PolylineCurve>,
     /// Image definitions, in table order; ids are permanent and never reused.

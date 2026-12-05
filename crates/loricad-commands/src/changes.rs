@@ -36,6 +36,8 @@ pub struct Changes {
     pub xrefs: bool,
     /// The image-definition table or the raster display settings changed.
     pub rasters: bool,
+    /// The object group table changed.
+    pub groups: bool,
 }
 
 impl Changes {
@@ -175,6 +177,7 @@ impl Changes {
             && !self.ccs
             && !self.xrefs
             && !self.rasters
+            && !self.groups
     }
 
     /// The combined report for changes made one after another. An object
@@ -199,6 +202,7 @@ impl Changes {
             all.ccs |= part.ccs;
             all.xrefs |= part.xrefs;
             all.rasters |= part.rasters;
+            all.groups |= part.groups;
         }
         let removed: HashSet<EntityId> = all.removed.iter().copied().collect();
         let cancelled: HashSet<EntityId> = all

@@ -17,6 +17,7 @@ mod clips;
 mod dimension;
 pub(super) mod dynamic;
 mod ellipse;
+mod groups;
 mod hatch;
 mod hatch_sources;
 #[cfg(test)]
@@ -53,6 +54,22 @@ impl Record {
             .iter()
             .find(|g| g.code == code)
             .map(|g| g.value.as_str())
+    }
+
+    fn owner(&self) -> Option<&str> {
+        let mut nested = 0usize;
+        for field in &self.groups {
+            if field.code == 102 {
+                if field.value.starts_with('{') {
+                    nested += 1;
+                } else if field.value == "}" {
+                    nested = nested.saturating_sub(1);
+                }
+            } else if field.code == 330 && nested == 0 {
+                return Some(&field.value);
+            }
+        }
+        None
     }
 
     fn int(&self, code: i32) -> Option<i64> {
@@ -415,6 +432,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, FileError> {
     let mut warnings = importer.warnings();
     warnings.extend(spaces.warnings());
     spaces.finish(&mut importer);
+    importer.read_groups(&records);
     importer.document.finish_bulk_load();
     Ok(Loaded {
         warnings,

@@ -57,6 +57,10 @@ pub(crate) struct Pass {
     pub(crate) blocks: BTreeMap<DwgHandle, BlockData>,
     pub(crate) styles: BTreeMap<DwgHandle, DwgTextStyle>,
     pub(crate) records: BTreeMap<DwgHandle, Record>,
+    pub(crate) groups: BTreeMap<DwgHandle, crate::DwgGroup>,
+    pub(crate) group_names: BTreeMap<DwgHandle, String>,
+    pub(crate) group_tree_handle: Option<DwgHandle>,
+    pub(crate) group_trees: BTreeMap<DwgHandle, Vec<crate::groups::GroupLink>>,
     /// Entities of types not supported, by DXF name.
     pub(crate) others: BTreeMap<DwgHandle, String>,
 }

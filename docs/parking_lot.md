@@ -6,7 +6,7 @@ Keep it current: when something here is built, delete its line in the same chang
 
 ## Drawing commands
 
-- Blend Curves, gradient hatches from the ribbon, Table and Table Style, Groups (all of the Groups panel), Volume, Calculator, Isolate and Unisolate, Layer States: shown dimmed on the Home tab (`NOT_BUILT` in `loricad-app/src/ribbon_def/home.rs`, kept true by a test). The Arc split button lists only 3-Point and Start, Center, End; AutoCAD lists eleven forms (the ARC command reaches them through its options).
+- Blend Curves, gradient hatches from the ribbon, Table and Table Style, Volume, Calculator, Isolate and Unisolate, Layer States: shown dimmed on the Home tab (`NOT_BUILT` in `loricad-app/src/ribbon_def/home.rs`, kept true by a test). The Arc split button lists only 3-Point and Start, Center, End; AutoCAD lists eleven forms (the ARC command reaches them through its options).
 - LINE SINGLE and LINE MIDDLE (SL, ML): within either one the way of drawing cannot be switched.
 - Ellipse: Isocircle (needs isometric snap) and `PELLIPSE`.
 - Spline: closed and periodic creation, end tangents, a fit tolerance above 0, the Object option, SPLINEDIT and multifunction grips.
@@ -30,6 +30,8 @@ Keep it current: when something here is built, delete its line in the same chang
 - Grips: AutoCAD's hover menu. Its polyline choices (Add vertex, Remove vertex, Convert to arc or line) work as options of the grip's prompt, and Ctrl switches Stretch and Add vertex; Add vertex on an end vertex adds beyond the end. Delete answers Remove vertex or Convert to line during a polyline grip edit (no AutoCAD equivalent: its grip menu only); not built: Delete on an arc's, a spline's or any other object's grip, and Delete does not remove several vertices at once. Checks still owed: the Delete key and the "Ctrl/Del" tips seen on Linux, and in the French, German and Italian interface.
 
 ## Selection, snapping and input
+
+- Object groups use the existing object grips. A group-level centre grip and the associative-hatch selection bit of `PICKSTYLE` are pending. Checks still owed in the running application include group selection and grip behaviour in both spaces, and retaining LoriCAD's group hierarchy when another CAD application resaves a drawing through its private XRECORD.
 
 - Object snap and tracking: the leftovers listed under "Not built" in `docs/ARCHITECTURE.md`'s object snap section (pausing to take back a tracking point, `POLARMODE` bit 1, Extension past the ends of splines, `OSOPTIONS`, `OSNAPZ`).
 - Snapping to the shape being drawn: ELLIPSE's first axis and a CV spline's control frame are not passed.

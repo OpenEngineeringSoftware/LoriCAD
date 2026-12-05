@@ -290,6 +290,14 @@ Rules that follow:
   switched to, not opened twice; a blank untouched drawing makes way for the
   one being opened. File dialogs sit behind `FilePicker`, so tests script them.
 
+## Object groups
+
+A group has a case-insensitive name and belongs to the drawing. It lists entity IDs in one space and can reference child groups. Draw order, layers and geometry stay on the entities. An entity or child group may have more than one parent. The document indexes memberships in both directions and excludes unavailable objects from interactive selection. The Group Selection toggle, Ctrl+H or `PICKSTYLE` controls whether a pick expands through selectable groups. Individual-object prompts remain individual picks. Home > Groups > Group Bounding Box toggles the selection outline. The canvas frames the finite extents of fully selected groups in the active space and draws only the outermost selected ancestor for nested groups. It caches the bounds until the drawing, space or selection changes. Existing object grips continue to work.
+
+`GROUP` and `-GROUP` use the existing selection or ask for one. Completely selected groups become children of the new group. `GROUPEDIT` edits names, descriptions, direct members, child groups and selectability. `GROUPMANAGER` lists names and lets the user select, edit or dissolve one by name. `UNGROUP` starts with the outermost match. Next cycles through other matches. Dissolving a child transfers its members and children to its parents, while dissolving a root leaves its children available. Membership edits and erasure undo with the rest of the drawing. COPY, MIRROR with retained originals, loose clipboard paste, and layout duplication remap fully copied groups to the new entity IDs.
+
+The native file stores direct members and child names. DXF writes ordinary `GROUP` objects with transitive entity membership, plus a LoriCAD XRECORD for direct and child membership. DXF and modern DWG import resolve the group dictionary after entities exist. If the hierarchy record is present and matches the current standard memberships, it restores the links. Ordinary external groups keep their recorded membership and may overlap. DWG group import covers the model-space objects supported by the DWG reader.
+
 ## Commands and the Editor (built)
 
 The command model follows the AutoCAD .NET SDK, using the same words so people

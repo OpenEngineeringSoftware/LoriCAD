@@ -43,6 +43,9 @@ impl AppState {
         let pickset = self.docs[self.active].selection.iter().copied().collect();
         let context = Context::default()
             .with(Arc::clone(self.defaults()))
+            .with(Arc::new(crate::selection::GroupSelection(
+                self.settings.select_groups,
+            )))
             .with(Arc::clone(&self.block_requests))
             .with(Arc::new(self.field_context()));
         let context = self.with_xref_context(context);

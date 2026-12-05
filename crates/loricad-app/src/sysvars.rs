@@ -62,6 +62,16 @@ fn build() -> Vec<SysVar<AppState>> {
             },
         ),
         SysVar::int(
+            "PICKSTYLE",
+            key!("Group selection: 0 off, 1 on"),
+            (0, 1),
+            |s| flag(s.settings.select_groups),
+            |s, v| {
+                s.settings.select_groups = int(v) == 1;
+                Ok(())
+            },
+        ),
+        SysVar::int(
             "LWDISPLAY",
             key!("Lines drawn at their lineweight: 0 off, 1 on"),
             (0, 1),

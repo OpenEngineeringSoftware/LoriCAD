@@ -1,7 +1,7 @@
 //! Editing commands written against the `Editor`: straight-line code that
 //! asks and waits. See "Commands and the Editor" in docs/ARCHITECTURE.md.
 
-use loricad_commands::{Answer, Cancelled, Editor, Options, PointOptions};
+use loricad_commands::{AddCopies, Answer, Cancelled, Editor, Options, PointOptions};
 use loricad_core::{Entity, EntityId, Object, Point};
 use loricad_ui::key;
 
@@ -99,8 +99,9 @@ pub fn copy_objects(ed: &mut Editor) -> Result<(), Cancelled> {
             .map(|o| (o.entity.translated(dx, dy), o.attrs.clone()))
             .collect();
         let count = copies.len();
+        let sources = objects.iter().map(|o| o.id).collect();
         ed.transaction("Copy", move |tx| {
-            tx.add_with(copies);
+            tx.perform(AddCopies::new("Copy", copies).with_sources(sources));
             Ok(())
         })?;
         ed.say(
@@ -155,7 +156,8 @@ pub fn mirror_objects(ed: &mut Editor) -> Result<(), Cancelled> {
                 .iter()
                 .map(|o| (o.entity.mirrored(first, second), o.attrs.clone()))
                 .collect();
-            tx.add_with(images);
+            let sources = objects.iter().map(|o| o.id).collect();
+            tx.perform(AddCopies::new("Mirror", images).with_sources(sources));
         }
         Ok(())
     })?;

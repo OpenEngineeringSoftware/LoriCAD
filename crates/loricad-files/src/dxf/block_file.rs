@@ -11,8 +11,15 @@
 use loricad_core::{BlockId, Document, Point};
 
 use super::write::Out;
-use super::write2000::{hex, BlockExtras};
+use super::write2000::hex;
 use crate::{Encoded, FileError};
+
+/// What a block file's DXF adds to an ordinary drawing's: the base point for
+/// `$INSBASE`, and the marker that says which block it is (see `block_file`).
+pub(super) struct BlockExtras<'a> {
+    pub insbase: loricad_core::Point,
+    pub marker: &'a str,
+}
 
 /// The key of the marker in the named object dictionary.
 pub(super) const MARKER_KEY: &str = "LORICAD_BLOCK";

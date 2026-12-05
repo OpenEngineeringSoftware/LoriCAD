@@ -1,6 +1,9 @@
 //! A drawing's write reservation follows its tab, even when an atomic save
-//! replaces the file. On Windows the drawing handle also denies writes by
-//! other programs. The OS releases both handles when the process exits.
+//! replaces the file. The lock file beside it (`sidecar.rs`) works on network
+//! shares; the handle on the drawing adds an OS lock, which on Windows also
+//! denies writes by other programs. The OS releases handles when the process
+//! exits, and a lock file a crash leaves is broken by the next opener on the
+//! same machine.
 
 use std::fs::{self, File, OpenOptions};
 use std::io;
@@ -14,6 +17,7 @@ use loricad_core::Document;
 use loricad_files::FileError;
 use rust_i18n::t;
 
+use crate::sidecar::{self, Claim, Holder, Sidecar};
 use crate::state::{AppState, Doc};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -65,29 +69,26 @@ impl Access {
 
 pub(crate) struct DrawingLock {
     path: PathBuf,
-    // The same directory entry is reused, including after a crash. Unlinking
-    // it could let two processes lock two different files for the same path.
-    _reservation: File,
+    // Held for the life of the tab, and across the atomic saves. It goes when
+    // the lock is dropped, so a closed tab leaves no file behind.
+    _sidecar: Option<Sidecar>,
     drawing: Mutex<Option<File>>,
 }
 
 impl DrawingLock {
     pub(crate) fn acquire(path: &Path) -> io::Result<Arc<Self>> {
         let path = target_path(path)?;
-        let mut name = std::ffi::OsString::from(".");
-        name.push(path.file_name().unwrap_or_default());
-        name.push(".loricad-lock");
-        let reservation_path = path.with_file_name(name);
-        let mut options = OpenOptions::new();
-        options.read(true).write(true).create(true).truncate(false);
-        #[cfg(windows)]
-        options.attributes(0x2).share_mode(0x1 | 0x2); // hidden; deny deletion
-        let reservation = options.open(reservation_path)?;
-        reservation.try_lock().map_err(io::Error::from)?;
+        let sidecar = match sidecar::claim(&path) {
+            Claim::Held(sidecar) => Some(sidecar),
+            Claim::Unavailable => None,
+            Claim::Busy(holder) => {
+                return Err(io::Error::new(io::ErrorKind::WouldBlock, busy_text(holder)));
+            }
+        };
         let drawing = existing_handle(&path)?;
         Ok(Arc::new(Self {
             path,
-            _reservation: reservation,
+            _sidecar: sidecar,
             drawing: Mutex::new(drawing),
         }))
     }
@@ -138,6 +139,13 @@ fn target_path(path: &Path) -> io::Result<PathBuf> {
     }
 }
 
+fn busy_text(holder: Option<Holder>) -> String {
+    match holder {
+        Some(h) => format!("in use by {} on {}", h.user, h.host),
+        None => "in use".to_owned(),
+    }
+}
+
 fn existing_handle(path: &Path) -> io::Result<Option<File>> {
     match claim_file(path) {
         Ok(file) => Ok(Some(file)),
@@ -159,15 +167,21 @@ fn claim_file(path: &Path) -> io::Result<File> {
         .read(true)
         .share_mode(FILE_SHARE_READ)
         .open(path)?;
-    reader.try_lock_shared().map_err(io::Error::from)?;
-    Ok(reader)
+    match reader.try_lock_shared().map_err(io::Error::from) {
+        Err(error) if error.kind() != io::ErrorKind::Unsupported => Err(error),
+        _ => Ok(reader),
+    }
 }
 
 #[cfg(not(windows))]
 fn claim_file(path: &Path) -> io::Result<File> {
     let file = OpenOptions::new().read(true).write(true).open(path)?;
-    file.try_lock().map_err(io::Error::from)?;
-    Ok(file)
+    // A file system that has no locks (some network shares) leaves the lock
+    // file to hold the drawing.
+    match file.try_lock().map_err(io::Error::from) {
+        Err(error) if error.kind() != io::ErrorKind::Unsupported => Err(error),
+        _ => Ok(file),
+    }
 }
 
 impl Doc {

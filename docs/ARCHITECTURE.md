@@ -231,20 +231,27 @@ Rules that follow:
   another instance's file or one the user made, and the cleanup after a
   failure only ever deletes a file this save created. The file is synced
   before the rename and, on Unix, the folder after it.
-- **Open drawing locks:** the drawing tab holds a write reservation on its
-  source path, including for DWG/DXF imports. Windows also denies write and
-  delete access to other processes while that source is open for editing.
-  Unix uses advisory locks. The reservation stays held while an atomic save
-  swaps the file and the drawing handle is reopened. The hidden reservation
-  entry is reusable and remains on disk, but only a live OS lock owns it.
-  Windows also takes a shared byte-range lock so an application probing for
-  an exclusive lock sees the drawing is busy. The Unix lock is advisory:
-  other CAD programs that use the same lock can detect it. If LoriCAD can
-  read the source without reserving it, Open Read Only or Cancel is offered
-  before reading the drawing. An unattended open reports a failure instead
-  of displaying a question. An accepted read-only tab sends Save to Save As
-  and protects its original source. DWG and DXF retain the import workflow.
-  Cross-application behaviour still needs manual verification.
+- **Open drawing locks** (`drawing_access.rs`, `sidecar.rs`): the drawing tab
+  holds a write reservation on its source path, including for DWG/DXF imports,
+  made of two layers. The first is a lock file beside the drawing,
+  `.name.loricad-lock`, made with exclusive-create (atomic on NFS and SMB,
+  where `flock`-style locks may be ignored or unseen by other machines): its
+  presence is the lock, and it records user, machine, process and time. The
+  holder also keeps a shared OS lock on it. A process that finds one made on
+  its own machine and not held by the OS lock takes it over (a crashed
+  holder); one from another machine is never broken, so a crash on a share
+  leaves a lock that is cleared by deleting the file. The file is removed when
+  the tab closes. In a folder that cannot be written the drawing relies on
+  the second layer alone. The second layer is a handle on the drawing: on
+  Windows it denies write and delete access to other programs, on Unix it is
+  an advisory lock, and a file system without locks is not an error. The
+  reservation stays held while an atomic save swaps the file and the drawing
+  handle is reopened. If LoriCAD can read the source without reserving it,
+  Open Read Only or Cancel is offered before reading the drawing. An
+  unattended open reports a failure instead of displaying a question. An
+  accepted read-only tab sends Save to Save As and protects its original
+  source. DWG and DXF retain the import workflow. Cross-application and
+  network behaviour still need manual verification.
 - **File work runs off the UI thread** (`loricad-app/src/io.rs`, `file_io.rs`).
   Open, save, export and autosave each have a `begin_*` half, which takes what
   the job needs (a path, or a *copy* of the drawing) and hands it to a worker,

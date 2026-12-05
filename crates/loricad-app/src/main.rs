@@ -252,6 +252,7 @@ mod session;
 mod settings;
 mod settings_tracking;
 mod settings_ui;
+mod sidecar;
 mod single_line_text_cmd;
 mod snap_once;
 mod snap_vars;

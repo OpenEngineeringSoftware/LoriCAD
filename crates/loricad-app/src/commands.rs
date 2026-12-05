@@ -1,6 +1,5 @@
 //! The application's commands. Ribbon items, the quick access toolbar and
 //! shortcuts all refer to these by id.
-//!
 //! Interactive commands (draw, modify, select) are functions that take an
 //! `Editor` and ask the user as they go; see `draw.rs`, `modify.rs` and
 //! `selection.rs`.
@@ -67,6 +66,7 @@ pub fn build_registry() -> Registry<AppState> {
         crate::measure_geom_cmd::commands(),
         crate::xref_cmd::commands(),
         crate::image_cmd::commands(),
+        crate::group_cmd::registry::commands(),
     ];
     for command in all().into_iter().chain(tables.into_iter().flatten()) {
         registry

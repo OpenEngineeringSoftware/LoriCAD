@@ -9,6 +9,8 @@ mod answer;
 mod array_action;
 mod associations;
 mod block_action;
+mod group_action;
+pub use group_action::SetGroups;
 mod ccs_action;
 mod changes;
 mod context;

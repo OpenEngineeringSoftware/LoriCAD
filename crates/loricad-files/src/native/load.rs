@@ -15,6 +15,45 @@ use super::layout::{into_layouts, LayoutDto};
 use super::{attr_from_dto, text, Color, DrawingDto};
 use crate::FileError;
 
+use super::{Header, CURRENT_VERSION, MAGIC};
+
+/// Why `bytes` did not parse as a drawing: not ours, another version, or a
+/// body of the current version that is damaged.
+pub(super) fn explain(bytes: &[u8], parse: &serde_json::Error) -> FileError {
+    let header: Header = match serde_json::from_slice(bytes) {
+        Ok(header) => header,
+        Err(e) => return FileError::Unreadable(e.to_string()),
+    };
+    if header.format != MAGIC {
+        return FileError::Unreadable("not an LoriCAD drawing".into());
+    }
+    if header.version != CURRENT_VERSION {
+        return FileError::WrongVersion {
+            found: header.version,
+            supported: CURRENT_VERSION,
+            saved_by: header.saved_by,
+        };
+    }
+    unreadable(&header, parse)
+}
+
+/// The error for a body of the current version that did not parse. While the
+/// format is in development (version 0) that usually means another build
+/// wrote it.
+fn unreadable(header: &Header, parse: &serde_json::Error) -> FileError {
+    if header.version != 0 {
+        return FileError::Unreadable(parse.to_string());
+    }
+    let by = if header.saved_by.is_empty() {
+        "an unknown build"
+    } else {
+        &header.saved_by
+    };
+    FileError::Unreadable(format!(
+        "{parse}; version 0 is the development format, which changes between builds, and this file was saved by {by}"
+    ))
+}
+
 impl DrawingDto {
     /// How many objects are built between looks at `cancelled`.
     const CANCEL_CHECK_EVERY: usize = 1024;
@@ -188,6 +227,7 @@ impl DrawingDto {
             document.set_model_plot(settings);
         }
         document.reserve_layout_ids(self.next_layout_id, self.next_viewport_id);
+        document.set_groups(self.groups.into_iter().map(Into::into).collect());
         document.finish_bulk_load();
         Ok(document)
     }

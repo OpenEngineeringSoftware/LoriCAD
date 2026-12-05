@@ -31,6 +31,8 @@ mod curve_snap;
 pub mod dimension;
 pub mod divide;
 mod document;
+mod groups;
+pub use groups::{group_key, ObjectGroup};
 pub mod donut;
 pub mod drawing_properties;
 pub mod ellipse;

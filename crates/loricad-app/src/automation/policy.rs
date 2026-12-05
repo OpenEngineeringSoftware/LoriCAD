@@ -111,6 +111,13 @@ pub const TABLE: &[(&str, AutomationPolicy, CommandEffect)] = &[
     // interactive; the batch tool deletes by id instead.
     ("modify.hatchedit", InteractiveInApp, Mutation),
     ("modify.move", InteractiveInApp, Mutation),
+    ("group.group", InteractiveInApp, Mutation),
+    ("group.named", InteractiveInApp, Mutation),
+    ("group.ungroup", InteractiveInApp, Mutation),
+    ("group.edit", InteractiveInApp, Mutation),
+    ("group.manager", InteractiveInApp, Mutation),
+    ("group.selection", Denied, Ui),
+    ("group.bounding_box", Denied, Ui),
     ("modify.copy", InteractiveInApp, Mutation),
     ("modify.rotate", InteractiveInApp, Mutation),
     ("modify.mirror", InteractiveInApp, Mutation),

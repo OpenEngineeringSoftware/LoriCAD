@@ -5,8 +5,8 @@ use loricad_commands::{
     AddCopies, Answer, Cancelled, Editor, Options, PointOptions, RemoveEntities, SetLayouts,
 };
 use loricad_core::{
-    format_scale, parse_scale, Attributes, Entity, EntityId, LayerId, Layout, LayoutId, Point,
-    Viewport, ViewportId, PAPER_SIZES,
+    format_scale, parse_scale, EntityId, LayerId, Layout, LayoutId, Point, Viewport, ViewportId,
+    PAPER_SIZES,
 };
 
 use crate::defaults::EditorDefaults;
@@ -58,7 +58,7 @@ pub fn layout_command(ed: &mut Editor, current: Option<LayoutId>) -> Result<(), 
                 let copy = doc
                     .copied_layout(id, name)
                     .ok_or(key!("The layout is gone."))?;
-                let drawn = (copy.id, doc.copied_sheet_objects(id));
+                let drawn = (id, copy.id);
                 layouts.push(copy);
                 Ok(Edit {
                     add: Some(drawn),
@@ -131,7 +131,7 @@ fn checked_name(
 struct Edit {
     layouts: Vec<Layout>,
     remove: Vec<EntityId>,
-    add: Option<(LayoutId, Vec<(Entity, Attributes)>)>,
+    add: Option<(LayoutId, LayoutId)>,
 }
 
 impl Edit {
@@ -157,8 +157,11 @@ fn edit_layouts(
                 tx.perform(RemoveEntities::new(edit.remove));
             }
             tx.perform(SetLayouts::new(name, edit.layouts));
-            if let Some((layout, drawn)) = edit.add.filter(|(_, d)| !d.is_empty()) {
-                tx.perform(AddCopies::new(name, drawn).in_layout(Some(layout)));
+            if let Some((source, target)) = edit.add {
+                let doc = tx.document();
+                if !doc.objects_of_layout(source).is_empty() {
+                    tx.perform(copy_sheet(doc, source, target));
+                }
             }
             Ok(None)
         }
@@ -168,6 +171,16 @@ fn edit_layouts(
         ed.say(why);
     }
     Ok(())
+}
+
+pub(crate) fn copy_sheet(
+    doc: &loricad_core::Document,
+    source: LayoutId,
+    target: LayoutId,
+) -> AddCopies {
+    AddCopies::new("Copy layout", doc.copied_sheet_objects(source))
+        .with_sources(doc.objects_of_layout(source))
+        .in_layout(Some(target))
 }
 
 /// VPLAYER: freeze or thaw layers in one viewport (the active or picked one)
@@ -319,6 +332,7 @@ mod tests {
     use super::*;
     use crate::state::AppState;
     use loricad_canvas::Space;
+    use loricad_core::Entity;
 
     fn new_layout_state() -> (AppState, LayoutId) {
         let mut state = AppState::new();

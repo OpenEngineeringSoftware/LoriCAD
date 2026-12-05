@@ -126,13 +126,27 @@ pub(super) fn entity_head(
         .layer(attrs.layer)
         .map_or_else(|| "0".to_owned(), |l| dxf_layer_name(document, l));
     out.pair(0, kind);
-    let handle = ids
-        .annotations
-        .get(&id)
-        .copied()
-        .or_else(|| ids.clip_handles(id).map(|handles| handles.insert))
+    let drawing_object =
+        kind != "SEQEND" && (owner == ids.model_record || ids.records.contains(&owner));
+    let group_handle = drawing_object
+        .then(|| ids.groups.entities.get(&id).copied())
+        .flatten();
+    let handle = group_handle
+        .or_else(|| {
+            (kind != "SEQEND")
+                .then(|| {
+                    ids.annotations
+                        .get(&id)
+                        .copied()
+                        .or_else(|| ids.clip_handles(id).map(|handles| handles.insert))
+                })
+                .flatten()
+        })
         .unwrap_or_else(|| h.next());
     out.pair(5, hex(handle));
+    if group_handle.is_some() {
+        ids.groups.reactors(out, id);
+    }
     out.pair(330, hex(owner));
     out.pair(100, "AcDbEntity");
     if paper {

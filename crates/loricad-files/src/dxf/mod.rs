@@ -17,6 +17,7 @@ mod model_freeze;
 mod modify_settings;
 mod point_style;
 mod read;
+use loricad_dwg::{GROUP_TREE_KEY, GROUP_TREE_TAG};
 mod units;
 mod write;
 mod write2000;
@@ -70,7 +71,7 @@ impl FileFormat for DxfFormat {
 /// The DXF of `document`: for a drawing, or (with `block`) for a block file.
 fn write_document(
     document: &Document,
-    block: Option<&write2000::BlockExtras>,
+    block: Option<&block_file::BlockExtras>,
 ) -> Result<Encoded, FileError> {
     // DXF cannot keep a dynamic block's parameters and actions, so each
     // reference is written as the block it draws now.

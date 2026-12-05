@@ -96,6 +96,7 @@ pub struct Absorbed {
     before: Tables,
     after: Tables,
     objects: Vec<Object>,
+    copies: Vec<crate::ObjectGroup>,
     /// What did not carry over exactly, once each.
     pub warnings: Vec<TransferWarning>,
 }
@@ -104,6 +105,10 @@ impl Absorbed {
     /// The ids of the objects it added.
     pub fn ids(&self) -> Vec<EntityId> {
         self.objects.iter().map(|o| o.id).collect()
+    }
+
+    pub fn has_groups(&self) -> bool {
+        !self.copies.is_empty()
     }
 }
 
@@ -159,6 +164,11 @@ impl Document {
             .map(|o| Object::new(o.id, o.entity.clone(), o.attrs.clone(), None))
             .collect();
         out.push_many(objects);
+        if !self.groups().is_empty() {
+            let ids = out.objects().iter().map(|o| (o.id, o.id)).collect();
+            let groups = self.remap_groups(&ids, &out);
+            out.set_groups(groups);
+        }
         out
     }
 
@@ -223,17 +233,33 @@ impl Document {
             .map(|(entity, attrs)| Object::new(self.allocate_id(), entity, attrs, layout))
             .collect();
         self.push_many(objects.clone());
+        let mut copies = Vec::new();
+        if matches!(placement, Placement::Loose { .. }) && !source.groups().is_empty() {
+            let ids = source
+                .objects()
+                .iter()
+                .zip(&objects)
+                .map(|(a, b)| (a.id, b.id))
+                .collect();
+            copies = source.remap_groups(&ids, self);
+            let mut groups = self.groups().to_vec();
+            groups.extend(copies.iter().cloned());
+            self.set_groups(groups);
+        }
         Absorbed {
             before,
             after: self.tables(),
             objects,
+            copies,
             warnings,
         }
     }
 
     /// Take back what `absorb` did.
     pub fn unabsorb(&mut self, absorbed: &Absorbed) {
-        self.remove_many(&absorbed.ids());
+        let ids = absorbed.ids();
+        self.remove_many(&ids);
+        self.prune_groups(&ids);
         self.restore_tables(&absorbed.before);
     }
 
@@ -241,6 +267,11 @@ impl Document {
     pub fn reabsorb(&mut self, absorbed: &Absorbed) {
         self.restore_tables(&absorbed.after);
         self.push_many(absorbed.objects.clone());
+        if !absorbed.copies.is_empty() {
+            let mut groups = self.groups().to_vec();
+            groups.extend(absorbed.copies.iter().cloned());
+            self.set_groups(groups);
+        }
     }
 
     /// A block name no block has, for pasting as a block (`A$C1`, `A$C2`...).

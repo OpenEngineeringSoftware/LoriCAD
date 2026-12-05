@@ -89,6 +89,8 @@ pub struct Settings {
     pub show_grid: bool,
     /// Lines are drawn at their lineweight (`LWDISPLAY`, the LWT button).
     pub show_lineweights: bool,
+    pub select_groups: bool,
+    pub show_group_frames: bool,
     /// The navigation gizmo in the top right corner of the drawing.
     pub show_nav_gizmo: bool,
     /// Dialogs and floating panels open as their own operating system
@@ -179,6 +181,8 @@ impl Default for Settings {
             layout_paper_colour: Default::default(),
             show_grid: true,
             show_lineweights: false,
+            select_groups: true,
+            show_group_frames: true,
             show_nav_gizmo: true,
             popout_windows: true,
             grid_spacing: 10.0,
@@ -448,6 +452,8 @@ mod tests {
             layout_paper_colour: crate::paper_colour::PaperColour::Cream,
             show_grid: false,
             show_lineweights: true,
+            select_groups: false,
+            show_group_frames: false,
             show_nav_gizmo: false,
             popout_windows: false,
             grid_spacing: 2.5,

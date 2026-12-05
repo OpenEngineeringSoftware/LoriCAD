@@ -75,6 +75,7 @@ impl Action for PasteDrawing {
             linetypes: true,
             text_styles: true,
             mleader_styles: true,
+            groups: self.done.as_ref().is_some_and(Absorbed::has_groups),
             ..Changes::default()
         }
     }

@@ -102,6 +102,8 @@ pub struct RemoveEntities {
     removed: Vec<(usize, Object)>,
     /// Ids the last apply removed; kept after revert for `changes`.
     applied: Vec<EntityId>,
+    groups: Option<Vec<loricad_core::ObjectGroup>>,
+    groups_changed: bool,
 }
 
 impl RemoveEntities {
@@ -114,6 +116,8 @@ impl RemoveEntities {
             ids,
             removed: Vec::new(),
             applied: Vec::new(),
+            groups: None,
+            groups_changed: false,
         }
     }
 }
@@ -129,14 +133,22 @@ impl Action for RemoveEntities {
         // document's id lookup for each, which is slow for a big selection.
         self.removed = doc.remove_many(&self.ids);
         self.applied = self.removed.iter().map(|(_, o)| o.id).collect();
+        self.groups = doc.prune_groups(&self.applied);
+        self.groups_changed = self.groups.is_some();
     }
 
     fn revert(&mut self, doc: &mut Document) {
         doc.insert_many(std::mem::take(&mut self.removed));
+        if let Some(groups) = self.groups.take() {
+            doc.set_groups(groups);
+        }
     }
 
     fn changes(&self) -> Changes {
-        Changes::removed(self.applied.clone())
+        Changes {
+            groups: self.groups_changed,
+            ..Changes::removed(self.applied.clone())
+        }
     }
 }
 
@@ -239,6 +251,9 @@ pub struct AddCopies {
     name: String,
     copies: Vec<(Entity, Attributes)>,
     added: Vec<EntityId>,
+    originals: Vec<EntityId>,
+    groups: Option<Vec<loricad_core::ObjectGroup>>,
+    groups_changed: bool,
     /// Decided the first time the action runs.
     space: Option<Option<LayoutId>>,
 }
@@ -250,7 +265,17 @@ impl AddCopies {
             copies,
             added: Vec::new(),
             space: None,
+            originals: Vec::new(),
+            groups: None,
+            groups_changed: false,
         }
+    }
+
+    /// Carry groups whose every member was copied, using this parallel list
+    /// of source ids.
+    pub fn with_sources(mut self, originals: Vec<EntityId>) -> Self {
+        self.originals = originals;
+        self
     }
 
     /// Put the copies on a layout's sheet (`Some`) or in model space (`None`),
@@ -277,14 +302,35 @@ impl Action for AddCopies {
             .zip(&self.copies)
             .map(|(id, (entity, attrs))| Object::new(*id, entity.clone(), attrs.clone(), layout));
         doc.push_many(objects.collect());
+        if !self.originals.is_empty() && !doc.groups().is_empty() {
+            let ids = self
+                .originals
+                .iter()
+                .copied()
+                .zip(self.added.iter().copied())
+                .collect();
+            let copies = doc.remap_groups(&ids, doc);
+            self.groups_changed = !copies.is_empty();
+            if self.groups_changed {
+                let mut groups = doc.groups().to_vec();
+                groups.extend(copies);
+                self.groups = Some(doc.set_groups(groups));
+            }
+        }
     }
 
     fn revert(&mut self, doc: &mut Document) {
         doc.remove_many(&self.added);
+        if let Some(groups) = self.groups.take() {
+            doc.set_groups(groups);
+        }
     }
 
     fn changes(&self) -> Changes {
-        Changes::added(self.added.clone())
+        Changes {
+            groups: self.groups_changed,
+            ..Changes::added(self.added.clone())
+        }
     }
 }
 

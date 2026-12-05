@@ -8,7 +8,7 @@
 //! here, whenever the view's space changes.
 
 use loricad_canvas::Space;
-use loricad_commands::{AddCopies, RemoveEntities, SetLayouts, SetModelPlot};
+use loricad_commands::{RemoveEntities, SetLayouts, SetModelPlot};
 use loricad_core::plot::PlotSpace;
 use loricad_core::{
     Document, LayerId, Layout, LayoutId, PlotSettings, Viewport, ViewportId, MIN_SHEET, PAPER_SIZES,
@@ -333,14 +333,14 @@ impl AppState {
         let name = document.unused_layout_name();
         if let Some(copy) = document.copied_layout(id, name) {
             let copy_id = copy.id;
-            let drawn = document.copied_sheet_objects(id);
+            let copies = crate::layout_cmd::copy_sheet(document, id, copy_id);
             self.interrupt_command();
             let session = &mut self.docs[self.active].session;
             let _ = session.transaction("Copy layout", |tx| {
                 let mut layouts = tx.document().layouts().to_vec();
                 layouts.push(copy);
                 tx.perform(SetLayouts::new("Copy layout", layouts));
-                tx.perform(AddCopies::new("Copy layout", drawn).in_layout(Some(copy_id)));
+                tx.perform(copies);
                 Ok::<(), ()>(())
             });
             self.enter_layout(copy_id);

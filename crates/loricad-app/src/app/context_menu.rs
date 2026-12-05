@@ -2,8 +2,6 @@
 //! running: repeat, recent commands, the usual edits on what is selected,
 //! and a few tools. Rows that have nothing behind them yet are greyed.
 
-use std::borrow::Cow;
-
 use eframe::egui;
 use loricad_ui::icons;
 use rust_i18n::t;
@@ -75,10 +73,6 @@ impl Row {
     fn sub(label: impl Into<String>, rows: Vec<Row>) -> Self {
         Self::new(None, label, Kind::Sub(rows))
     }
-}
-
-fn soon_all(labels: &[Cow<'static, str>]) -> Vec<Row> {
-    labels.iter().map(|l| Row::soon(None, l.clone())).collect()
 }
 
 impl LoriCADApp {
@@ -170,7 +164,14 @@ impl LoriCADApp {
                         Row::run(None, t!("Send Under Objects"), "modify.draw_under"),
                     ],
                 ),
-                Row::sub(t!("Group"), soon_all(&[t!("Group"), t!("Ungroup")])),
+                Row::sub(
+                    t!("Group"),
+                    vec![
+                        Row::run(None, t!("Group"), "group.group"),
+                        Row::run(None, t!("Ungroup"), "group.ungroup"),
+                        Row::run(None, t!("Group Edit"), "group.edit"),
+                    ],
+                ),
                 Row::rule(),
                 Row::new(
                     Some(icons::CONTEXT_SELECT_SIMILAR),

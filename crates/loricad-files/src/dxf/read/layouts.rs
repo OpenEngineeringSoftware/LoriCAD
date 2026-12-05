@@ -221,7 +221,7 @@ impl Spaces {
             return Space::Model;
         }
         let owner = record
-            .text(330)
+            .owner()
             .and_then(|h| self.by_record.get(&h.to_uppercase()));
         let named = record
             .text(410)

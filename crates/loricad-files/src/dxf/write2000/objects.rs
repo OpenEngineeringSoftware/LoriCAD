@@ -41,6 +41,9 @@ pub(super) fn write_objects(
         ("ACAD_GROUP".to_owned(), groups),
         ("ACAD_LAYOUT".to_owned(), layout_dict),
     ];
+    if let Some(tree) = ids.groups.tree {
+        entries.push((crate::dxf::GROUP_TREE_KEY.to_owned(), tree));
+    }
     if leaders {
         entries.push(("ACAD_MLEADERSTYLE".to_owned(), ids.mleader_dict));
     }
@@ -52,7 +55,8 @@ pub(super) fn write_objects(
         ("ACAD_PLOTSTYLENAME".to_owned(), plot_styles),
     ]);
     dictionary(out, root, 0, &entries);
-    dictionary(out, groups, root, &[]);
+    dictionary(out, groups, root, &ids.groups.entries);
+    ids.groups.write(out, document, groups, root);
     if let Some((handle, text)) = marker {
         crate::dxf::block_file::write_marker(out, handle, root, text);
     }

@@ -51,6 +51,7 @@ impl Default for Document {
             point_style: PointStyle::default(),
             modify_settings: Default::default(),
             arrays: Vec::new(),
+            groups: Default::default(),
             polyline_curves: Vec::new(),
             raster_defs: Vec::new(),
             next_raster_def_id: 1,

@@ -118,7 +118,6 @@ pub struct View {
     selecting_objects: bool,
     show_group_frames: bool,
     group_frames: Option<group_paint::Frames>,
-    /// Tab cycling between the snap points under the pointer.
     snap_cycle: snap_choice::Cycle,
     /// What the pointer paused over (Extension and Parallel).
     snap_acquire: acquire::Acquire,

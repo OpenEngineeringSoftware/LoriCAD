@@ -72,6 +72,8 @@ Also: Override and Compare in the style manager, the angle between two lines as 
 ## Hatches
 
 - Gap tolerance, Draw boundary, separate hatches, retained boundaries, exact arcs in traced loops.
+- HATCH: Remove Boundaries (taking out an area other than the last one, which Undo does).
+- Hatch Creation tab: AutoCAD's gradient, transparency, background colour, layer, draw order, Match Properties, Gap tolerance and Separate hatches controls; the gallery shows the built-in catalogue only (no `.pat` files). Tried by hand on Windows and Linux, French interface, both palettes; at the narrowest window Options collapses to its button and opens as a flyout with its controls (Origin, a single button, never collapses, as no panel that is no wider than its button does). Checks still owed: German and Italian, which have no text for the tab and show English.
 - Reassociate, Recreate Boundary, loop grips, writing associations to DXF, remapping on copy, `PICKSTYLE` selection.
 - Gradients drawn (see the plan below), transparency, background colour.
 - The rest of `acad.pat`/`acadiso.pat` and loading user `.pat` files.

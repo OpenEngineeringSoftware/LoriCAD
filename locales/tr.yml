@@ -1286,8 +1286,8 @@
 "\"%{name}\" is %{size}. Open it anyway?": "“%{name}” dosyasının boyutu %{size}. Dosya açılsın mı?"
 "Block Editor: %{name}": "Blok Düzenleyici – %{name}"
 # Hatch Creation (the contextual tab while HATCH runs)
-"Hatch Creation": "Tarama Oluşturma"
-"Origin": "Başlangıç noktası"
+"Hatch Creation": "Tarama oluştur"
+"Origin": "Origin"
 "Pick Points": "Nokta Seç"
-"Set Origin": "Başlangıç Noktasını Ayarla"
+"Set Origin": "Origin belirle"
 "Finish": "Bitir"

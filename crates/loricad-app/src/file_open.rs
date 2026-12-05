@@ -76,6 +76,20 @@ impl AppState {
         self.read_only_opens.front().map(PathBuf::as_path)
     }
 
+    /// Who the lock file says holds the drawing in the read-only question.
+    pub(crate) fn read_only_holder(&mut self) -> Option<String> {
+        let path = self.read_only_opens.front()?;
+        if self.read_only_holder.as_ref().map(|(p, _)| p) != Some(path) {
+            let who = crate::sidecar::holder_of(path)
+                .map(|h| h.describe())
+                .filter(|who| !who.is_empty());
+            self.read_only_holder = Some((path.clone(), who));
+        }
+        self.read_only_holder
+            .as_ref()
+            .and_then(|(_, who)| who.clone())
+    }
+
     pub(crate) fn answer_read_only_open(&mut self, open: bool) {
         let Some(path) = self.read_only_opens.pop_front() else {
             return;

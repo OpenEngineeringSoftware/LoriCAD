@@ -247,7 +247,8 @@ Rules that follow:
   an advisory lock, and a file system without locks is not an error. The
   reservation stays held while an atomic save swaps the file and the drawing
   handle is reopened. If LoriCAD can read the source without reserving it,
-  Open Read Only or Cancel is offered before reading the drawing. An
+  Open Read Only or Cancel is offered before reading the drawing, naming
+  who holds it when the lock file says. An
   unattended open reports a failure instead of displaying a question. An
   accepted read-only tab sends Save to Save As and protects its original
   source. DWG and DXF retain the import workflow. Cross-application and

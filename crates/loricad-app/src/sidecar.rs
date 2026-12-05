@@ -37,6 +37,15 @@ impl Holder {
         }
     }
 
+    /// "ann on PC-1", for a question to the user; empty parts are left out.
+    pub(crate) fn describe(&self) -> String {
+        match (self.user.is_empty(), self.host.is_empty()) {
+            (false, false) => format!("{} on {}", self.user, self.host),
+            (false, true) => self.user.clone(),
+            _ => self.host.clone(),
+        }
+    }
+
     fn render(&self) -> String {
         format!(
             "loricad-lock 1\nuser={}\nhost={}\npid={}\nsince={}\n",
@@ -144,6 +153,12 @@ fn create(path: &Path, me: &Holder) -> io::Result<File> {
     // not supported the file's presence still holds the drawing.
     let _ = file.try_lock_shared();
     Ok(file)
+}
+
+/// Who the lock file beside `drawing` says holds it, if there is one.
+pub(crate) fn holder_of(drawing: &Path) -> Option<Holder> {
+    let drawing = fs::canonicalize(drawing).unwrap_or_else(|_| drawing.to_owned());
+    read_holder(&path_for(&drawing))
 }
 
 fn read_holder(path: &Path) -> Option<Holder> {
@@ -263,6 +278,23 @@ mod tests {
             claim_as(&missing, &me("pc-1")),
             Claim::Unavailable
         ));
+    }
+
+    #[test]
+    fn the_holder_of_a_drawing_is_read_from_its_lock_file() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(drawing(&dir), "x").unwrap();
+        assert_eq!(holder_of(&drawing(&dir)), None);
+        let _held = claim_as(&drawing(&dir), &me("pc-1"));
+        assert_eq!(holder_of(&drawing(&dir)), Some(me("pc-1")));
+    }
+
+    #[test]
+    fn a_holder_is_described_without_empty_parts() {
+        assert_eq!(me("pc-1").describe(), "ann on pc-1");
+        let mut nameless = me("pc-1");
+        nameless.user.clear();
+        assert_eq!(nameless.describe(), "pc-1");
     }
 
     #[test]

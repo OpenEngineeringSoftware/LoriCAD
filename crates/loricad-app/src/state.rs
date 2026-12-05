@@ -191,6 +191,8 @@ pub struct AppState {
     /// Files being read right now.
     pub(crate) opening: Vec<PathBuf>,
     pub(crate) read_only_opens: VecDeque<PathBuf>,
+    /// Who holds the drawing the read-only question is about, read once.
+    pub(crate) read_only_holder: Option<(PathBuf, Option<String>)>,
     /// Large files waiting for the user to say whether to open them.
     pub(crate) large_opens: Vec<crate::large_file::LargeOpen>,
     /// A pass of recovery copies is being written; the next one waits.
@@ -272,6 +274,7 @@ impl AppState {
             saving: Vec::new(),
             opening: Vec::new(),
             read_only_opens: VecDeque::new(),
+            read_only_holder: None,
             large_opens: Vec::new(),
             autosaving: false,
             block_requests: Default::default(),

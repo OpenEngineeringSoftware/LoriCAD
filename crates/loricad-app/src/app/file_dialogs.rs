@@ -128,7 +128,9 @@ impl LoriCADApp {
         let name = path
             .file_name()
             .unwrap_or(path.as_os_str())
-            .to_string_lossy();
+            .to_string_lossy()
+            .into_owned();
+        let holder = self.state.read_only_holder();
         let mut open = true;
         let mut choice = None;
         widgets::dialog(
@@ -142,6 +144,9 @@ impl LoriCADApp {
                     "\"%{name}\" is in use or is not writable. Open it read-only?",
                     name = name
                 ));
+                if let Some(who) = &holder {
+                    ui.label(t!("In use by %{who}.", who = who));
+                }
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

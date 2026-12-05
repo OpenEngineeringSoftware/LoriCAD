@@ -16,6 +16,7 @@ mod angles;
 mod arc_length;
 mod by_dimensions;
 pub mod dimensions;
+mod echo;
 mod placement;
 mod radial;
 use angles::{field_direction, shown_angle};
@@ -99,6 +100,8 @@ pub struct DynamicInputState {
     pub active: Option<Field>,
     pub draft: String,
     pub locks: BTreeMap<Field, f64>,
+    /// The text typed in each locked field, shown in the command line.
+    pub typed: BTreeMap<Field, String>,
     pub locked_coordinate: Option<Point>,
     pub menu: bool,
     pub selected: usize,
@@ -210,6 +213,7 @@ impl DynamicInputState {
                 self.locks.remove(other);
             }
             self.locks.insert(current, value);
+            self.typed.insert(current, self.draft.trim().to_owned());
         }
         let index = fields.iter().position(|f| *f == current).unwrap_or(0);
         let next = if reverse {

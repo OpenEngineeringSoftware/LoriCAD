@@ -355,8 +355,8 @@ impl AppState {
         true
     }
 
-    /// Cursor entry uses the same reply construction and echo as typed input.
-    pub(crate) fn answer_dynamic(&mut self, text: &str) -> Result<(), String> {
+    /// Cursor entry, answered as typed input; the command line shows `shown`.
+    pub(crate) fn answer_dynamic_as(&mut self, text: &str, shown: &str) -> Result<(), String> {
         if self.cmdline.sysvar.is_some() {
             let before = self.cmdline.sysvar.clone();
             self.sysvar_submit(text);
@@ -404,9 +404,9 @@ impl AppState {
             )
             .unwrap_or(Err(key!("Invalid input for the current prompt.")))
         };
-        // The prompt as shown, then what was typed: nothing to translate.
         let prompt = self.cmd_prompt().plain();
-        self.cmdline.say(Wording::plain(format!("{prompt} {text}")));
+        self.cmdline
+            .say(Wording::plain(format!("{prompt} {shown}")));
         match reply {
             Ok(reply) => {
                 self.reply(reply);

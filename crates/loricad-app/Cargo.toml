@@ -64,6 +64,12 @@ tempfile = "3"
 # Writes the pictures the IMAGEATTACH tests attach; the decoder crate already uses it.
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 
+[target.'cfg(windows)'.dependencies]
+# The Win32 clipboard adapter already used by arboard. Its safe API can set several formats.
+clipboard-win = { version = "5.4.1", features = ["std"] }
+# Owns a unique staging directory for AutoCAD clipboard DWGs.
+tempfile = "3"
+
 [target.'cfg(windows)'.build-dependencies]
 # The program's icon and version information in the Windows exe (MIT).
 winresource = "0.1"

@@ -4,10 +4,8 @@
 //! What is copied is a small drawing (`Document::extract`): the objects and
 //! the tables they might need. Pasting brings it into the active drawing with
 //! `Document::absorb`, which matches layers, styles, linetypes and blocks by
-//! name and adds the ones that are missing, so the same path serves the
-//! same drawing, another open drawing and another LoriCAD window. The
-//! drawing is also put on the system clipboard as text, which is how another
-//! window gets it; other programs just see the text.
+//! name and adds the ones that are missing. The system clipboard also
+//! offers a vector representation to other applications.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -16,7 +14,7 @@ use loricad_commands::{
     Cancelled, Command, Editor, PasteDrawing, PointOptions, RemoveEntities, WarningSink,
 };
 use loricad_core::{Document, Entity, EntityId, Placement, Point};
-use loricad_files::{FileFormat, NativeFormat};
+use loricad_files::{FileFormat, Loaded, NativeFormat};
 
 use crate::state::AppState;
 use crate::text::plural;
@@ -25,6 +23,10 @@ use loricad_ui::key;
 
 /// The first word of the text put on the system clipboard.
 const MARK: &str = "loricad-clipboard";
+
+#[cfg(all(windows, not(test)))]
+mod autocad;
+mod external;
 
 /// Why `ids` cannot be copied out of `document`, or `None` when they can.
 /// Copying an external reference would carry its snapshot without the record
@@ -41,13 +43,21 @@ pub struct Clipboard {
     drawing: Document,
     /// The point that lands on the insertion point when pasting.
     base: Point,
+    warnings: Vec<String>,
 }
 
 impl Clipboard {
     /// The objects `ids` of `document`; with no `base` it is the lower left
     /// corner of what is copied. `None` when none of them exist.
     fn of(document: &Document, ids: &[EntityId], base: Option<Point>) -> Option<Clipboard> {
-        let drawing = document.extract(ids);
+        Self::with_corner(document.extract(ids), base, Vec::new())
+    }
+
+    fn from_import(imported: Loaded) -> Option<Self> {
+        Self::with_corner(imported.document, None, imported.warnings)
+    }
+
+    fn with_corner(drawing: Document, base: Option<Point>, warnings: Vec<String>) -> Option<Self> {
         let corner = drawing
             .objects()
             .iter()
@@ -63,6 +73,7 @@ impl Clipboard {
         Some(Clipboard {
             drawing,
             base: base.unwrap_or(corner),
+            warnings,
         })
     }
 
@@ -81,14 +92,18 @@ impl Clipboard {
     }
 
     fn from_text(text: &str) -> Option<Clipboard> {
-        let (head, json) = text.split_once('\n')?;
+        let (head, json) = text.split_once(['\n', '\r'])?;
         let mut words = head.split(' ');
         if words.next()? != MARK {
             return None;
         }
         let base = Point::new(words.next()?.parse().ok()?, words.next()?.parse().ok()?);
         let drawing = NativeFormat.read(json.as_bytes()).ok()?.document;
-        Some(Clipboard { drawing, base })
+        Some(Clipboard {
+            drawing,
+            base,
+            warnings: Vec::new(),
+        })
     }
 
     fn shifted(&self, to: Point) -> Vec<Entity> {
@@ -104,8 +119,7 @@ impl Clipboard {
 #[derive(Default)]
 struct Inner {
     clipboard: Option<Clipboard>,
-    /// The text last put on the system clipboard. When the system clipboard
-    /// holds something else, something else was copied since.
+    /// The last native payload published to the system clipboard.
     written: String,
 }
 
@@ -118,59 +132,64 @@ impl ClipboardSlot {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn set(&self, clipboard: Clipboard) {
+    fn set(&self, clipboard: Clipboard) -> Option<String> {
         let text = clipboard.to_text().unwrap_or_default();
-        if !text.is_empty() {
-            system::write(&text);
-        }
+        let warning = if text.is_empty() {
+            Some("The selection could not be serialized for the system clipboard.".to_owned())
+        } else {
+            system::write_copy(&text, &clipboard.drawing, clipboard.base)
+        };
         let mut inner = self.inner();
         inner.written = text;
         inner.clipboard = Some(clipboard);
+        warning
     }
 
     /// What a paste would bring: a drawing copied in another window (or
     /// since this one copied), else the last thing copied here.
-    fn current(&self) -> Option<Clipboard> {
-        let seen = system::read();
-        let mut inner = self.inner();
-        if let Some(text) = seen.filter(|t| *t != inner.written) {
-            if let Some(foreign) = Clipboard::from_text(&text) {
-                inner.written = text;
+    fn current(&self) -> Option<PasteSource> {
+        let seen = system::read_native().or_else(system::read);
+        if let Some(text) = seen.as_ref() {
+            let mut inner = self.inner();
+            if *text == inner.written {
+                return inner
+                    .clipboard
+                    .clone()
+                    .map(Box::new)
+                    .map(PasteSource::Native);
+            }
+            if let Some(foreign) = Clipboard::from_text(text) {
+                inner.written.clone_from(text);
                 inner.clipboard = Some(foreign);
+                return inner
+                    .clipboard
+                    .clone()
+                    .map(Box::new)
+                    .map(PasteSource::Native);
             }
         }
-        inner.clipboard.clone()
-    }
-}
-
-/// The system clipboard's text. Tests use a stand-in so they do not touch it.
-#[cfg(not(test))]
-mod system {
-    pub fn read() -> Option<String> {
-        arboard::Clipboard::new().ok()?.get_text().ok()
-    }
-
-    pub fn write(text: &str) {
-        if let Ok(mut clipboard) = arboard::Clipboard::new() {
-            // Another program holding the clipboard open is not worth a message.
-            let _ = clipboard.set_text(text.to_owned());
+        let typed = system::vectors();
+        let fallback = || seen.as_deref().and_then(external::Payload::from_text);
+        let payload = match typed {
+            Some(external::Payload::Unavailable(_)) | None => fallback().or(typed),
+            usable => usable,
+        };
+        if let Some(payload) = payload {
+            return Some(PasteSource::External(payload));
         }
+        self.inner()
+            .clipboard
+            .clone()
+            .map(Box::new)
+            .map(PasteSource::Native)
     }
 }
 
-#[cfg(test)]
-mod system {
-    use std::cell::RefCell;
+mod system;
 
-    thread_local!(pub static TEXT: RefCell<Option<String>> = const { RefCell::new(None) });
-
-    pub fn read() -> Option<String> {
-        TEXT.with(|t| t.borrow().clone())
-    }
-
-    pub fn write(text: &str) {
-        TEXT.with(|t| *t.borrow_mut() = Some(text.to_owned()));
-    }
+enum PasteSource {
+    Native(Box<Clipboard>),
+    External(external::Payload),
 }
 
 /// How a paste places what it brings.
@@ -197,7 +216,9 @@ impl AppState {
             Some(clip) => {
                 let said = Wording::new(key!("Copied %{objects}"), &[]);
                 self.set_message(said.part("objects", crate::text::objects(clip.count())));
-                self.clipboard.set(clip);
+                if let Some(warning) = self.clipboard.set(clip) {
+                    self.tell(warning);
+                }
                 true
             }
             None => {
@@ -220,9 +241,33 @@ impl AppState {
     }
 
     fn paste_clipboard(&mut self, how: Paste) {
-        let Some(clip) = self.clipboard.current() else {
-            self.message = key!("The clipboard is empty").to_owned();
-            return;
+        let clip = match self.clipboard.current() {
+            Some(PasteSource::Native(clip)) => *clip,
+            Some(PasteSource::External(payload)) => {
+                let units = self.session().document().units().insert;
+                self.start_command("PASTECLIP", move |ed| match payload.load(units) {
+                    Ok(imported) => {
+                        if let Some(clip) = Clipboard::from_import(imported) {
+                            paste(ed, clip, how)?;
+                        } else {
+                            ed.say(key!("The clipboard is empty"));
+                        }
+                        Ok(())
+                    }
+                    Err(error) => {
+                        ed.say(crate::message_language::because(
+                            key!("Unable to paste: %{why}"),
+                            error.to_string(),
+                        ));
+                        Ok(())
+                    }
+                });
+                return;
+            }
+            None => {
+                self.message = key!("The clipboard is empty").to_owned();
+                return;
+            }
         };
         if !clip.drawing.xrefs().is_empty() {
             self.message = key!("An external reference cannot be copied to another drawing yet; attach it in the target drawing.").to_owned();
@@ -244,10 +289,21 @@ impl AppState {
 
 /// PASTECLIP and PASTEBLOCK: ask where, then bring the drawing in there.
 fn paste(ed: &mut Editor, clip: Clipboard, how: Paste) -> Result<(), Cancelled> {
-    let shown = clip.clone();
-    let options =
-        PointOptions::new("Specify insertion point").ghost_existing(move |at| shown.shifted(at));
-    let at = ed.get_point(options)?;
+    if !clip.drawing.xrefs().is_empty() {
+        ed.say(key!("An external reference cannot be copied to another drawing yet; attach it in the target drawing."));
+        return Ok(());
+    }
+    for warning in &clip.warnings {
+        ed.say(warning.clone());
+    }
+    let at = if how == Paste::Original {
+        clip.base
+    } else {
+        let shown = clip.clone();
+        let options = PointOptions::new("Specify insertion point")
+            .ghost_existing(move |at| shown.shifted(at));
+        ed.get_point(options)?
+    };
     let count = plural(clip.count(), "object");
     let (name, placement) = match how {
         Paste::Block => {
@@ -287,20 +343,28 @@ fn with_warnings(said: String, sink: &WarningSink) -> String {
         .fold(said, |text, warning| format!("{text}. {warning}"))
 }
 
-/// COPYBASE: pick objects and a base point, and copy them with it.
-fn copy_with_base(ed: &mut Editor, slot: ClipboardSlot) -> Result<(), Cancelled> {
+/// COPYCLIP and COPYBASE share clipboard publication on the command thread.
+fn copy_picked(ed: &mut Editor, slot: ClipboardSlot, with_base: bool) -> Result<(), Cancelled> {
     let ids = ed.pickset_or_select(key!("Select objects"))?;
     let check = ids.clone();
     if let Some(why) = ed.read(move |doc| refusal(doc, &check).map(str::to_owned))? {
         ed.say(why);
         return Ok(());
     }
-    let base = ed.get_point(key!("Specify base point"))?;
-    match ed.read(move |doc| Clipboard::of(doc, &ids, Some(base)))? {
+    let base = if with_base {
+        Some(ed.get_point(key!("Specify base point"))?)
+    } else {
+        None
+    };
+    match ed.read(move |doc| Clipboard::of(doc, &ids, base))? {
         Some(clip) => {
-            let said = Wording::new(key!("Copied %{objects}"), &[]);
-            ed.say(said.part("objects", crate::text::objects(clip.count())));
-            slot.set(clip);
+            let said = Wording::new(key!("Copied %{objects}"), &[])
+                .part("objects", crate::text::objects(clip.count()));
+            let warning = slot.set(clip);
+            ed.say(said);
+            if let Some(warning) = warning {
+                ed.say(warning);
+            }
         }
         None => ed.say(key!("Nothing to copy")),
     }
@@ -312,18 +376,37 @@ fn copy_with_base(ed: &mut Editor, slot: ClipboardSlot) -> Result<(), Cancelled>
 pub fn shortcut(ctx: &egui::Context) -> Option<&'static str> {
     ctx.input_mut(|input| {
         let mut found = None;
+        let mut vector_paste = None;
+        let shifted = input.modifiers.shift;
         input.events.retain(|e| {
             let id = match e {
                 egui::Event::Copy => "edit.copy_clip",
                 egui::Event::Cut => "edit.cut",
-                egui::Event::Paste(_) => "edit.paste",
+                egui::Event::Paste(_) => paste_shortcut(shifted),
+                egui::Event::Key {
+                    key: egui::Key::V | egui::Key::Paste,
+                    pressed: false,
+                    modifiers,
+                    ..
+                } if modifiers.command => {
+                    vector_paste = Some(paste_shortcut(modifiers.shift));
+                    return true;
+                }
                 _ => return true,
             };
             found = Some(id);
             false
         });
-        found
+        found.or_else(|| vector_paste.filter(|_| system::has_vector_only()))
     })
+}
+
+fn paste_shortcut(shift: bool) -> &'static str {
+    if shift {
+        "edit.paste_block"
+    } else {
+        "edit.paste"
+    }
 }
 
 fn has_selection(s: &AppState) -> bool {
@@ -338,8 +421,8 @@ fn cmd(id: &'static str, label: &'static str, run: fn(&mut AppState)) -> Command
 pub fn commands() -> Vec<Command<AppState>> {
     vec![
         cmd("edit.copy_clip", "Copy", |s| {
-            let ids: Vec<_> = s.selection().iter().copied().collect();
-            s.copy_to_clipboard(&ids, None);
+            let slot = s.clipboard.clone();
+            s.start_command("COPYCLIP", move |ed| copy_picked(ed, slot, false));
         })
         .key("Ctrl+C")
         .when(has_selection),
@@ -348,7 +431,7 @@ pub fn commands() -> Vec<Command<AppState>> {
             .when(has_selection),
         cmd("edit.copy_base", "Copy with Base Point", |s| {
             let slot = s.clipboard.clone();
-            s.start_command("COPYBASE", move |ed| copy_with_base(ed, slot))
+            s.start_command("COPYBASE", move |ed| copy_picked(ed, slot, true))
         })
         .key("Ctrl+Shift+C")
         .transparent(),
@@ -409,6 +492,28 @@ mod tests {
         paste_at(&mut state, Paste::At, Point::new(100.0, 0.0));
         // The corner of the circle at 10 is 9; it lands on 100, so the centre on 101.
         assert_eq!(centres(&state), [10.0, 101.0]);
+    }
+
+    #[test]
+    fn external_svg_pastes_as_an_editable_line_and_undoes_in_one_step() {
+        let mut state = AppState::new();
+        system::write(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+                <path d="M5 10 L17 10" fill="none" stroke="black"/>
+            </svg>"#,
+        );
+
+        paste_at(&mut state, Paste::At, Point::new(100.0, 20.0));
+
+        let objects = state.session().document().objects();
+        assert_eq!(objects.len(), 1);
+        let Entity::Line { start, end } = objects[0].entity else {
+            panic!("expected an editable line");
+        };
+        assert_eq!(start, Point::new(100.0, 20.0));
+        assert_eq!(end, Point::new(112.0, 20.0));
+        state.undo();
+        assert!(state.session().document().objects().is_empty());
     }
 
     #[test]

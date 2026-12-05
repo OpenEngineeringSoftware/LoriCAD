@@ -16,9 +16,11 @@ loricad-raster.workspace = true
 # Compresses a picture inside a PDF (MIT, Apache-2.0 or Zlib; already in the lock file).
 miniz_oxide = "0.8"
 serde = { version = "1", features = ["derive"] }
+# Normalizes SVG paths and transforms for vector paste. Already used by resvg.
+usvg = { version = "0.48", default-features = false, features = ["text", "system-fonts"] }
 # Draws a plot sheet as a PNG (BSD-3-Clause, so fine under GPL-3.0-or-later). It is
 # the rasteriser `resvg` already brings into the program through loricad-ui, at the same
-# version, so this adds no crate; nothing here parses SVG.
+# version, so this adds no crate.
 tiny-skia = "0.12"
 # Exact float parsing, so a value read back is the value written.
 serde_json = { version = "1", features = ["float_roundtrip"] }

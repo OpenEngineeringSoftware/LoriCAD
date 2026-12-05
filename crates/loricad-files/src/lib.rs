@@ -5,6 +5,9 @@
 //! [`format_for`] what to use for a path and never names a format itself.
 
 mod block_import;
+mod svg_vectors;
+mod vector_clipboard;
+pub use vector_clipboard::{clipboard_vectors, read_svg_vectors, ClipboardVectors};
 mod dwg;
 mod dxf;
 mod error;

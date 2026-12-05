@@ -31,6 +31,8 @@ Keep it current: when something here is built, delete its line in the same chang
 
 ## Selection, snapping and input
 
+- Vector clipboard. Windows offers SVG, PDF and the native drawing, plus a DWG for AutoCAD when the installed Core Console can create one. It reads SVG vectors and DWG/DXF/SVG files passed through the clipboard. Checks still owed include clipboard format and physical scale in Inkscape, Affinity Designer and CorelDRAW, and DWG interoperability with AutoCAD releases other than 2022. Standard Windows EMF handles, vector PDF input and typed SVG on Linux remain pending. A DXF export is the file-based CAD exchange path.
+
 - Object snap and tracking: the leftovers listed under "Not built" in `docs/ARCHITECTURE.md`'s object snap section (pausing to take back a tracking point, `POLARMODE` bit 1, Extension past the ends of splines, `OSOPTIONS`, `OSNAPZ`).
 - Snapping to the shape being drawn: ELLIPSE's first axis and a CV spline's control frame are not passed.
 - Window and lasso selection style: the command line does not say "Specify opposite corner", the lasso does not show its kind by the pointer, no option to start a lasso only from empty space, no highlight of what the box or lasso would take.

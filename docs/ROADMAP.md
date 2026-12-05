@@ -128,6 +128,7 @@ What to build next, roughly in order, beside the phases above. The details of ea
 10. External references, to finish: click through what is only unit-tested (save and reopen `.lcad`, the DXF and DWG round trips, XCLIP and its snapping, a DWG source and a source two levels deep); open an exported DXF with references in AutoCAD (block flags 4 and 8, layer flags 16 and 32, `$INSBASE`, `$VISRETAIN`, `SPATIAL_FILTER`, the `A|B|Layer` naming); show a reference's report in the palette; then the depth items. The list is in `docs/parking_lot.md`, "Checks still owed".
 11. Raster images: the groundwork, `IMAGEATTACH` (command line) and painting the pixels are built (28-11-2026); `IMAGECLIP` is built (29-11-2026); the Attach Image dialog is built (29-11-2026); `IMAGEADJUST`, `IMAGEFRAME` and `IMAGEQUALITY` are built (29-11-2026); the Image Manager, Transparency and fade are built (29-11-2026); plotting pictures is built (29-11-2026); `DRAWORDER` reaches pictures (29-11-2026); next DXF, and the Raster Design-style tools: clean-up and deskew are built (29-11-2026); correction (`ALIGN`, `SCALE` Reference) and line vectorisation (`IMAGETRACE`) and raster snaps are built; circle and arc detection is built (29-11-2026); gap joining is built (29-11-2026); then rubber-sheet and DXF (`docs/parking_lot.md`, "Raster images").
 12. Housekeeping: make the Document mutators return `Result`, a progress bar for large files.
+13. Verify native vector clipboard exchange across Windows CAD and illustration applications, especially EMF and additional AutoCAD releases.
 
 ## Not now
 

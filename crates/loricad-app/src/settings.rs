@@ -528,7 +528,7 @@ mod tests {
                 draw_as: loricad_canvas::Render::Triangles,
                 show_frame_time: true,
             },
-            language: Some("fr".into()),
+            language: Some("tr".into()),
             command_aliases: [
                 ("LN".to_owned(), Some("draw.line".to_owned())),
                 ("L".to_owned(), None),

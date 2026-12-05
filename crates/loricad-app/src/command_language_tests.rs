@@ -77,6 +77,19 @@ fn german_names_can_be_typed_with_umlauts() {
 }
 
 #[test]
+fn turkish_keeps_english_command_names_and_shortcuts() {
+    let english = local_names("en");
+    let turkish = local_names("tr");
+    assert_eq!(turkish.len(), english.len());
+    for (local, original) in turkish.iter().zip(&english) {
+        assert_eq!(local.alias, original.alias);
+        assert_eq!(local.name, original.name);
+        assert_eq!(local.command, original.command);
+    }
+    assert_eq!(command_for("REC", "tr"), command_for("REC", "en"));
+}
+
+#[test]
 fn no_two_commands_share_a_name_in_any_language() {
     let mut sets = vec![("English after _".to_owned(), english_names())];
     sets.extend(locales().into_iter().map(|l| (l.clone(), local_names(&l))));
@@ -104,7 +117,11 @@ fn no_two_commands_share_a_name_in_any_language() {
 
 #[test]
 fn every_command_is_translated() {
-    for locale in locales().into_iter().filter(|l| l != "en") {
+    // Only locales that provide command names need a complete dictionary.
+    for locale in locales()
+        .into_iter()
+        .filter(|l| !matches!(l.as_str(), "en" | "tr"))
+    {
         let missing: Vec<&str> = commands()
             .into_iter()
             .filter(|(_, name)| translated(name, &locale).is_none())

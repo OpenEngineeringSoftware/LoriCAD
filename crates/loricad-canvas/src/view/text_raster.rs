@@ -211,10 +211,7 @@ pub fn paint_picture(
             return Some((k.texture.id(), k.left, k.top, k.width, k.height));
         }
         let picture = rasterise(&tris(), scale)?;
-        let image = ColorImage {
-            size: picture.size,
-            pixels: picture.pixels,
-        };
+        let image = ColorImage::new(picture.size, picture.pixels);
         let texture = ctx.load_texture("text", image, TextureOptions::LINEAR);
         if cache.len() >= CACHE_LIMIT {
             make_room(&mut cache, now, |k| k.drawn);

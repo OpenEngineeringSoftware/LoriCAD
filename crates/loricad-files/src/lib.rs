@@ -5,6 +5,9 @@
 //! [`format_for`] what to use for a path and never names a format itself.
 
 mod block_import;
+mod svg_vectors;
+mod vector_clipboard;
+pub use vector_clipboard::{clipboard_vectors, read_svg_vectors, ClipboardVectors};
 mod dwg;
 mod dxf;
 mod error;
@@ -19,7 +22,7 @@ mod template;
 mod xref;
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -135,9 +138,57 @@ pub fn load(path: &Path) -> Result<Loaded, FileError> {
 /// `cancelled` is set (for a slow import the user gave up on). A file over
 /// its format's size limit is refused before it is read.
 pub fn load_cancellable(path: &Path, cancelled: &AtomicBool) -> Result<Loaded, FileError> {
+    load_with_progress(path, cancelled, |_| {})
+}
+
+/// What can be measured while opening a drawing. Format decoding has no byte count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoadProgress {
+    Reading { bytes: u64, total: u64 },
+    Decoding,
+}
+
+/// Like [`load_cancellable`], and `progress` is told how many bytes have been
+/// read of the file's length, then that decoding has begun.
+pub fn load_with_progress(
+    path: &Path,
+    cancelled: &AtomicBool,
+    mut progress: impl FnMut(LoadProgress),
+) -> Result<Loaded, FileError> {
     let format = format_for(path).ok_or_else(|| FileError::UnknownFormat(path.to_owned()))?;
-    format.check_size(fs::metadata(path)?.len())?;
-    let bytes = fs::read(path)?;
+    if cancelled.load(Ordering::Relaxed) {
+        return Err(FileError::Cancelled);
+    }
+    let mut file = fs::File::open(path)?;
+    let total = file.metadata()?.len();
+    format.check_size(total)?;
+    let capacity = usize::try_from(total).map_err(std::io::Error::other)?;
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(capacity)
+        .map_err(std::io::Error::other)?;
+    let mut chunk = [0; 64 * 1024];
+    let mut read = 0;
+    loop {
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(FileError::Cancelled);
+        }
+        progress(LoadProgress::Reading { bytes: read, total });
+        let count = match file.read(&mut chunk) {
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            result => result?,
+        };
+        if count == 0 {
+            break;
+        }
+        read += count as u64;
+        format.check_size(read)?;
+        bytes.extend_from_slice(&chunk[..count]);
+    }
+    if cancelled.load(Ordering::Relaxed) {
+        return Err(FileError::Cancelled);
+    }
+    progress(LoadProgress::Decoding);
     format.read_cancellable(&bytes, cancelled)
 }
 
@@ -157,9 +208,20 @@ pub fn save_cancellable(
     document: &Document,
     cancelled: &AtomicBool,
 ) -> Result<Vec<String>, FileError> {
+    save_with_replace(path, document, cancelled, |from, to| fs::rename(from, to))
+}
+
+/// Atomically save while allowing a caller to coordinate the final replacement
+/// with a file lock. The callback runs only after the temporary file is synced.
+pub fn save_with_replace(
+    path: &Path,
+    document: &Document,
+    cancelled: &AtomicBool,
+    replace: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> Result<Vec<String>, FileError> {
     let format = format_for(path).ok_or_else(|| FileError::UnknownFormat(path.to_owned()))?;
     let Encoded { bytes, notes } = format.write(document)?;
-    write_atomically(path, &bytes, cancelled)?;
+    write_atomically_with(path, &bytes, cancelled, replace)?;
     Ok(notes)
 }
 
@@ -170,6 +232,15 @@ pub(crate) fn write_atomically(
     path: &Path,
     bytes: &[u8],
     cancelled: &AtomicBool,
+) -> Result<(), FileError> {
+    write_atomically_with(path, bytes, cancelled, |from, to| fs::rename(from, to))
+}
+
+fn write_atomically_with(
+    path: &Path,
+    bytes: &[u8],
+    cancelled: &AtomicBool,
+    replace: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
 ) -> Result<(), FileError> {
     if cancelled.load(Ordering::Relaxed) {
         return Err(FileError::Cancelled);
@@ -182,7 +253,7 @@ pub(crate) fn write_atomically(
         if cancelled.load(Ordering::Relaxed) {
             return Err(std::io::ErrorKind::Interrupted.into());
         }
-        fs::rename(&temporary, path)
+        replace(&temporary, path)
     })();
     if written.is_err() {
         // Ours alone: `create_beside` made it, and refuses to reuse a name.
@@ -279,6 +350,43 @@ mod tests {
             start: Point::new(0.0, 0.0),
             end: Point::new(3.0, 4.0),
         }])
+    }
+
+    #[test]
+    fn loading_reports_the_bytes_read_and_then_decoding() {
+        let dir = scratch_dir("progress");
+        let path = dir.join("plan.lcad");
+        save(&path, &drawing()).unwrap();
+        let size = fs::metadata(&path).unwrap().len();
+        let mut seen = Vec::new();
+        let loaded =
+            load_with_progress(&path, &AtomicBool::new(false), |stage| seen.push(stage)).unwrap();
+        assert_eq!(loaded.document.len(), 1);
+        assert_eq!(
+            seen.first(),
+            Some(&LoadProgress::Reading {
+                bytes: 0,
+                total: size
+            })
+        );
+        assert_eq!(seen.last(), Some(&LoadProgress::Decoding));
+        assert!(seen.iter().all(|stage| match stage {
+            LoadProgress::Reading { bytes, total } => bytes <= total && *total == size,
+            LoadProgress::Decoding => true,
+        }));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_cancelled_load_reads_nothing() {
+        let dir = scratch_dir("progress-cancel");
+        let path = dir.join("plan.lcad");
+        save(&path, &drawing()).unwrap();
+        let mut told = false;
+        let result = load_with_progress(&path, &AtomicBool::new(true), |_| told = true);
+        assert!(matches!(result, Err(FileError::Cancelled)));
+        assert!(!told, "nothing was read, so nothing is reported");
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

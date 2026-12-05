@@ -11,7 +11,8 @@ fn run(app: &mut LoriCADApp, ctx: &egui::Context, events: Vec<Event>, time: f64)
         time: Some(time),
         ..Default::default()
     };
-    let _ = ctx.run(raw, |ctx| app.linetype_window(ctx));
+    ctx.run_pass(raw, |ctx| app.linetype_window(ctx))
+        .drop_without_applying_deltas();
 }
 
 #[test]

@@ -25,7 +25,7 @@ pub fn show(
     editor: &mut MTextEditor,
     now: f64,
 ) -> Option<Rect> {
-    let id = egui::Id::new("mtext_field_draft");
+    let id = egui::Id::unique("mtext_field_draft");
     if !editor.field_dialog {
         ctx.data_mut(|d| d.remove::<FieldDraft>(id));
         return None;
@@ -46,7 +46,9 @@ pub fn show(
     context.now = Some(current_time());
     let (chosen, rect) = show_picker(ctx, theme, &mut draft, &context);
     match chosen {
-        Chosen::Open => ctx.data_mut(|d| d.insert_temp(id, draft)),
+        Chosen::Open => ctx.data_mut(|d| {
+            d.insert_temp(id, draft);
+        }),
         Chosen::PickObject => {
             ctx.data_mut(|d| d.insert_temp(id, draft));
             editor.field_pick = true;

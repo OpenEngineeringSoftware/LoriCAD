@@ -15,11 +15,13 @@ fn frame_with_windows(app: &mut LoriCADApp, ctx: &egui::Context, t: f64) {
         time: Some(t),
         ..Default::default()
     };
-    let _ = ctx.run(raw, |ctx| {
+    ctx.run_ui(raw, |root| {
+        let ctx = &root.ctx().clone();
         app.state.pump_command();
-        app.panels(ctx);
+        app.panels(root);
         app.tool_windows(ctx);
-    });
+    })
+    .drop_without_applying_deltas();
 }
 
 /// The app running XATTACH, with a file chooser that answers `answer`.

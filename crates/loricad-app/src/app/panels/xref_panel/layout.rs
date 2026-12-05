@@ -121,7 +121,7 @@ pub(super) fn toolbar(ui: &mut Ui, theme: &Theme, selected: Option<&Row>) -> Opt
         let picked = menu::popup(
             ui,
             theme,
-            egui::Id::new("xref-reload-menu"),
+            egui::Id::unique("xref-reload-menu"),
             &arrow,
             150.0,
             |ui| {

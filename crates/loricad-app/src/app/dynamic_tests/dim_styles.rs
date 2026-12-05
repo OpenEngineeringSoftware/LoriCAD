@@ -9,7 +9,8 @@ fn run(app: &mut LoriCADApp, ctx: &egui::Context, events: Vec<Event>, time: f64)
         time: Some(time),
         ..Default::default()
     };
-    let _ = ctx.run(raw, |ctx| app.dim_style_window(ctx));
+    ctx.run_pass(raw, |ctx| app.dim_style_window(ctx))
+        .drop_without_applying_deltas();
 }
 
 #[test]
@@ -64,7 +65,8 @@ fn the_manager_draws_with_several_styles_and_escape_closes_it() {
             time: Some(0.05 * f64::from(i)),
             ..Default::default()
         };
-        let _ = ctx.run(raw, |ctx| app.dim_manager_window(ctx));
+        ctx.run_pass(raw, |ctx| app.dim_manager_window(ctx))
+            .drop_without_applying_deltas();
     }
     assert!(app.dim_manager.is_some());
     let raw = RawInput {
@@ -73,7 +75,8 @@ fn the_manager_draws_with_several_styles_and_escape_closes_it() {
         time: Some(1.0),
         ..Default::default()
     };
-    let _ = ctx.run(raw, |ctx| app.dim_manager_window(ctx));
+    ctx.run_pass(raw, |ctx| app.dim_manager_window(ctx))
+        .drop_without_applying_deltas();
     assert!(!app.state.show_dim_manager);
 }
 

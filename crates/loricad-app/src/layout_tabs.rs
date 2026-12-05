@@ -90,7 +90,7 @@ pub fn show(ui: &mut Ui, theme: &Theme, document: &Document, space: Space) -> Op
                 ] {
                     if ui.button(label).clicked() {
                         action = Some(act);
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
             });

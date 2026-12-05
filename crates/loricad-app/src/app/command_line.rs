@@ -75,7 +75,7 @@ impl PanelViewer<'_> {
         use crate::cmdline::{CmdOption, ALIASES};
 
         let theme = self.theme;
-        let input_id = egui::Id::new("command_line_input");
+        let input_id = egui::Id::unique("command_line_input");
         // Commands that can run now, for filtering suggestions.
         let runnable: Vec<&str> = ALIASES
             .iter()
@@ -219,14 +219,21 @@ impl PanelViewer<'_> {
             if !prompt.command.is_empty() && !prompt.options.is_empty() {
                 ui.label(egui::RichText::new(":").color(theme.colors.text_weak));
             }
-            let response = ui.add(
-                egui::TextEdit::singleline(&mut input)
-                    .id(input_id)
-                    .frame(false)
-                    .margin(egui::Margin::symmetric(4, 0))
-                    .lock_focus(true)
-                    .desired_width(f32::INFINITY),
-            );
+            // egui 0.38 will not draw a text edit shorter than the theme's
+            // control height; the row is shorter, so lift that floor here.
+            let response = ui
+                .scope(|ui| {
+                    ui.spacing_mut().interact_size.y = 0.0;
+                    ui.add(
+                        egui::TextEdit::singleline(&mut input)
+                            .id(input_id)
+                            .frame(egui::Frame::NONE)
+                            .margin(egui::Margin::symmetric(4, 0))
+                            .lock_focus(true)
+                            .desired_width(f32::INFINITY),
+                    )
+                })
+                .inner;
             text_rect = response.rect;
             let (enter, tab, esc) = ui.input(|i| {
                 (
@@ -287,7 +294,7 @@ impl PanelViewer<'_> {
         // Suggestion list above the input row. Pressing a row takes focus from
         // the input, so the list stays up while the pointer is on it or the
         // click would never land.
-        let popup_id = egui::Id::new("command_suggestions");
+        let popup_id = egui::Id::unique("command_suggestions");
         let on_popup = ui.ctx().memory(|m| m.area_rect(popup_id)).is_some_and(|r| {
             ui.input(|i| i.pointer.interact_pos())
                 .is_some_and(|p| r.contains(p))
@@ -356,7 +363,7 @@ fn suggestion_popup(
     text_rect: egui::Rect,
 ) -> Option<&'static str> {
     let mut clicked = None;
-    egui::Area::new(egui::Id::new("command_suggestions"))
+    egui::Area::new(egui::Id::unique("command_suggestions"))
         .order(egui::Order::Foreground)
         .fixed_pos(egui::pos2(panel_rect.left(), text_rect.top() - 6.0))
         .pivot(egui::Align2::LEFT_BOTTOM)

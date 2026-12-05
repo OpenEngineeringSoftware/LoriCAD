@@ -277,7 +277,7 @@ fn the_worker_changes_the_pixels_only_for_an_adjusted_key() {
     };
     let before = worker::load(&path, 64, plain, &[]).unwrap();
     let after = worker::load(&path, 64, lighter, &[]).unwrap();
-    assert_eq!(before.image.pixels[0].r(), 10);
-    assert!(after.image.pixels[0].r() > 10);
-    assert_eq!(after.image.pixels[0].a(), 255);
+    assert_eq!(before.image.pixels()[0].r(), 10);
+    assert!(after.image.pixels()[0].r() > 10);
+    assert_eq!(after.image.pixels()[0].a(), 255);
 }

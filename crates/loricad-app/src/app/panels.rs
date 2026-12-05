@@ -12,15 +12,17 @@ use crate::canvas_style;
 use crate::dock::{self, PanelTab};
 use crate::state::AppState;
 
+mod layout_bar;
 mod xref_panel;
 
 impl LoriCADApp {
     /// The dock area: the drawing view and the side panels as tabs.
-    pub(super) fn panels(&mut self, ctx: &egui::Context) {
+    pub(super) fn panels(&mut self, root: &mut egui::Ui) {
+        let ctx = &root.ctx().clone();
         if self.state.home {
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(self.theme.colors.window_bg))
-                .show(ctx, |ui| self.home_page(ui));
+                .show(root, |ui| self.home_page(ui));
             return;
         }
         // As a strip the command line keeps two lines of history above its
@@ -31,12 +33,12 @@ impl LoriCADApp {
             Some(_) => (rows.height(2), rows.height(0)),
             None => (dock::COMMAND_LINE_MIN_HEIGHT, dock::COLLAPSED_HEIGHT),
         };
-        let in_windows = self.state.settings.popout_windows;
+        let collapsing = self.state.cmdline.saved_split.is_some();
+        let in_windows = crate::session::pops_out(self.state.settings.popout_windows);
         let (space, settings) = (self.state.space(), &self.state.settings);
-        let (paper, colour) = (settings.layout_paper, settings.layout_paper_colour);
         let mut viewer = PanelViewer {
             theme: &self.theme,
-            style: canvas_style::canvas_style(&self.theme.colors, space, paper, colour),
+            style: canvas_style::canvas_style(&self.theme.colors, space, settings),
             grid: GridSettings {
                 visible: self.state.settings.show_grid,
                 spacing: self.state.settings.grid_spacing,
@@ -65,13 +67,17 @@ impl LoriCADApp {
             command_line_strip: strip.map(|side| (side, rows)),
             drawing_alone: dock::drawing_alone(&self.dock),
         };
-        let style = dock::style(&self.theme, &ctx.style(), least);
+        let held = match collapsing || dock::command_line_collapsed(&self.dock, collapsed) {
+            true => collapsed,
+            false => least,
+        };
+        let style = dock::style(&self.theme, &ctx.global_style(), held);
         let shares = dock::split_shares(&self.dock);
         // Before the dock is shown, where a panel may be closed by its tab.
         self.places.note(&self.dock, Some(ctx));
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(self.theme.colors.window_bg))
-            .show(ctx, |ui| {
+            .show(root, |ui| {
                 dock::show_area(ui, &mut self.dock, style, &self.theme, &mut viewer);
             });
         let (fill, on) = (self.theme.colors.window_bg, in_windows);
@@ -250,6 +256,10 @@ pub(super) struct PanelViewer<'a> {
 impl egui_dock::TabViewer for PanelViewer<'_> {
     type Tab = PanelTab;
 
+    fn id(&mut self, tab: &mut PanelTab) -> egui::Id {
+        egui::Id::unique(*tab)
+    }
+
     fn title(&mut self, tab: &mut PanelTab) -> egui::WidgetText {
         loricad_ui::i18n::tr(tab.title()).into()
     }
@@ -288,8 +298,7 @@ impl PanelViewer<'_> {
             self.layout_tabs(ui);
         }
         let (space, settings) = (self.state.space(), &self.state.settings);
-        let (paper, colour) = (settings.layout_paper, settings.layout_paper_colour);
-        self.style = canvas_style::canvas_style(&self.theme.colors, space, paper, colour);
+        self.style = canvas_style::canvas_style(&self.theme.colors, space, settings);
         let crosshair = self.state.settings.crosshair();
         let editing = self.state.mtext_editing() && self.state.run_doc == self.state.active;
         let sizes = self.state.settings.pointer_sizes();
@@ -319,9 +328,10 @@ impl PanelViewer<'_> {
         }
         doc.view.set_pointer_sizes(sizes);
         let settings = &self.state.settings;
-        doc.view.set_selection_style(settings.selection_style);
+        doc.view.set_selection_options(settings.selection);
         doc.view
             .set_show_group_frames(settings.select_groups && settings.show_group_frames);
+        // The kept picture of the plain entities (see `layer_cache`).
         doc.view.set_document_token(Some(doc.session.draw_token()));
         // Shared so a picture is made off this thread; weak, so edits copy nothing.
         let shared = doc.session.shared_document();
@@ -413,26 +423,6 @@ impl PanelViewer<'_> {
         }
     }
 
-    /// The Model and layout tabs along the bottom of the drawing.
-    fn layout_tabs(&mut self, ui: &mut egui::Ui) {
-        let doc = &self.state.docs[self.state.active];
-        let (document, space) = (&doc.session.document(), doc.view.space());
-        let mut action = None;
-        let bar = egui::TopBottomPanel::bottom("layout_tabs")
-            .frame(
-                egui::Frame::NONE
-                    .fill(crate::layout_tabs::bar_fill(self.theme))
-                    .inner_margin(egui::Margin::symmetric(6, 2)),
-            )
-            .show_inside(ui, |ui| {
-                action = crate::layout_tabs::show(ui, self.theme, document, space);
-            });
-        crate::layout_tabs::paint_bar_line(ui.painter(), self.theme, bar.response.rect);
-        if let Some(action) = action {
-            crate::layout_tabs::apply(self.state, action);
-        }
-    }
-
     fn layers(&mut self, ui: &mut egui::Ui) {
         let doc = &self.state.docs[self.state.active];
         let (document, token) = (doc.session.document(), doc.session.draw_token());
@@ -446,5 +436,6 @@ impl PanelViewer<'_> {
         if let Some(edit) = crate::properties_ui::show(ui, self.theme, self.state) {
             self.state.apply_property_edit(edit);
         }
+        self.block_pick(ui.ctx());
     }
 }

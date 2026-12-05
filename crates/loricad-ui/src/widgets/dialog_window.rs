@@ -10,7 +10,7 @@ use super::placement;
 use crate::Theme;
 
 fn mode_id() -> egui::Id {
-    egui::Id::new("dialogs_in_windows")
+    egui::Id::unique("dialogs_in_windows")
 }
 
 /// Choose where dialogs open, for what `ctx` shows: `true` is their own OS
@@ -40,7 +40,7 @@ pub fn keep_above_main(ctx: &egui::Context, key: egui::Id) {
 }
 
 fn epoch_id() -> egui::Id {
-    egui::Id::new("dialog_positions_epoch")
+    egui::Id::unique("dialog_positions_epoch")
 }
 
 fn epoch(ctx: &egui::Context) -> u64 {
@@ -80,18 +80,18 @@ pub(super) fn dialog_window<R>(
 ) -> Option<R> {
     let c = &theme.colors;
     let margin = 16.0;
-    let size_id = egui::Id::new(("dialog_vp_size", title));
+    let size_id = egui::Id::unique(("dialog_vp_size", title));
     let known = ctx.data(|d| d.get_temp::<egui::Vec2>(size_id));
     let size = known.unwrap_or(egui::vec2(width + 2.0 * margin, 160.0));
     // Position, in pixels of the whole screen (see `placement`): where it was
     // last left, else centred over the main window. Fixed for as long as the
     // dialog stays open, so it does not fight the user's drag.
     let pass = ctx.cumulative_pass_nr();
-    let seen_id = egui::Id::new(("dialog_vp_seen", title));
-    let last_pos_id = egui::Id::new(("dialog_vp_last_pos", title));
-    let start_id = egui::Id::new(("dialog_vp_start", title));
-    let centred_id = egui::Id::new(("dialog_vp_centred", title));
-    let placed_id = egui::Id::new(("dialog_vp_placed", title));
+    let seen_id = egui::Id::unique(("dialog_vp_seen", title));
+    let last_pos_id = egui::Id::unique(("dialog_vp_last_pos", title));
+    let start_id = egui::Id::unique(("dialog_vp_start", title));
+    let centred_id = egui::Id::unique(("dialog_vp_centred", title));
+    let placed_id = egui::Id::unique(("dialog_vp_placed", title));
     let epoch_now = epoch(ctx);
     let seen = ctx.data(|d| d.get_temp::<u64>(seen_id));
     ctx.data_mut(|d| d.insert_temp(seen_id, pass));
@@ -105,7 +105,9 @@ pub(super) fn dialog_window<R>(
         placement::forget(ctx, placed_id);
         ctx.data_mut(|d| d.insert_temp(centred_id, remembered.is_none()));
         ctx.data_mut(|d| match start {
-            Some(p) => d.insert_temp(start_id, p),
+            Some(p) => {
+                d.insert_temp(start_id, p);
+            }
             None => d.remove::<egui::Pos2>(start_id),
         });
     }
@@ -121,9 +123,10 @@ pub(super) fn dialog_window<R>(
     let mut add = Some(add_contents);
     let mut result = None;
     let mut used = None;
-    let spill_id = egui::Id::new(("dialog_vp_spill", title));
-    ctx.show_viewport_immediate(id, builder, |ctx, _class| {
-        keep_above_main(ctx, egui::Id::new(("dialog_vp_top", title)));
+    let spill_id = egui::Id::unique(("dialog_vp_spill", title));
+    ctx.show_viewport_immediate(id, builder, |root, _class| {
+        let ctx = &root.ctx().clone();
+        keep_above_main(ctx, egui::Id::unique(("dialog_vp_top", title)));
         // Put where it is meant to be, by commands from in here, where the
         // window's own scale is known; remember where it is only once it is.
         let placed = match ctx.data(|d| d.get_temp::<egui::Pos2>(start_id)) {
@@ -139,29 +142,32 @@ pub(super) fn dialog_window<R>(
             .map_or(width, |r| r.width() - 2.0 * margin);
         let spill = ctx.data(|d| d.get_temp::<f32>(spill_id)).unwrap_or(0.0);
         let body = body_width(width, inside, spill);
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::new()
-                    .fill(c.panel_bg)
-                    .inner_margin(Margin::same(margin as i8)),
-            )
-            .show(ctx, |ui| {
-                // The panel fills the window, so its own size says nothing
-                // about the content; measure the content in a scope of its own.
-                let content = ui.scope(|ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(theme.unit, theme.unit * 0.5);
-                    ui.set_width(body);
-                    add.take().map(|f| f(ui))
+        {
+            egui::CentralPanel::default()
+                .frame(
+                    egui::Frame::new()
+                        .fill(c.panel_bg)
+                        .inner_margin(Margin::same(margin as i8)),
+                )
+                .show(root, |ui| {
+                    // The panel fills the window, so its own size says nothing
+                    // about the content; measure the content in a scope of its own.
+                    let content = ui.scope(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(theme.unit, theme.unit * 0.5);
+                        ui.set_width(body);
+                        add.take().map(|f| f(ui))
+                    });
+                    result = content.inner;
+                    let spill = (content.response.rect.width() - body).max(0.0);
+                    ctx.data_mut(|d| d.insert_temp(spill_id, spill));
+                    used =
+                        Some(content.response.rect.size() + egui::vec2(2.0 * margin, 2.0 * margin));
                 });
-                result = content.inner;
-                let spill = (content.response.rect.width() - body).max(0.0);
-                ctx.data_mut(|d| d.insert_temp(spill_id, spill));
-                used = Some(content.response.rect.size() + egui::vec2(2.0 * margin, 2.0 * margin));
-            });
+        }
         if ctx.input(|i| i.viewport().close_requested()) {
             *open = false;
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !ctx.memory(|m| m.any_popup_open()) {
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !ctx.any_popup_open() {
             *open = false;
         }
     });

@@ -198,7 +198,7 @@ mod tests {
         assert!(matches!(view.request, Some(Request::Twist(t, _)) if t == 1.2));
         escape(&ctx);
         view.take_twist_keys(&ctx);
-        let _ = ctx.end_pass();
+        ctx.end_pass().drop_without_applying_deltas();
         assert!(matches!(view.request, Some(Request::Twist(t, false)) if t == 0.5));
         // The rest of the drag does nothing.
         view.request = None;
@@ -214,7 +214,7 @@ mod tests {
         escape(&ctx);
         view.take_twist_keys(&ctx);
         assert!(ctx.input(|i| i.key_pressed(Key::Escape)), "not consumed");
-        let _ = ctx.end_pass();
+        ctx.end_pass().drop_without_applying_deltas();
         assert!(view.request.is_none());
     }
 

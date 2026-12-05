@@ -53,7 +53,7 @@ impl Doc {
     /// container. Nothing is written when it is not a block file's tab.
     pub(crate) fn write_lcblock(&mut self) -> Result<(), String> {
         let (Some(link), Some(edit), Some(path)) = (
-            self.lcblock.as_mut(),
+            self.lcblock.as_ref(),
             self.block_edit.as_ref(),
             self.path.clone(),
         ) else {
@@ -63,9 +63,19 @@ impl Doc {
             .file
             .with_drawing(edit.drawing.document().clone())
             .map_err(|e| format!("Could not save {}: {e}", path.display()))?;
-        next.save(&path)
-            .map_err(|e| format!("Could not save {}: {e}", path.display()))?;
-        link.file = next;
+        let lock = match self.lock_for_save(&path) {
+            Ok(Some(lock)) => Ok(lock),
+            Ok(None) => crate::drawing_access::DrawingLock::acquire(&path),
+            Err(error) => Err(error),
+        }
+        .map_err(|e| format!("Could not save {}: {e}", path.display()))?;
+        lock.with_replacement(|path| {
+            next.save(path)
+                .map_err(|e| std::io::Error::other(e.to_string()))
+        })
+        .map_err(|e| format!("Could not save {}: {e}", path.display()))?;
+        self.lcblock = Some(Box::new(Link { file: next }));
+        self.file_access = Some(crate::drawing_access::Access::Writable(lock));
         Ok(())
     }
 }
@@ -75,16 +85,30 @@ impl AppState {
     /// at once: a block file is small beside a drawing. Returns whether it
     /// opened; a failure is said in the status bar.
     pub(crate) fn open_lcblock(&mut self, path: &Path) -> bool {
+        use crate::drawing_access::{Access, OpenMode};
+
+        match Access::request(path, OpenMode::Ask) {
+            Ok(Some(access)) => self.open_lcblock_with_access(path, access),
+            Ok(None) => {
+                self.queue_read_only(path.to_owned());
+                true
+            }
+            Err(error) => {
+                self.report_open_error(path, &error);
+                false
+            }
+        }
+    }
+
+    pub(crate) fn open_lcblock_with_access(
+        &mut self,
+        path: &Path,
+        access: crate::drawing_access::Access,
+    ) -> bool {
         let file = match BlockFile::load(path) {
             Ok(file) => file,
             Err(error) => {
-                self.tell(Wording::new(
-                    key!("Could not open %{name}: %{error}"),
-                    &[
-                        ("name", &path.display().to_string()),
-                        ("error", &error.to_string()),
-                    ],
-                ));
+                self.report_open_error(path, &error);
                 return false;
             }
         };
@@ -93,10 +117,15 @@ impl AppState {
         let title = display_name(path);
         let session = Session::with_document(file.drawing().clone());
         let doc = self.install_document(title.clone(), session);
+        let read_only = access.is_read_only();
         doc.path = Some(path.to_owned());
+        doc.file_access = Some(access);
         doc.lcblock = Some(Box::new(Link { file }));
         self.open_block_editor(root);
         self.commit_recent(path);
+        if read_only {
+            self.report_read_only(&title);
+        }
         true
     }
 

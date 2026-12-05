@@ -16,19 +16,19 @@ use rust_i18n::t;
 pub(super) fn drawing_menu(ui: &mut egui::Ui, id: BlockId, name: &str, actions: &mut Vec<Action>) {
     if ui.button(t!("Insert")).clicked() {
         actions.push(Action::InsertDrawing(name.to_owned()));
-        ui.close_menu();
+        ui.close();
     }
     if ui.button(t!("Add to library")).clicked() {
         actions.push(Action::AddFromDrawing(name.to_owned(), Taken::Cancel));
-        ui.close_menu();
+        ui.close();
     }
     if ui.button(t!("Rename")).clicked() {
         actions.extend(rename(id, name));
-        ui.close_menu();
+        ui.close();
     }
     if ui.button(t!("Export...")).clicked() {
         actions.push(Action::Export(Exported::Drawing(name.to_owned())));
-        ui.close_menu();
+        ui.close();
     }
 }
 

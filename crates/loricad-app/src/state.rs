@@ -1,10 +1,8 @@
 //! Application state that commands operate on. No UI code here.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
-
-use rust_i18n::t;
 
 use crate::cmdline::CommandLine;
 use crate::defaults::CommandDefaults;
@@ -29,8 +27,10 @@ pub struct Doc {
     pub uid: u64,
     /// The name shown on its tab: the file's name, or "Drawing1".
     pub title: String,
-    /// The file it was opened from or last saved to.
+    /// The native file it was opened from or last saved to.
     pub path: Option<PathBuf>,
+    /// Access to the source file, including an imported drawing's origin.
+    pub(crate) file_access: Option<crate::drawing_access::Access>,
     pub session: Session,
     pub view: View,
     pub dynamic_input: crate::dynamic_input::DynamicInputState,
@@ -64,6 +64,7 @@ impl Doc {
             uid,
             title,
             path: None,
+            file_access: None,
             session,
             view: View::default(),
             dynamic_input: Default::default(),
@@ -87,20 +88,6 @@ impl Doc {
             return self.session.is_modified();
         }
         self.drawing().is_modified()
-    }
-
-    /// The tab text: the name, with a star while it has unsaved changes, and
-    /// the block being edited.
-    pub fn tab_title(&self) -> String {
-        let star = if self.is_modified() { "*" } else { "" };
-        match &self.block_edit {
-            Some(edit) => format!(
-                "{}{star} - {}",
-                self.title,
-                t!("Block Editor: %{name}", name = edit.name)
-            ),
-            None => format!("{}{star}", self.title),
-        }
     }
 
     /// Forget selected ids that are no longer in the drawing or can no longer
@@ -203,6 +190,7 @@ pub struct AppState {
     pub(crate) saving: Vec<u64>,
     /// Files being read right now.
     pub(crate) opening: Vec<PathBuf>,
+    pub(crate) read_only_opens: VecDeque<PathBuf>,
     /// Large files waiting for the user to say whether to open them.
     pub(crate) large_opens: Vec<crate::large_file::LargeOpen>,
     /// A pass of recovery copies is being written; the next one waits.
@@ -283,6 +271,7 @@ impl AppState {
             xref_job: None,
             saving: Vec::new(),
             opening: Vec::new(),
+            read_only_opens: VecDeque::new(),
             large_opens: Vec::new(),
             autosaving: false,
             block_requests: Default::default(),

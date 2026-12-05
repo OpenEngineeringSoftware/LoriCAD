@@ -261,6 +261,33 @@ mod tests {
     }
 
     #[test]
+    fn the_distance_can_be_two_points_picked() {
+        let mut state = offsetting(&[line(p(0.0, 0.0), p(10.0, 0.0))]);
+        state.cmd_submit("20,20");
+        state.settle_command();
+        assert!(state.cmd_prompt().text.starts_with("Specify second point"));
+        state.cmd_submit("23,24");
+        state.settle_command();
+        click(&mut state, 0, p(5.0, 0.0));
+        state.cmd_submit("5,9");
+        state.settle_command();
+        assert_eq!(entities(&state)[1], line(p(0.0, 5.0), p(10.0, 5.0)));
+    }
+
+    #[test]
+    fn enter_at_the_second_point_asks_for_the_distance_again() {
+        let mut state = offsetting(&[line(p(0.0, 0.0), p(10.0, 0.0))]);
+        state.cmd_submit("20,20");
+        state.settle_command();
+        state.cmd_submit("");
+        state.settle_command();
+        assert!(state
+            .cmd_prompt()
+            .text
+            .starts_with("Specify offset distance"));
+    }
+
+    #[test]
     fn through_takes_the_distance_from_a_point() {
         let mut state = offsetting(&[line(p(0.0, 0.0), p(10.0, 0.0))]);
         state.cmd_submit("t");

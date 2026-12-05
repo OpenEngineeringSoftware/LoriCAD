@@ -24,7 +24,7 @@ pub(crate) fn of<'a>(ctx: &egui::Context, doc: &'a Doc) -> Vec<&'a Object> {
         return Vec::new();
     }
     let (token, hash) = (doc.session.draw_token(), selection_hash(&doc.selection));
-    let id = egui::Id::new("selected_object_positions");
+    let id = egui::Id::unique("selected_object_positions");
     let kept: Option<Kept> = ctx.data(|d| d.get_temp(id));
     let positions = match kept.filter(|(t, h, _)| (*t, *h) == (token, hash)) {
         Some((_, _, positions)) => positions,

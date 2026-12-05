@@ -11,19 +11,24 @@ use crate::coordinates::{parse_point_with_mode, CoordinateMode, Reading};
 
 /// Whether the prompt is answered by clicking a point (so snaps apply).
 pub(crate) fn takes_clicked_points(ask: &Ask) -> bool {
-    match ask.wants {
-        Wants::Point | Wants::AngleOrPoint | Wants::DistanceOrPoint => true,
-        Wants::Distance | Wants::Angle => ask.base.is_some(),
-        _ => false,
-    }
+    matches!(
+        ask.wants,
+        Wants::Point
+            | Wants::AngleOrPoint
+            | Wants::DistanceOrPoint
+            | Wants::Distance
+            | Wants::Angle
+    )
 }
 
 /// The reply a placed point gives: itself, or its distance or direction from
 /// the prompt's base point. An amount to turn by is measured from the X axis
-/// of the coordinate system `ccs`.
+/// of the coordinate system `ccs`. A distance or an angle asked with no base
+/// point takes the point itself: the command then asks for a second one.
 pub(crate) fn reply_for_point(ask: &Ask, ccs: Ccs, at: Point) -> Option<Reply> {
     match (ask.wants, ask.base) {
-        (Wants::Point | Wants::AngleOrPoint | Wants::DistanceOrPoint, _) => Some(Reply::Point(at)),
+        (Wants::Point | Wants::AngleOrPoint | Wants::DistanceOrPoint, _)
+        | (Wants::Distance | Wants::Angle, None) => Some(Reply::Point(at)),
         (Wants::Distance, Some(b)) => Some(Reply::Number((at.x - b.x).hypot(at.y - b.y))),
         (Wants::Angle, Some(b)) => {
             let direction = (at.y - b.y).atan2(at.x - b.x);

@@ -32,7 +32,7 @@ fn toggle(app: &mut LoriCADApp) {
 }
 
 fn panel_rect(app: &LoriCADApp, panel: PanelTab) -> Rect {
-    let (_, node, _) = app.dock.find_tab(&panel).unwrap();
+    let egui_dock::TabPath { node, .. } = app.dock.find_tab(&panel).unwrap();
     app.dock.main_surface()[node].rect().unwrap()
 }
 
@@ -163,7 +163,7 @@ fn the_separator_shrinks_the_strip_to_three_lines_and_no_further() {
 fn the_input_row_shows_whole_at_every_height_of_the_strip() {
     let (mut app, ctx, _, mut time) = strip_app();
     let rows = rows(&app, &ctx);
-    let input = egui::Id::new("command_line_input");
+    let input = egui::Id::unique("command_line_input");
     let check = |app: &LoriCADApp, what: &str| {
         let panel = panel_rect(app, PanelTab::CommandLine);
         let row = ctx.read_response(input).expect("the input is drawn").rect;
@@ -192,7 +192,12 @@ fn the_input_row_shows_whole_at_every_height_of_the_strip() {
         frame(&mut app, &ctx, Vec::new(), time);
     }
     let panel = panel_rect(&app, PanelTab::CommandLine);
-    assert!((panel.height() - rows.height(0)).abs() < 1.5);
+    assert!(
+        (panel.height() - rows.height(0)).abs() < 1.5,
+        "{} vs {}",
+        panel.height(),
+        rows.height(0)
+    );
     assert_eq!(check(&app, "collapsed"), under);
 }
 
@@ -267,9 +272,9 @@ fn a_command_line_undocked_by_its_grip_is_remembered_as_floating() {
     };
     frames(&mut app);
     let window = |app: &LoriCADApp| {
-        let (surface, ..) = app.dock.find_tab(&PanelTab::CommandLine).unwrap();
+        let egui_dock::TabPath { surface, .. } = app.dock.find_tab(&PanelTab::CommandLine).unwrap();
         assert_ne!(surface, egui_dock::SurfaceIndex::main());
-        let id = egui::Id::from(format!("window {surface:?}"));
+        let id = egui::Id::unique(format!("window {surface:?}"));
         ctx.memory(|m| m.area_rect(id)).unwrap()
     };
     let floating = window(&app);

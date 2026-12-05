@@ -178,8 +178,8 @@ fn is_coloured(pixmap: &tiny_skia::Pixmap) -> bool {
 /// white mask, opaque where the drawing is.
 fn rasterise(data: &[u8], px: u32, coloured: bool) -> Result<ColorImage, String> {
     let pixmap = render(data, px)?;
-    let mut image = ColorImage::new([px as usize; 2], Color32::TRANSPARENT);
-    for (to, from) in image.pixels.iter_mut().zip(pixmap.pixels()) {
+    let mut image = ColorImage::filled([px as usize; 2], Color32::TRANSPARENT);
+    for (to, from) in image.pixels_mut().iter_mut().zip(pixmap.pixels()) {
         *to = if coloured {
             // tiny-skia's pixels are already premultiplied; egui's
             // `from_rgba_unmultiplied` would premultiply in linear light and
@@ -425,8 +425,11 @@ mod tests {
         );
 
         let image = rasterise(GREEN_DOT.as_bytes(), 24, true).unwrap();
-        assert_eq!(image.pixels[12 * 24 + 12], Color32::from_rgb(0, 199, 154));
-        assert_eq!(image.pixels[12 * 24 + 4], Color32::from_rgb(243, 243, 243));
+        assert_eq!(image.pixels()[12 * 24 + 12], Color32::from_rgb(0, 199, 154));
+        assert_eq!(
+            image.pixels()[12 * 24 + 4],
+            Color32::from_rgb(243, 243, 243)
+        );
         assert!(fade(Color32::from_rgb(220, 220, 220)).a() == 255);
         assert!(
             fade(Color32::from_rgb(100, 100, 100)).a() < 140,
@@ -483,8 +486,8 @@ mod tests {
     #[test]
     fn a_drawing_becomes_a_white_mask_opaque_only_where_it_is_drawn() {
         let image = rasterise(RING.as_bytes(), 24, false).unwrap();
-        assert_eq!(image.size, [24, 24]);
-        let at = |x: usize, y: usize| image.pixels[y * 24 + x];
+        assert_eq!(image.resolution(), [24, 24]);
+        let at = |x: usize, y: usize| image.pixels()[y * 24 + x];
         assert_eq!(at(12, 12), Color32::TRANSPARENT, "inside the ring");
         assert_eq!(at(12, 2).a(), 255, "on the ring");
         assert_eq!(at(12, 2), Color32::WHITE);

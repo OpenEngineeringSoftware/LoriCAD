@@ -103,7 +103,7 @@ pub fn show(
 ) -> bool {
     let mut level = false;
     let gizmo = Gizmo::in_corner(canvas, MARGIN);
-    let id = Id::new("nav_gizmo");
+    let id = Id::unique("nav_gizmo");
     let twist = view.twist();
     egui::Area::new(id)
         .order(egui::Order::Middle)

@@ -9,10 +9,13 @@ use crate::Prompt;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wants {
     Point,
-    /// A length: typed, or picked as the distance from the base point.
+    /// A length: typed, or picked as the distance from the base point. With
+    /// no base point a pick answers with the point, and `Editor::ask_distance`
+    /// asks for a second one to measure to.
     Distance,
     /// An angle in radians, counter-clockwise: typed in degrees, or picked as
-    /// the direction from the base point.
+    /// the direction from the base point. With no base point a pick answers
+    /// with the point, as for [`Wants::Distance`].
     Angle,
     /// An angle as a typed value, or a first point (the caller then asks for
     /// a second to measure the direction between them).

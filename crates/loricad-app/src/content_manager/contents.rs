@@ -97,7 +97,7 @@ impl Window {
             ui.label(tr(label));
             // Read before the field: on Enter it gives up the focus it is
             // given again below, so it never reports having lost it.
-            let id = egui::Id::new("content_manager_folder_name");
+            let id = egui::Id::unique("content_manager_folder_name");
             let typing_here = ui.memory(|m| m.has_focus(id));
             let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
             ui.add(egui::TextEdit::singleline(text).id(id).desired_width(200.0))

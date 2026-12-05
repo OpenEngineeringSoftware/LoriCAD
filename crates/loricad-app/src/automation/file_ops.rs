@@ -118,7 +118,7 @@ pub(super) fn start(state: &mut AppState, id: u64) {
     let revision = index.map(|i| state.docs[i].session.revision());
     let job = match (plan, index) {
         (Plan::Command { .. }, _) => None,
-        (Plan::Open, _) => state.begin_open(&path),
+        (Plan::Open, _) => state.begin_unattended_open(&path),
         (Plan::Save { .. } | Plan::SaveAs { .. }, Some(i)) => state.begin_save_job(i, &path),
         (Plan::ExportDxf { .. }, Some(i)) => Some(state.begin_export_of(i, &path)),
         (Plan::ExportSheet { layout, .. }, Some(i)) => {
@@ -405,7 +405,7 @@ pub fn cancel(
 /// Undo the "being opened / saved" bookkeeping of a job given up on.
 fn forget(state: &mut AppState, plan: Plan, path: &Path) {
     match plan {
-        Plan::Open => state.opening.retain(|p| !same_file(p, path)),
+        Plan::Open => state.forget_open(path),
         Plan::Save { uid } | Plan::SaveAs { uid } => state.saving.retain(|u| *u != uid),
         Plan::ExportDxf { .. } | Plan::ExportSheet { .. } | Plan::Command { .. } => {}
     }

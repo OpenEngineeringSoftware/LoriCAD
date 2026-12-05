@@ -94,7 +94,7 @@ fn header(ui: &mut Ui, theme: &Theme, view: &mut View, widths: &[f32; 6], width:
     let mut x = rect.left();
     for (n, column) in Column::ALL.into_iter().enumerate() {
         let cell = Rect::from_min_size(Pos2::new(x, rect.top()), egui::vec2(widths[n], HEAD));
-        let click = ui.interact(cell, ui.id().with(("xref-col", n)), Sense::click());
+        let click = ui.interact(cell, ui.scope_id().with(("xref-col", n)), Sense::click());
         if click.hovered() {
             ui.painter().rect_filled(cell, 0.0, c.hover);
         }
@@ -122,7 +122,7 @@ fn header(ui: &mut Ui, theme: &Theme, view: &mut View, widths: &[f32; 6], width:
             egui::vec2(6.0, HEAD),
         );
         let drag = ui
-            .interact(edge, ui.id().with(("xref-edge", n)), Sense::drag())
+            .interact(edge, ui.scope_id().with(("xref-edge", n)), Sense::drag())
             .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
         if drag.dragged() {
             view.widths[n] = (view.widths[n] + drag.drag_delta().x).max(LEAST_COLUMN);
@@ -251,7 +251,7 @@ fn row(
     response.context_menu(|ui| {
         if let Some(action) = menu(ui, r) {
             out.action = Some(action);
-            ui.close_menu();
+            ui.close();
         }
     });
 }

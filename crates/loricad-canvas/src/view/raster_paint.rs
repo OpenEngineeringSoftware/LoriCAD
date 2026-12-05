@@ -208,7 +208,7 @@ impl View {
         if frame.width() < 80.0 || frame.height() < 24.0 {
             return;
         }
-        let colour = painter.ctx().style().visuals.weak_text_color();
+        let colour = painter.ctx().global_style().visuals.weak_text_color();
         painter
             .with_clip_rect(frame.intersect(painter.clip_rect()))
             .text(

@@ -135,7 +135,7 @@ impl AppState {
         if let Some(i) = self
             .docs
             .iter()
-            .position(|d| d.path.as_deref().is_some_and(|p| same_file(p, path)))
+            .position(|d| d.source_path().is_some_and(|p| same_file(p, path)))
         {
             self.active = i;
             self.home = false;
@@ -165,7 +165,7 @@ impl AppState {
     ) -> &mut crate::state::Doc {
         let blank = {
             let doc = &self.docs[self.active];
-            doc.path.is_none()
+            doc.source_path().is_none()
                 && !doc.is_modified()
                 && doc.block_edit.is_none()
                 && doc.session.document().is_empty()
@@ -194,6 +194,13 @@ impl AppState {
 
     /// Save drawing `index` to its file, or ask where if it has none.
     pub fn save_doc(&mut self, index: usize) -> bool {
+        if self
+            .docs
+            .get(index)
+            .is_some_and(crate::state::Doc::is_read_only)
+        {
+            return self.save_doc_as(index);
+        }
         if self.docs.get(index).is_some_and(|d| d.lcblock.is_some()) {
             return self.save_lcblock(index);
         }
@@ -227,7 +234,7 @@ impl AppState {
             None => (
                 "Save drawing as",
                 format!("{}.{}", doc.title, loricad_files::NATIVE_EXTENSION),
-                self.folder_for_dialogs(doc.path.as_deref()),
+                self.folder_for_dialogs(doc.source_path()),
             ),
         };
         let Some(chosen) = self.picker.save(
@@ -1024,6 +1031,33 @@ mod tests {
     }
 
     #[test]
+    fn a_locked_drawing_opens_only_after_read_only_is_accepted() {
+        let dir = Scratch::new("read-only-open");
+        let path = dir.path("plan.lcad");
+        let (mut owner, script) = state();
+        draw(&mut owner);
+        script.will_save_to(Some(path.clone()));
+        assert!(owner.save_active());
+
+        let (mut other, _) = state();
+        assert!(other.open_path(&path));
+        assert_eq!(other.read_only_open(), Some(path.as_path()));
+        assert!(other.session().document().is_empty());
+        assert!(!other.io.open_progress.contains_key(&path));
+
+        other.answer_read_only_open(false);
+        assert!(other.read_only_open().is_none());
+        assert!(other.session().document().is_empty());
+
+        assert!(other.open_path(&path));
+        other.answer_read_only_open(true);
+        let doc = &other.docs[other.active];
+        assert!(doc.is_read_only());
+        assert_eq!(doc.session.document().len(), 1);
+        assert!(doc.lock_for_save(&path).is_err());
+    }
+
+    #[test]
     fn a_saved_drawing_keeps_working_after_reopening() {
         let dir = Scratch::new("reopen");
         let (mut state, script) = state();
@@ -1034,10 +1068,13 @@ mod tests {
             .session
             .perform(loricad_commands::RemoveEntities::new(vec![first]));
         script.will_save_to(Some(dir.path("plan.lcad")));
-        state.save_active();
+        assert!(state.save_active());
+        state.request_close(0);
+        assert!(state.home);
 
         let (mut other, _) = self::state();
-        other.open_path(&dir.path("plan.lcad"));
+        assert!(other.open_path(&dir.path("plan.lcad")));
+        assert!(!other.docs[other.active].is_read_only());
         draw(&mut other);
         let ids: Vec<_> = other.docs[0]
             .session

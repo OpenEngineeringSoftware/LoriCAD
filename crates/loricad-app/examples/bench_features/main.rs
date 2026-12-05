@@ -59,13 +59,14 @@ fn run(case: &Case) -> (Vec<Duration>, Vec<Duration>, usize) {
             ..Default::default()
         };
         let start = Instant::now();
-        let output = ctx.run(input, |ctx| {
+        let mut output = ctx.run_ui(input, |root| {
             egui::CentralPanel::default()
                 .frame(egui::Frame::new())
-                .show(ctx, |ui| {
+                .show(root, |ui| {
                     view.show(ui, &style, &grid, case.document, &case.selection, &snap);
                 });
         });
+        output.textures_delta.clear();
         let run_time = start.elapsed();
         let start = Instant::now();
         let meshes = ctx.tessellate(output.shapes, output.pixels_per_point);

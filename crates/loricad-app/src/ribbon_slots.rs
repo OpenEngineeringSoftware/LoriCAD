@@ -33,6 +33,8 @@ pub enum SlotEdit {
     Layer(LayerEdit),
     /// A change to the selected objects.
     Attr(AttrEdit),
+    /// A change made in the Hatch Creation tab.
+    Hatch(crate::hatch_tab::HatchTabEdit),
 }
 
 impl AppState {
@@ -43,6 +45,7 @@ impl AppState {
                 self.set_new_object_style(&edit)
             }
             SlotEdit::Attr(edit) => self.set_attrs(&edit, None),
+            SlotEdit::Hatch(edit) => self.hatch_tab(edit),
         }
     }
 }
@@ -61,7 +64,7 @@ pub fn show(
     let selected: Vec<&Object> = crate::selected_objects::of(ui.ctx(), doc);
     let mut edit = None;
     for &(slot, rect) in slots {
-        let id = egui::Id::new(("ribbon_slot", slot));
+        let id = egui::Id::unique(("ribbon_slot", slot));
         // A collapsed panel's flyout is a layer of its own, above the ribbon.
         let mut child = match layer {
             Some(layer) => egui::Ui::new(
@@ -87,7 +90,7 @@ pub fn show(
             COLOR_LIST | LINEWEIGHT_LIST | LINETYPE_LIST => {
                 property_list(&mut child, theme, id, slot, document, &selected).map(SlotEdit::Attr)
             }
-            _ => None,
+            _ => crate::hatch_tab_ui::show(&mut child, theme, id, slot, state).map(SlotEdit::Hatch),
         };
         edit = made.or(edit);
     }
@@ -218,7 +221,11 @@ fn menu_row(
     let toggles = toggles(vp_frozen.is_some());
     let switches = toggles.len() as f32 * SWITCH_W + 4.0;
     let name = Rect::from_min_max(egui::pos2(rect.left() + switches, rect.top()), rect.max);
-    let picked = ui.interact(name, ui.id().with(("layer_pick", layer.id)), Sense::click());
+    let picked = ui.interact(
+        name,
+        ui.scope_id().with(("layer_pick", layer.id)),
+        Sense::click(),
+    );
     if current {
         ui.painter().rect_filled(rect, 2.0, c.accent);
     } else if picked.hovered() {
@@ -231,7 +238,7 @@ fn menu_row(
         let switch = Rect::from_min_size(egui::pos2(at, rect.top()), egui::vec2(SWITCH_W, ROW_H));
         let response = ui.interact(
             switch,
-            ui.id().with(("layer_flag", layer.id, i)),
+            ui.scope_id().with(("layer_flag", layer.id, i)),
             Sense::click(),
         );
         if response.hovered() {

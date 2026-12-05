@@ -54,6 +54,7 @@ mod dialog_asks;
 mod group_selection;
 mod image_asks;
 mod modify_settings;
+mod number_asks;
 mod steps;
 mod sweep_ask;
 mod xref_asks;
@@ -203,15 +204,6 @@ impl Editor {
                 _ => None,
             },
         )
-    }
-
-    pub fn ask_distance(&self, options: impl Into<Options<f64>>) -> Result<Answer<f64>, Cancelled> {
-        self.ask_number_of(Wants::Distance, options.into())
-    }
-
-    /// An angle in radians, counter-clockwise.
-    pub fn ask_angle(&self, options: impl Into<Options<f64>>) -> Result<Answer<f64>, Cancelled> {
-        self.ask_number_of(Wants::Angle, options.into())
     }
 
     /// An angle typed, or a point to start measuring one from (ask for the

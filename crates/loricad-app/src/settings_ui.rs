@@ -2,12 +2,12 @@
 //! takes effect until the dialog commits it (OK / Apply).
 
 use eframe::egui;
-use loricad_ui::{widgets, Palette, Theme};
+use loricad_ui::{widgets, Theme};
 
 use crate::locations::Location;
 use crate::settings::{
     Settings, AUTOSAVE_CHOICES, CROSSHAIR_SIZE_RANGE, GRID_SPACING_RANGE, GRIP_LIMIT_RANGE,
-    GRIP_SIZE_RANGE, PICK_SIZE_RANGE, SNAP_APERTURE_RANGE, UI_SCALES, ZOOM_SPEED_RANGE,
+    GRIP_SIZE_RANGE, PICK_SIZE_RANGE, SNAP_APERTURE_RANGE, ZOOM_SPEED_RANGE,
 };
 use loricad_ui::key;
 use rust_i18n::t;
@@ -22,10 +22,14 @@ pub enum FolderRequest {
 }
 
 /// The page titles, in the interface language.
-pub fn tabs() -> [std::borrow::Cow<'static, str>; 6] {
+/// The Drafting page, which the snap menus open.
+pub const DRAFTING_TAB: usize = 2;
+
+pub fn tabs() -> [std::borrow::Cow<'static, str>; 7] {
     use rust_i18n::t;
     [
         t!("Display"),
+        t!("Appearance"),
         t!("Drafting"),
         t!("Files"),
         t!("Performance"),
@@ -44,10 +48,11 @@ pub fn page(
 ) {
     match index {
         0 => display(ui, theme, draft),
-        1 => drafting(ui, theme, draft),
-        2 => files(ui, theme, draft, request),
-        3 => crate::performance_settings::page(ui, theme, draft),
-        4 => crate::automation::settings_page(ui, theme, draft, connections, request),
+        1 => crate::theme_settings::page(ui, theme, draft),
+        DRAFTING_TAB => drafting(ui, theme, draft),
+        3 => files(ui, theme, draft, request),
+        4 => crate::performance_settings::page(ui, theme, draft),
+        5 => crate::automation::settings_page(ui, theme, draft, connections, request),
         _ => updates(ui, theme, draft),
     }
 }
@@ -96,22 +101,9 @@ fn display(ui: &mut egui::Ui, theme: &Theme, draft: &mut Settings) {
 }
 
 fn display_left(ui: &mut egui::Ui, theme: &Theme, draft: &mut Settings) {
-    widgets::group_box(ui, theme, &t!("Color theme"), |ui| {
-        for palette in Palette::ALL {
-            ui.radio_value(
-                &mut draft.palette,
-                palette,
-                loricad_ui::i18n::tr(palette.label()),
-            );
-        }
-    });
-    ui.add_space(6.0);
     crosshair(ui, theme, draft);
     ui.add_space(6.0);
     sizes(ui, theme, draft);
-    ui.add_space(6.0);
-    // Here, not on the right, so the page still fits without scrolling.
-    crate::paper_colour::settings_group(ui, theme, draft);
 }
 
 fn display_right(ui: &mut egui::Ui, theme: &Theme, draft: &mut Settings) {
@@ -126,34 +118,21 @@ fn display_right(ui: &mut egui::Ui, theme: &Theme, draft: &mut Settings) {
     ui.add_space(6.0);
     selection(ui, theme, draft);
     ui.add_space(6.0);
-    widgets::group_box(ui, theme, &t!("Interface scale"), |ui| {
-        ui.horizontal(|ui| {
-            widgets::field_label(ui, theme, &t!("Scale user interface elements to"));
-            widgets::dropdown(
-                ui,
-                theme,
-                "ui_scale",
-                &format!("{}%", draft.ui_scale_percent),
-                90.0,
-                |ui| {
-                    for percent in UI_SCALES {
-                        ui.selectable_value(
-                            &mut draft.ui_scale_percent,
-                            percent,
-                            format!("{percent}%"),
-                        );
-                    }
-                },
-            );
-        });
-    });
-    ui.add_space(6.0);
     widgets::group_box(ui, theme, &t!("Windows"), |ui| {
-        ui.checkbox(
-            &mut draft.popout_windows,
-            t!("Dialogs and panels pop out as windows"),
-        )
-        .on_hover_text(t!("Dialogs and floating panels open as their own windows, which can be moved to another monitor. Off keeps them inside the main window."));
+        // On a Wayland desktop the checkbox is the XWayland choice
+        // (`session.rs`), which takes effect at the next start.
+        let wayland = crate::session::wayland_desktop();
+        let can = !wayland || crate::session::has_xwayland();
+        let label = t!("Dialogs and panels pop out as windows");
+        ui.add_enabled(can, egui::Checkbox::new(&mut draft.popout_windows, label))
+            .on_hover_text(t!("Dialogs and floating panels open as their own windows, which can be moved to another monitor. Off keeps them inside the main window."));
+        if !can {
+            ui.label(t!("Not available on Wayland: a window of its own would fall behind the main window. They stay inside it."));
+        } else if wayland {
+            ui.label(t!(
+                "On Wayland, windows of their own run through XWayland, from the next start."
+            ));
+        }
     });
     ui.add_space(6.0);
     crate::language::settings_group(ui, theme, draft);
@@ -223,31 +202,32 @@ fn ortho(ui: &mut egui::Ui, theme: &Theme, draft: &mut Settings) {
     });
 }
 
-/// What a click on empty space and a drag do.
 fn selection(ui: &mut egui::Ui, theme: &Theme, draft: &mut Settings) {
-    use loricad_canvas::SelectionStyle;
+    use loricad_canvas::PickMode;
+
+    let label = |mode| match mode {
+        PickMode::TwoClicks => t!("Two clicks"),
+        PickMode::Drag => t!("Press and drag"),
+        PickMode::Both => t!("Two clicks or drag"),
+    };
     widgets::group_box(ui, theme, &t!("Selection"), |ui| {
-        for (style, label, description) in [
-            (
-                SelectionStyle::ClickClears,
-                t!("Click to clear"),
-                t!("A click on empty space clears the selection. Drag right to select what is inside a box, left for what it touches."),
-            ),
-            (
-                SelectionStyle::WindowLasso,
-                t!("Click for a window, drag for a lasso"),
-                t!("Click on empty space, then click again to select by box. Drag to draw a lasso; Space while dragging changes its mode."),
-            ),
-        ] {
-            ui.radio_value(&mut draft.selection_style, style, label.clone());
-            ui.indent(label, |ui| {
-                ui.label(
-                    egui::RichText::new(description)
-                        .size(theme.font_size_small)
-                        .color(theme.colors.text_weak),
-                );
-            });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(t!("Selection mode (PICKMODE)"));
+            egui::ComboBox::from_id_salt("pick_mode")
+                .selected_text(label(draft.selection.mode))
+                .show_ui(ui, |ui| {
+                    for mode in [PickMode::TwoClicks, PickMode::Drag, PickMode::Both] {
+                        ui.selectable_value(&mut draft.selection.mode, mode, label(mode));
+                    }
+                });
+        });
+        if draft.selection.mode == PickMode::Drag {
+            ui.label(t!("Clicking empty space clears the selection."));
         }
+        ui.checkbox(&mut draft.selection.lasso, t!("Lasso selection"))
+            .on_hover_text(t!(
+                "Drag to draw a lasso. Two clicks always draw a rectangle."
+            ));
     });
 }
 
@@ -258,13 +238,6 @@ fn crosshair(ui: &mut egui::Ui, theme: &Theme, draft: &mut Settings) {
             ui.label(t!("Size"));
             ui.add(egui::Slider::new(&mut draft.crosshair_size, min..=max).suffix(" %"));
         });
-        let mut custom = draft.crosshair_color.is_some();
-        if ui.checkbox(&mut custom, t!("Choose a colour")).changed() {
-            draft.crosshair_color = custom.then_some([215, 215, 215]);
-        }
-        if let Some(rgb) = &mut draft.crosshair_color {
-            ui.color_edit_button_srgb(rgb);
-        }
     });
 }
 

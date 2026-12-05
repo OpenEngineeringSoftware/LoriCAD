@@ -82,13 +82,23 @@ fn hex(rgb: [u8; 3]) -> String {
 
 /// The sheet as an SVG document, millimetres, white paper, Y flipped to up.
 pub fn svg(sheet: &PlotSheet) -> String {
+    svg_document(sheet, true)
+}
+
+pub(crate) fn svg_artwork(sheet: &PlotSheet) -> String {
+    svg_document(sheet, false)
+}
+
+fn svg_document(sheet: &PlotSheet, paper: bool) -> String {
     let (w, h) = (num(sheet.width), num(sheet.height));
     let mut out = String::new();
     let _ = writeln!(
         out,
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}mm\" height=\"{h}mm\" viewBox=\"0 0 {w} {h}\">"
     );
-    let _ = writeln!(out, "<rect width=\"{w}\" height=\"{h}\" fill=\"#ffffff\"/>");
+    if paper {
+        let _ = writeln!(out, "<rect width=\"{w}\" height=\"{h}\" fill=\"#ffffff\"/>");
+    }
     let _ = writeln!(out, "<g transform=\"translate(0 {h}) scale(1 -1)\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">");
     for (i, picture) in sheet.pictures.iter().enumerate().filter(|(_, p)| !p.over) {
         svg_picture(&mut out, sheet, picture, i);

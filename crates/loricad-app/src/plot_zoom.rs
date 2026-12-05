@@ -145,8 +145,11 @@ impl Zoom {
             self.view.pan(response.drag_delta(), fit);
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         } else if response.hovered() {
-            let (scroll, pinch, pointer) =
-                ui.input(|i| (i.raw_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
+            let (scroll, pinch, pointer) = (
+                raw_scroll_y(ui),
+                ui.input(|i| i.zoom_delta()),
+                ui.input(|i| i.pointer.hover_pos()),
+            );
             if let Some(pointer) = pointer.filter(|_| scroll != 0.0 || pinch != 1.0) {
                 let factor = (scroll * WHEEL_RATE * speed).exp() * pinch;
                 self.view.zoom_at(factor, pointer, middle, fit);
@@ -154,7 +157,6 @@ impl Zoom {
             // The wheel zooms the picture; it does not scroll the dialog.
             ui.ctx().input_mut(|i| {
                 i.smooth_scroll_delta = egui::Vec2::ZERO;
-                i.raw_scroll_delta = egui::Vec2::ZERO;
             });
             if !self.view.is_whole() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
@@ -250,6 +252,26 @@ fn draw_part(sheet: Arc<PlotSheet>, part: egui::Rect, pixels: [u32; 2]) -> Optio
         part,
         size: [pixels[0] as usize, pixels[1] as usize],
         rgba,
+    })
+}
+
+/// The vertical wheel movement of this frame, in points, as the backend sent
+/// it (egui 0.38 no longer has the unsmoothed `raw_scroll_delta`).
+fn raw_scroll_y(ui: &egui::Ui) -> f32 {
+    let line = ui.ctx().options(|o| o.input_options.line_scroll_speed);
+    ui.input(|i| {
+        let page = i.viewport_rect().height();
+        i.events
+            .iter()
+            .map(|e| match e {
+                egui::Event::MouseWheel { unit, delta, .. } => match unit {
+                    egui::MouseWheelUnit::Point => delta.y,
+                    egui::MouseWheelUnit::Line => line * delta.y,
+                    egui::MouseWheelUnit::Page => page * delta.y,
+                },
+                _ => 0.0,
+            })
+            .sum()
     })
 }
 

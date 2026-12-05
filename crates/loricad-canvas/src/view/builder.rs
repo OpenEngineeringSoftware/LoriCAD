@@ -145,7 +145,9 @@ fn work(queue: &Shared, send: &mpsc::Sender<Built>, screen: &Context) {
     text_raster::load_into(screen.clone());
     let scratch = Context::default();
     // A context has no fonts until it has run once.
-    let _ = scratch.run(RawInput::default(), |_| {});
+    scratch
+        .run_pass(RawInput::default(), |_| {})
+        .drop_without_applying_deltas();
     let mut view = View::default();
     while let Some(job) = next(queue) {
         let started = Instant::now();

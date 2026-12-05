@@ -56,7 +56,7 @@ pub(super) fn large(
     let split_y = label_y - 1.0;
     let top = Rect::from_min_max(rect.min, pos2(rect.right(), split_y));
     let bottom = Rect::from_min_max(pos2(rect.left(), split_y), rect.max);
-    let id = Id::new(("ribbon_split", split.items[0].command));
+    let id = Id::unique(("ribbon_split", split.items[0].command));
     let enabled = cx.source.is_enabled(face.command);
     let face_response = ui.interact(top, id.with("face"), sense(enabled));
     let arrow_response = ui.interact(bottom, id.with("arrow"), Sense::click());
@@ -151,7 +151,7 @@ pub(super) fn small(
     let split_x = rect.right() - ARROW_W;
     let left = Rect::from_min_max(rect.min, pos2(split_x, rect.bottom()));
     let right = Rect::from_min_max(pos2(split_x, rect.top()), rect.max);
-    let id = Id::new(("ribbon_split", split.items[0].command));
+    let id = Id::unique(("ribbon_split", split.items[0].command));
     let enabled = cx.source.is_enabled(face.command);
     let face_response = ui.interact(left, id.with("face"), sense(enabled));
     let arrow_response = ui.interact(right, id.with("arrow"), Sense::click());
@@ -214,7 +214,7 @@ fn run(
     arrow: &Response,
     whole: Rect,
 ) -> Option<&'static str> {
-    let list_id = Id::new(("ribbon_split_list", split.items[0].command));
+    let list_id = Id::unique(("ribbon_split_list", split.items[0].command));
     let width = split
         .items
         .iter()

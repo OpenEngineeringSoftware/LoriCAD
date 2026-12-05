@@ -14,7 +14,7 @@ use crate::camera::Camera;
 fn painted(text: &MText, camera: &Camera, rect: Rect) -> Vec<[u32; 2]> {
     let layout = text.layout(&TextStyle::standard());
     let ctx = Context::default();
-    let out = ctx.run(
+    let mut out = ctx.run_pass(
         RawInput {
             screen_rect: Some(rect),
             ..RawInput::default()
@@ -24,11 +24,12 @@ fn painted(text: &MText, camera: &Camera, rect: Rect) -> Vec<[u32; 2]> {
             paint_text(&painter, camera, rect, text, &layout, &|_| Color32::WHITE);
         },
     );
+    out.textures_delta.clear();
     ctx.tessellate(out.shapes, 1.0)
         .iter()
         .flat_map(|m| match &m.primitive {
             Primitive::Mesh(mesh) => mesh.vertices.iter().map(|v| v.pos).collect(),
-            Primitive::Callback(_) => Vec::new(),
+            Primitive::Callback(_) | Primitive::Clear(_) => Vec::new(),
         })
         .map(|p| [p.x.to_bits(), p.y.to_bits()])
         .collect()

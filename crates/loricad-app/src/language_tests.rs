@@ -14,6 +14,8 @@ fn a_system_tag_gives_its_language_when_offered() {
     assert_eq!(from_tag(Some("en-GB")), ENGLISH);
     assert_eq!(from_tag(Some("de-DE")), "de");
     assert_eq!(from_tag(Some("it-IT")), "it");
+    assert_eq!(from_tag(Some("tr-TR")), "tr");
+    assert_eq!(from_tag(Some("tr_TR.UTF-8")), "tr");
     assert_eq!(from_tag(Some("")), ENGLISH);
     assert_eq!(from_tag(None), ENGLISH);
 }
@@ -26,6 +28,8 @@ fn a_saved_choice_wins_over_the_system() {
     assert!(is_offered("fr"));
     assert!(!is_offered("xx"));
     assert_eq!(name("fr"), "Français");
+    assert_eq!(name("tr"), "Türkçe");
+    assert_eq!(resolve(Some("tr")), "tr");
 }
 
 #[test]
@@ -39,6 +43,25 @@ fn french_translates_and_a_missing_text_stays_english() {
             what = "x"
         ),
         "A text nobody translated (x)"
+    );
+}
+
+#[test]
+fn turkish_translates_interface_text_and_prompts() {
+    assert_eq!(rust_i18n::t!("Language", locale = "tr"), "Dil");
+    assert_eq!(rust_i18n::t!("Layers", locale = "tr"), "Katmanlar");
+    assert_eq!(rust_i18n::t!("[Undo]", locale = "tr"), "[Undo]");
+    assert_eq!(
+        rust_i18n::t!("Specify opposite corner", locale = "tr"),
+        "Karşı köşeyi belirtin"
+    );
+    assert_eq!(
+        rust_i18n::t!(
+            "Same as the system (%{language})",
+            locale = "tr",
+            language = "Türkçe"
+        ),
+        "Sistem dili (Türkçe)"
     );
 }
 
@@ -150,16 +173,21 @@ fn the_ribbon_texts_include_every_tab_panel_and_button() {
     assert!(!texts.contains(""));
 }
 
-/// Every ribbon text has a French translation: the ribbon has no `t!` for
-/// the other tests to find, so a new button would otherwise stay English.
+/// The ribbon labels have no `t!` for the other consistency tests to find.
 #[test]
-fn every_ribbon_text_is_translated_into_french() {
+fn every_ribbon_text_is_translated_into_french_and_turkish() {
     let backend = crate::_rust_i18n_backend();
-    let missing: Vec<_> = ribbon_texts()
-        .into_iter()
-        .filter(|text| backend.translate("fr", text).is_none())
-        .collect();
-    assert!(missing.is_empty(), "no French for {missing:?}");
+    let texts = ribbon_texts();
+    for locale in ["fr", "tr"] {
+        let missing: Vec<_> = texts
+            .iter()
+            .filter(|text| backend.translate(locale, text).is_none())
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "no {locale} translations for {missing:?}"
+        );
+    }
 }
 
 /// Every text the ribbon draws, in each of its contexts: tab, panel and
@@ -174,6 +202,8 @@ fn ribbon_texts() -> BTreeSet<&'static str> {
     for context in contexts {
         add_ribbon(&ribbon_for(context), &mut texts);
     }
+    let hatching = crate::ribbon_def::with_hatch_tab(ribbon_for(RibbonContext::Normal));
+    add_ribbon(&hatching, &mut texts);
     texts
 }
 
@@ -204,6 +234,7 @@ fn add_ribbon(ribbon: &Ribbon, texts: &mut BTreeSet<&'static str>) {
                             }
                         }
                     }
+                    Column::Slot { .. } | Column::Stretch { .. } => {}
                 }
             }
         }

@@ -20,7 +20,7 @@ pub enum Column {
 }
 
 fn key() -> egui::Id {
-    egui::Id::new("layers_panel_column_widths")
+    egui::Id::unique("layers_panel_column_widths")
 }
 
 /// The widths last given, or the defaults.

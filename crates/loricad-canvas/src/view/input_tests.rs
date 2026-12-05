@@ -31,16 +31,16 @@ pub(super) fn style() -> CanvasStyle {
 
 fn frame(view: &mut View, ctx: &Context, events: Vec<Event>) -> CanvasOutput {
     let mut result = None;
-    let _ = ctx.run(
+    ctx.run_ui(
         RawInput {
             screen_rect: Some(SCREEN),
             events,
             ..RawInput::default()
         },
-        |ctx| {
+        |root| {
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE)
-                .show(ctx, |ui| {
+                .show(root, |ui| {
                     result = Some(view.show(
                         ui,
                         &style(),
@@ -54,23 +54,24 @@ fn frame(view: &mut View, ctx: &Context, events: Vec<Event>) -> CanvasOutput {
                     ));
                 });
         },
-    );
+    )
+    .drop_without_applying_deltas();
     result.expect("the canvas was shown")
 }
 
 /// A frame with a dialog-like window standing over the middle of the canvas.
 fn frame_under_window(view: &mut View, ctx: &Context, events: Vec<Event>) -> CanvasOutput {
     let mut result = None;
-    let _ = ctx.run(
+    ctx.run_ui(
         RawInput {
             screen_rect: Some(SCREEN),
             events,
             ..RawInput::default()
         },
-        |ctx| {
+        |root| {
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE)
-                .show(ctx, |ui| {
+                .show(root, |ui| {
                     result = Some(view.show(
                         ui,
                         &style(),
@@ -86,11 +87,12 @@ fn frame_under_window(view: &mut View, ctx: &Context, events: Vec<Event>) -> Can
             egui::Window::new("dialog")
                 .fixed_pos(pos2(250.0, 150.0))
                 .fixed_size(egui::vec2(100.0, 100.0))
-                .show(ctx, |ui| {
+                .show(root, |ui| {
                     ui.label("Plot");
                 });
         },
-    );
+    )
+    .drop_without_applying_deltas();
     result.expect("the canvas was shown")
 }
 
@@ -241,17 +243,18 @@ fn frame_holding(
     events: Vec<Event>,
 ) -> CanvasOutput {
     let mut result = None;
-    let _ = ctx.run(
+    ctx.run_ui(
         RawInput {
             screen_rect: Some(SCREEN),
-            modifiers,
-            events,
+            events: std::iter::once(Event::ModifiersChanged(modifiers))
+                .chain(events)
+                .collect(),
             ..RawInput::default()
         },
-        |ctx| {
+        |root| {
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE)
-                .show(ctx, |ui| {
+                .show(root, |ui| {
                     result = Some(view.show(
                         ui,
                         &style(),
@@ -265,7 +268,8 @@ fn frame_holding(
                     ));
                 });
         },
-    );
+    )
+    .drop_without_applying_deltas();
     result.expect("the canvas was shown")
 }
 

@@ -10,19 +10,21 @@ use super::*;
 fn ctrl_frame(app: &mut LoriCADApp, ctx: &egui::Context, down: bool, events: Vec<Event>, t: f64) {
     let raw = RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
-        modifiers: Modifiers {
+        events: std::iter::once(Event::ModifiersChanged(Modifiers {
             ctrl: down,
             command: down,
             ..Modifiers::NONE
-        },
-        events,
+        }))
+        .chain(events)
+        .collect(),
         time: Some(t),
         ..Default::default()
     };
-    let _ = ctx.run(raw, |ctx| {
+    ctx.run_pass(raw, |ctx| {
         app.state.pump_command();
         app.route_typing_to_command_line(ctx);
-    });
+    })
+    .drop_without_applying_deltas();
     app.state.settle_command();
 }
 
@@ -118,7 +120,8 @@ fn delete_removes_the_vertex_of_the_grip_being_edited() {
         events: vec![delete],
         ..Default::default()
     };
-    let _ = ctx.run(raw, |ctx| app.watch_keys(ctx));
+    ctx.run_pass(raw, |ctx| app.watch_keys(ctx))
+        .drop_without_applying_deltas();
     app.state.settle_command();
     assert!(!app.state.command_running());
     let objects = app.state.session().document().objects();

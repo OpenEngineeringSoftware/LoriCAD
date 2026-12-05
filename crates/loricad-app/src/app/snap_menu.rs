@@ -49,7 +49,7 @@ impl LoriCADApp {
         }
         let mut word = None;
         let mut settings = false;
-        let area = egui::Area::new(egui::Id::new("snap_menu"))
+        let area = egui::Area::new(egui::Id::unique("snap_menu"))
             .order(egui::Order::Foreground)
             .fixed_pos(egui::pos2(x, y))
             .show(ctx, |ui| {
@@ -87,7 +87,7 @@ impl LoriCADApp {
             self.state.begin_one_shot(wish);
         }
         if settings {
-            self.settings_tab = 1;
+            self.settings_tab = crate::settings_ui::DRAFTING_TAB;
             self.state.show_settings = true;
         }
         if word.is_some() || settings || outside {

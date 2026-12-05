@@ -6,15 +6,15 @@
 
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use std::time::Duration;
-
-use loricad_commands::Session;
 
 use loricad_core::plot::PlotSpace;
 
-use crate::files::{display_name, same_file};
+use crate::drawing_access::{self, Access, DrawingLock};
+use crate::files::display_name;
 use crate::io::Done;
-use crate::state::{AppState, Doc};
+use crate::state::AppState;
 use loricad_commands::Wording;
 use loricad_ui::key;
 
@@ -62,6 +62,7 @@ impl AppState {
             return;
         }
         self.opening.clear();
+        self.io.open_progress.clear();
         self.saving.clear();
         if let Some(confirm) = self.confirm.as_mut() {
             confirm.set_saving(None);
@@ -80,9 +81,13 @@ impl AppState {
 
     fn handle(&mut self, done: Done) {
         match done {
+            Done::OpenReadOnlyPrompt(path) => {
+                self.forget_open(&path);
+                self.queue_read_only(path);
+            }
             Done::Opened { path, result } => {
                 let report = match &*result {
-                    Ok(loaded) => Ok(loaded.warnings.clone()),
+                    Ok((loaded, _)) => Ok(loaded.warnings.clone()),
                     Err(error) => Err(error.to_string()),
                 };
                 self.finish_open(&path, *result);
@@ -98,7 +103,7 @@ impl AppState {
             } => {
                 let report = result
                     .as_ref()
-                    .map(Clone::clone)
+                    .map(|(notes, _)| notes.clone())
                     .map_err(ToString::to_string);
                 self.finish_save(uid, &path, position, result);
                 self.file_ops.saved(uid, report);
@@ -145,101 +150,7 @@ impl AppState {
         }
     }
 
-    // ---- open ----
-
-    /// Start reading `path`. The drawing appears in its tab when the read is
-    /// done (`finish_open`).
-    pub(crate) fn begin_open(&mut self, path: &Path) -> Option<u64> {
-        if self.opening.iter().any(|p| same_file(p, path)) {
-            return None;
-        }
-        self.opening.push(path.to_owned());
-        self.set_message(Wording::new(
-            key!("Opening %{name}..."),
-            &[("name", &display_name(path))],
-        ));
-        let path = path.to_owned();
-        let previews = self.previews.clone();
-        Some(self.submit_cancellable(move |cancelled| {
-            let result = loricad_files::load_cancellable(&path, cancelled);
-            // Once it has read, a picture for Home, unless one is kept already.
-            if let (Some(previews), Ok(loaded)) = (&previews, &result) {
-                previews.request_unless_stored(&path, || loaded.document.clone());
-            }
-            Done::Opened {
-                result: Box::new(result),
-                path,
-            }
-        }))
-    }
-
-    fn finish_open(
-        &mut self,
-        path: &Path,
-        result: Result<loricad_files::Loaded, loricad_files::FileError>,
-    ) {
-        self.opening.retain(|p| p != path);
-        let mut loaded = match result {
-            Ok(loaded) => loaded,
-            Err(error) => {
-                self.locate.retain(|(p, _)| p != path);
-                self.tell(Wording::new(
-                    key!("Could not open %{name}: %{error}"),
-                    &[
-                        ("name", &path.display().to_string()),
-                        ("error", &error.to_string()),
-                    ],
-                ));
-                return;
-            }
-        };
-        // Opened by some other route while it was being read: use that tab.
-        if let Some(i) = self
-            .docs
-            .iter()
-            .position(|d| d.path.as_deref().is_some_and(|p| same_file(p, path)))
-        {
-            self.active = i;
-            self.commit_recent(path);
-            return;
-        }
-        self.abort_command();
-        self.refresh_loaded(&mut loaded.document, path);
-        let title = display_name(path);
-        for warning in &loaded.warnings {
-            self.cmdline.say(warning.clone());
-        }
-        if loaded.imported {
-            // An exchange format (DXF, DWG): it opens as a new drawing that
-            // has no file of its own yet, so it counts as unsaved.
-            let objects = loaded.document.len();
-            let session = Session::recovered(loaded.document);
-            let doc = self.install_document(title, session);
-            doc.show_as_saved();
-            self.commit_recent(path);
-            let text = if loaded.warnings.is_empty() {
-                key!("Imported %{file}: %{objects}")
-            } else {
-                key!("Imported %{file}: %{objects} (see the command line for what was left out)")
-            };
-            let file = path.file_name().map_or_else(
-                || path.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            );
-            let said = Wording::new(text, &[("file", &file)]);
-            self.tell(said.part("objects", crate::text::objects(objects)));
-            return;
-        }
-        let session = Session::with_document(loaded.document);
-        let doc = self.install_document(title.clone(), session);
-        doc.path = Some(path.to_owned());
-        doc.show_as_saved();
-        self.commit_recent(path);
-        self.set_message(Wording::new(key!("Opened %{name}"), &[("name", &title)]));
-    }
-
     // ---- save ----
-
     /// Start writing drawing `index` to `path`, from a copy taken now. False
     /// if that drawing is already being written.
     pub(crate) fn begin_save(&mut self, index: usize, path: &Path) -> bool {
@@ -261,6 +172,7 @@ impl AppState {
         self.refresh_fields(index, crate::field_refresh::ON_SAVE);
         let doc = &self.docs[index];
         let (uid, position) = (doc.uid, doc.drawing().history().position());
+        let lock = doc.lock_for_save(path);
         let copy = doc.drawing().document().clone();
         self.saving.push(uid);
         self.set_message(Wording::new(
@@ -270,7 +182,7 @@ impl AppState {
         let path = path.to_owned();
         let previews = self.previews.clone();
         Some(self.submit_cancellable(move |cancelled| {
-            let result = loricad_files::save_cancellable(&path, &copy, cancelled);
+            let result = drawing_access::save(lock, &path, &copy, cancelled);
             // What was written is what the picture shows.
             if let (Some(previews), Ok(_)) = (&previews, &result) {
                 previews.request(&path, copy);
@@ -289,29 +201,33 @@ impl AppState {
         uid: u64,
         path: &Path,
         position: u64,
-        result: Result<Vec<String>, loricad_files::FileError>,
+        result: Result<(Vec<String>, Arc<DrawingLock>), loricad_files::FileError>,
     ) {
         self.saving.retain(|&u| u != uid);
         let asked = self.confirm.as_ref().and_then(|c| c.saving()) == Some(uid);
-        if let Err(error) = result {
-            self.tell(Wording::new(
-                key!("Could not save %{name}: %{error}"),
-                &[
-                    ("name", &path.display().to_string()),
-                    ("error", &error.to_string()),
-                ],
-            ));
-            if asked {
-                // Stay on the question so the user can try again or give up.
-                if let Some(confirm) = self.confirm.as_mut() {
-                    confirm.set_saving(None);
+        let (_, lock) = match result {
+            Ok(saved) => saved,
+            Err(error) => {
+                self.tell(Wording::new(
+                    key!("Could not save %{name}: %{error}"),
+                    &[
+                        ("name", &path.display().to_string()),
+                        ("error", &error.to_string()),
+                    ],
+                ));
+                if asked {
+                    // Stay on the question so the user can try again or give up.
+                    if let Some(confirm) = self.confirm.as_mut() {
+                        confirm.set_saving(None);
+                    }
                 }
+                return;
             }
-            return;
-        }
+        };
         let title = display_name(path);
         if let Some(doc) = self.docs.iter_mut().find(|d| d.uid == uid) {
             doc.path = Some(path.to_owned());
+            doc.file_access = Some(Access::Writable(lock));
             doc.recovery_origin = None;
             doc.title.clone_from(&title);
             // What was written is the drawing as it was when the copy was
@@ -329,13 +245,13 @@ impl AppState {
     }
 
     // ---- export ----
-
     pub(crate) fn begin_export(&mut self, path: &Path) {
         self.begin_export_of(self.active, path);
     }
 
     /// Export drawing `index`; returns the worker's job id.
     pub(crate) fn begin_export_of(&mut self, index: usize, path: &Path) -> u64 {
+        let lock = self.docs[index].lock_for_save(path);
         let copy = self.docs[index].drawing().document().clone();
         self.set_message(Wording::new(
             key!("Exporting %{name}..."),
@@ -343,7 +259,7 @@ impl AppState {
         ));
         let path = path.to_owned();
         self.submit_cancellable(move |cancelled| Done::Exported {
-            result: loricad_files::save_cancellable(&path, &copy, cancelled),
+            result: drawing_access::save(lock, &path, &copy, cancelled).map(|(notes, _)| notes),
             path,
             view: false,
         })
@@ -422,17 +338,6 @@ impl AppState {
 
 /// These run the worker on its own thread, as the app does; the tests in
 /// `files.rs` run it inline.
-impl Doc {
-    /// Show a drawing just loaded: the extents, with the Model tab turned as
-    /// it was left (zero when the file says nothing).
-    pub(crate) fn show_as_saved(&mut self) {
-        match self.session.document().model_twist() {
-            0.0 => self.view.request_zoom_extents(),
-            twist => self.view.request_plan(twist),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;

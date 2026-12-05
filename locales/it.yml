@@ -946,7 +946,6 @@
 "Double hatch area": "Tratteggia in entrambe le direzioni"
 "Associate the hatch with its boundary": "Associa il tratteggio al suo contorno"
 "Change the settings": "Modifica le impostazioni"
-"Press Enter or click to accept the hatch": "Premi Invio o fai clic per accettare il tratteggio"
 "Enter an option <accept>": "Immetti un'opzione <accetta>"
 
 # Dynamic blocks
@@ -1161,7 +1160,7 @@
 "[Reference]": "Riferimento"
 "[Regapps]": "applicazioni Registrate"
 "[Regen]": "rigenera"
-"[Remove]": "Rimuovi"
+"[Remove]": "Togli"
 "[Rename]": "Rinomina"
 "[Reset]": "Reimposta"
 "[Restore]": "Ripristina"
@@ -1383,6 +1382,11 @@
 "$DIMTEDIT": "QUOTATESTMODIF, QTM"
 "$DIMSTYLE": "STILEQUOTA, SQ, DDIM"
 "$-DIMSTYLE": "-STILEQUOTA, -SQ"
+"$GROUP": "GRUPPO"
+"$-GROUP": "-GRUPPO"
+"$UNGROUP": "SCIOGLIGRUPPO"
+"$GROUPEDIT": "MODIFICAGRUPPO"
+"$GROUPMANAGER": "GESTIONEGRUPPI"
 "$BLOCK": "BLOCCO, BL"
 "$-BLOCK": "-BLOCCO, -BL"
 "$WBLOCK": "WBLOC, WB"
@@ -2356,5 +2360,46 @@
 "Vectorize": "Vettorializzazione"
 "$IMAGETRACE": "VETTORIALIZZAIMMAGINE, VIT"
 
+# Selection gestures
+"Two clicks": "Due clic"
+"Press and drag": "Premi e trascina"
+"Two clicks or drag": "Due clic o trascinamento"
+"Selection mode (PICKMODE)": "Modalità di selezione (PICKMODE)"
+"Clicking empty space clears the selection.": "Un clic nello spazio vuoto annulla la selezione."
+"Lasso selection": "Selezione con lazo"
+"Drag to draw a lasso. Two clicks always draw a rectangle.": "Trascina per disegnare un lazo. Due clic disegnano sempre un rettangolo."
+"Selection mode: 0 two clicks, 1 drag, 2 both": "Modalità di selezione: 0 due clic, 1 trascinamento, 2 entrambi"
+"Freehand selection while dragging: 0 off, 1 on": "Selezione a mano libera durante il trascinamento: 0 disattivata, 1 attivata"
+
+# Model space background
+"Choose model space background colour": "Scegli il colore di sfondo dello spazio modello"
+"Dark paper": "Carta scura"
+
 # Command Alias Editor
 "$ALIASES": "ALIASES"
+
+# Theme tab
+"Appearance": "Aspetto"
+"Crosshair colour": "Colore del mirino"
+"Model space": "Spazio modello"
+"Background": "Sfondo"
+"Automatic": "Automatico"
+"Choose the crosshair colour": "Scegli il colore del mirino"
+
+# Theme tab colours
+"Layouts": "Layout"
+"Selection": "Selezione"
+"Default": "Predefinito"
+"Choose a colour": "Scegli un colore"
+"Selection glow": "Alone di selezione"
+"Hover highlight": "Evidenziazione al passaggio"
+"Window box": "Riquadro finestra"
+"Crossing box": "Riquadro intersezione"
+"Snap marker": "Indicatore di snap"
+"Grid, minor lines": "Griglia, linee secondarie"
+"Grid, major lines": "Griglia, linee principali"
+"X axis": "Asse X"
+"Y axis": "Asse Y"
+"May be difficult to see against the background": "Potrebbe essere difficile da vedere su questo sfondo"
+"Click to adjust it.": "Fai clic per regolarlo."
+"Click to use the automatic colour.": "Fai clic per usare il colore automatico."

@@ -13,10 +13,8 @@ pub fn floating(
     ctx: &egui::Context,
 ) -> Vec<(PanelTab, Option<egui::Rect>)> {
     dock.iter_all_tabs()
-        .filter(|((surface, _), tab)| {
-            *surface != egui_dock::SurfaceIndex::main() && tab.closeable()
-        })
-        .map(|((surface, _), tab)| (*tab, places::window_rect(ctx, surface)))
+        .filter(|(path, tab)| path.surface != egui_dock::SurfaceIndex::main() && tab.closeable())
+        .map(|(path, tab)| (*tab, places::window_rect(ctx, path.surface)))
         .collect()
 }
 
@@ -28,7 +26,7 @@ pub fn dock_back(dock: &mut DockState<PanelTab>, places: &mut Places, panel: Pan
     }
     if places.restore(dock, panel) {
         match dock.find_tab(&panel) {
-            Some(found) if found.0 != egui_dock::SurfaceIndex::main() => {
+            Some(found) if found.surface != egui_dock::SurfaceIndex::main() => {
                 dock.remove_tab(found);
             }
             _ => return,

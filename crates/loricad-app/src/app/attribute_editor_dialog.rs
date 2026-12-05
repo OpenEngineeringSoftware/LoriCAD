@@ -298,7 +298,7 @@ fn properties_tab(
             if let Some(i) = attr_rows::cell_combo(
                 ui,
                 theme,
-                ui.id().with("eattedit_layer"),
+                ui.scope_id().with("eattedit_layer"),
                 rect.expand(2.0),
                 text,
                 &names,
@@ -314,7 +314,7 @@ fn properties_tab(
             edit = attr_rows::linetype_value_field(
                 ui,
                 theme,
-                ui.id().with("eattedit_linetype"),
+                ui.scope_id().with("eattedit_linetype"),
                 rect,
                 document,
                 Some(row.look.linetype.clone()),
@@ -329,7 +329,7 @@ fn properties_tab(
             edit = attr_rows::color_value_field(
                 ui,
                 theme,
-                ui.id().with("eattedit_color"),
+                ui.scope_id().with("eattedit_color"),
                 rect,
                 Some(row.look.color.clone()),
                 resolved,
@@ -343,7 +343,7 @@ fn properties_tab(
             edit = attr_rows::lineweight_value_field(
                 ui,
                 theme,
-                ui.id().with("eattedit_lineweight"),
+                ui.scope_id().with("eattedit_lineweight"),
                 rect,
                 Some(row.look.lineweight.clone()),
             )

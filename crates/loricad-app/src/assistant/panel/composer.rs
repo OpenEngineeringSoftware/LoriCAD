@@ -79,7 +79,7 @@ fn input(
     state: &AppState,
 ) {
     let running = assistant.chat().is_running();
-    let id = egui::Id::new(INPUT_ID);
+    let id = egui::Id::unique(INPUT_ID);
     let mut send = false;
     boxed(ui, theme, |ui| {
         // Enter sends; Shift+Enter makes a new line. Taken before the field
@@ -97,7 +97,7 @@ fn input(
                 .hint_text(t!("Ask about this drawing..."))
                 .desired_rows(2)
                 .desired_width(f32::INFINITY)
-                .frame(false),
+                .frame(egui::Frame::NONE),
         );
         // Send is placed first from the right, so a narrow panel clips the
         // options and never the button.
@@ -147,7 +147,7 @@ fn options(ui: &mut egui::Ui, theme: &Theme, assistant: &mut Assistant) {
             .clicked()
         {
             assistant.drawings = Drawings::Current;
-            ui.close_menu();
+            ui.close();
         }
         if ui
             .selectable_label(assistant.drawings == Drawings::All, t!("All open drawings"))
@@ -157,7 +157,7 @@ fn options(ui: &mut egui::Ui, theme: &Theme, assistant: &mut Assistant) {
             .clicked()
         {
             assistant.drawings = Drawings::All;
-            ui.close_menu();
+            ui.close();
         }
     });
 }
@@ -196,7 +196,7 @@ fn burger(ui: &mut egui::Ui, size: f32, colour: egui::Color32, assistant: &mut A
                 .clicked()
             {
                 assistant.forget_key();
-                ui.close_menu();
+                ui.close();
             }
         })
         .response
@@ -232,7 +232,7 @@ fn level(ui: &mut egui::Ui, size: f32, colour: egui::Color32, assistant: &mut As
                 .clicked()
             {
                 assistant.level = value;
-                ui.close_menu();
+                ui.close();
             }
         }
     });
@@ -309,7 +309,7 @@ fn round_button(ui: &mut egui::Ui, theme: &Theme, running: bool, dim: bool) -> b
 /// Where a key goes when there is none: used for the session, and kept in
 /// the computer's credential store if the box is ticked.
 fn key_card(ui: &mut egui::Ui, theme: &Theme, assistant: &mut Assistant) {
-    let id = egui::Id::new(KEY_ID);
+    let id = egui::Id::unique(KEY_ID);
     let small = theme.font_size_small;
     boxed(ui, theme, |ui| {
         ui.label(

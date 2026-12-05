@@ -23,7 +23,7 @@ struct Dragged {
 }
 
 fn area_id() -> egui::Id {
-    egui::Id::new("loricad_dock")
+    egui::Id::unique("loricad_dock")
 }
 
 /// The dock area with the panels in it.
@@ -41,7 +41,9 @@ pub fn show_area(
     let before: Option<Dragged> = ctx.data(|d| d.get_temp(memory));
     let now = dragged(&ctx, dock);
     ctx.data_mut(|d| match now {
-        Some(now) => d.insert_temp(memory, now),
+        Some(now) => {
+            d.insert_temp(memory, now);
+        }
         None => d.remove::<Dragged>(memory),
     });
     let drag = if released { before } else { now };
@@ -141,7 +143,7 @@ fn dragged(ctx: &egui::Context, dock: &DockState<PanelTab>) -> Option<Dragged> {
     }
     let tabs: Vec<PanelTab> = dock.iter_all_tabs().map(|(_, tab)| *tab).collect();
     tabs.into_iter().find_map(|panel| {
-        let (surface, node, tab) = dock.find_tab(&panel)?;
+        let egui_dock::TabPath { surface, node, tab } = dock.find_tab(&panel)?;
         let id = area_id()
             .with((surface, "surface"))
             .with((node, "node"))

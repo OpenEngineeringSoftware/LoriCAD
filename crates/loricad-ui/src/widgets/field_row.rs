@@ -34,8 +34,8 @@ mod tests {
         };
         let (mut row, mut field) = (0.0, 0.0);
         let mut text = String::from("C:/plans/Ground floor.dwg");
-        let _ = ctx.run(raw, |ctx| {
-            egui::Area::new(egui::Id::new("row")).show(ctx, |ui| {
+        ctx.run_pass(raw, |ctx| {
+            egui::Area::new(egui::Id::unique("row")).show(ctx, |ui| {
                 ui.set_width(room);
                 let response = ui.scope(|ui| {
                     field = super::field_row(ui, &mut text, |ui| {
@@ -46,7 +46,8 @@ mod tests {
                 });
                 row = response.response.rect.width();
             });
-        });
+        })
+        .drop_without_applying_deltas();
         (row, field)
     }
 

@@ -36,7 +36,7 @@ impl PanelViewer<'_> {
         let theme = self.theme;
         let uid = self.state.docs[self.state.active].uid;
         let revision = self.state.docs[self.state.active].session.revision();
-        let cache_id = egui::Id::new(("xref-palette", uid));
+        let cache_id = egui::Id::unique(("xref-palette", uid));
         let cached = ui
             .data(|data| data.get_temp::<Cache>(cache_id))
             .filter(|cache| cache.uid == uid && cache.revision == revision);
@@ -58,12 +58,12 @@ impl PanelViewer<'_> {
         };
         let rows = &cache.rows;
 
-        let selected_id = egui::Id::new(("xref-selected", uid));
+        let selected_id = egui::Id::unique(("xref-selected", uid));
         let mut selected: Option<RowKey> = ui
             .data(|data| data.get_temp::<Option<RowKey>>(selected_id))
             .flatten()
             .filter(|key| rows.iter().any(|r| r.key == *key));
-        let view_id = egui::Id::new("xref-view");
+        let view_id = egui::Id::unique("xref-view");
         let mut view: View = ui.data(|data| data.get_temp(view_id)).unwrap_or_default();
 
         let selected_row = selected.and_then(|k| rows.iter().find(|r| r.key == k));

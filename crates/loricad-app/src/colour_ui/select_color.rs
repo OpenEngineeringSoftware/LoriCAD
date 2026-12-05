@@ -284,7 +284,7 @@ mod tests {
     fn spill_with(current: Option<Pick>) -> f32 {
         let (ctx, theme) = (egui::Context::default(), Theme::default());
         theme.apply(&ctx);
-        let id = Id::new("spill_test");
+        let id = Id::unique("spill_test");
         ctx.data_mut(|d| d.insert_temp(id, State::new(current)));
         for frame in 0..6 {
             let raw = egui::RawInput {
@@ -295,11 +295,12 @@ mod tests {
                 time: Some(f64::from(frame) * 0.02),
                 ..Default::default()
             };
-            let _ = ctx.run(raw, |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
+            ctx.run_ui(raw, |root| {
+                egui::CentralPanel::default().show(root, |ui| {
                     show(ui, &theme, id, true);
                 });
-            });
+            })
+            .drop_without_applying_deltas();
         }
         loricad_ui::widgets::dialog_spill(&ctx, "Select Color").expect("the dialog was drawn")
     }

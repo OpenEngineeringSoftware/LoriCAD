@@ -79,8 +79,8 @@ impl Form {
         if let Some(w) = self.label_width {
             return w;
         }
-        let font = egui::TextStyle::Body.resolve(&ctx.style());
-        let widest = ctx.fonts(|fonts| {
+        let font = egui::TextStyle::Body.resolve(&ctx.global_style());
+        let widest = ctx.fonts_mut(|fonts| {
             self.draft
                 .rows
                 .iter()
@@ -175,7 +175,7 @@ impl Form {
             ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
         }
         let width = (ui.available_width() - FIELD_CELL - NUMBER_CELL).max(120.0);
-        let id = egui::Id::new(("attribute_value", i));
+        let id = egui::Id::unique(("attribute_value", i));
         let edited = ui
             .add_enabled_ui(!row.constant, |ui| {
                 field_text_edit::show(ui, theme, id, &mut row.runs, width)
@@ -389,7 +389,8 @@ mod tests {
     fn the_form_widens_for_a_long_prompt_up_to_a_limit() {
         let ctx = egui::Context::default();
         Theme::default().apply(&ctx);
-        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        ctx.run_pass(egui::RawInput::default(), |_| {})
+            .drop_without_applying_deltas();
         let short = form("Ref").width_wanted(&ctx);
         let long = form("Enter the number of the boiler in the plant room").width_wanted(&ctx);
         let huge = form(&"very long prompt ".repeat(20)).width_wanted(&ctx);

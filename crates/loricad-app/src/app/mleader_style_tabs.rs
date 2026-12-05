@@ -82,7 +82,7 @@ fn colour_row(ui: &mut egui::Ui, theme: &Theme, id: &str, label: &str, value: &m
             Attr::Set(color) => (Some(*color), colour_ui::name(*color)),
         };
         let at = egui::vec2(FIELD_WIDTH, 24.0);
-        let picked = colour_ui::field(ui, theme, ui.id().with(id), at, swatch, &text, true);
+        let picked = colour_ui::field(ui, theme, ui.scope_id().with(id), at, swatch, &text, true);
         match picked {
             Some(Pick::ByLayer) => *value = Attr::ByLayer,
             Some(Pick::ByBlock) => *value = Attr::ByBlock,

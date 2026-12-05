@@ -68,11 +68,11 @@ pub fn show(
             canvas,
         ))
     };
-    let id = egui::Id::new("mtext_editor");
+    let id = egui::Id::unique("mtext_editor");
     let response = ui.interact(bounds, id, Sense::click_and_drag());
     // A number field in the toolbar or dialog keeps the keyboard while it is
     // being typed in; the text takes it back when that ends.
-    let typing_elsewhere = ctx.wants_keyboard_input() && !response.has_focus();
+    let typing_elsewhere = ctx.egui_wants_keyboard_input() && !response.has_focus();
     if !response.has_focus() && !typing_elsewhere {
         response.request_focus();
     }
@@ -214,8 +214,10 @@ pub fn show(
         let cursor = Rect::from_two_pos(a, b).expand2(egui::vec2(1.0, 0.0));
         ctx.output_mut(|o| {
             o.ime = Some(egui::output::IMEOutput {
+                purpose: egui::IMEPurpose::Normal,
                 rect: bounds,
                 cursor_rect: cursor,
+                should_interrupt_composition: false,
             });
         });
         if let Some(composing) = &editor.composing {

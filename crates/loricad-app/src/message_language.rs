@@ -132,6 +132,7 @@ mod tests {
         "block_cmd",
         "block_dialog_cmd",
         "block_editor",
+        "block_replace",
         "canvas_style",
         "clipboard",
         "cmdline",

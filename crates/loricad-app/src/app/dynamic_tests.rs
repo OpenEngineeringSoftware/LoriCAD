@@ -51,6 +51,7 @@ fn app() -> LoriCADApp {
         state: AppState::new(),
         ribbon: crate::ribbon_def::default_ribbon(),
         ribbon_state: Default::default(),
+        tab_before_hatch: None,
         dock: dock::default_layout(),
         places: Default::default(),
         detached: Default::default(),
@@ -91,12 +92,14 @@ fn sized_frame(
         ..Default::default()
     };
     app.capture_dynamic_keys(ctx, &mut raw);
-    let _ = ctx.run(raw, |ctx| {
+    ctx.run_ui(raw, |root| {
+        let ctx = &root.ctx().clone();
         app.state.pump_command();
         app.route_typing_to_command_line(ctx);
         app.handle_shortcuts(ctx);
-        app.panels(ctx);
-    });
+        app.panels(root);
+    })
+    .drop_without_applying_deltas();
 }
 fn click(pos: Pos2) -> Vec<Event> {
     let mut events = vec![Event::PointerMoved(pos)];
@@ -189,7 +192,7 @@ fn command_line_focus_clears_dynamic_draft_and_owns_typing() {
     let (mut app, ctx) = (app(), egui::Context::default());
     line(&mut app, &ctx);
     frame(&mut app, &ctx, vec![Event::Text("12".into())], 0.02);
-    ctx.memory_mut(|m| m.request_focus(egui::Id::new("command_line_input")));
+    ctx.memory_mut(|m| m.request_focus(egui::Id::unique("command_line_input")));
     frame(&mut app, &ctx, vec![Event::Text("34".into())], 0.03);
     assert!(app.state.docs[0].dynamic_input.draft.is_empty());
     assert_eq!(app.state.cmdline.input, "34");

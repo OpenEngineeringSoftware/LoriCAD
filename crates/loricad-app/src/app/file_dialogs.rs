@@ -120,6 +120,51 @@ impl LoriCADApp {
         }
     }
 
+    /// The file can be read, but editing it requires write access.
+    pub(super) fn read_only_open_dialog(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.state.read_only_open() else {
+            return;
+        };
+        let name = path
+            .file_name()
+            .unwrap_or(path.as_os_str())
+            .to_string_lossy();
+        let mut open = true;
+        let mut choice = None;
+        widgets::dialog(
+            ctx,
+            &self.theme,
+            &t!("Drawing in use or read-only"),
+            &mut open,
+            440.0,
+            |ui| {
+                ui.label(t!(
+                    "\"%{name}\" is in use or is not writable. Open it read-only?",
+                    name = name
+                ));
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if widgets::primary_button(ui, &self.theme, &t!("Open Read Only")).clicked()
+                        {
+                            choice = Some(true);
+                        }
+                        if widgets::secondary_button(ui, &self.theme, &t!("Cancel")).clicked() {
+                            choice = Some(false);
+                        }
+                    });
+                });
+            },
+        );
+        if !open {
+            choice = Some(false);
+        }
+        if let Some(choice) = choice {
+            self.state.answer_read_only_open(choice);
+            ctx.request_repaint();
+        }
+    }
+
     /// Asks what to do with a drawing's unsaved changes: Save, Don't Save or
     /// Cancel. Escape and the close button mean Cancel.
     pub(super) fn confirm_dialog(&mut self, ctx: &egui::Context) {

@@ -7,21 +7,26 @@
 //! `AppState::poll_io` and applies them to the drawings; the worker never
 //! touches application state, only the copies it was handed.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
+
+use crate::drawing_access::{Access, DrawingLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use loricad_files::{FileError, Loaded};
+use loricad_files::{FileError, LoadProgress, Loaded};
+
+type OpenProgress = Arc<Mutex<Option<LoadProgress>>>;
 
 /// What a finished job reports back.
 pub enum Done {
+    OpenReadOnlyPrompt(PathBuf),
     Opened {
         path: PathBuf,
         /// Boxed: a loaded drawing is far larger than the other results.
-        result: Box<Result<Loaded, FileError>>,
+        result: Box<Result<(Loaded, Access), FileError>>,
     },
     Saved {
         uid: u64,
@@ -29,7 +34,7 @@ pub enum Done {
         /// Where the history stood when the copy was taken, so edits made
         /// while the file was being written still count as unsaved.
         position: u64,
-        result: Result<Vec<String>, FileError>,
+        result: Result<(Vec<String>, Arc<DrawingLock>), FileError>,
     },
     Exported {
         path: PathBuf,
@@ -95,6 +100,7 @@ pub struct Io {
     done: Receiver<(u64, Done)>,
     done_sender: Results,
     live: Vec<Running>,
+    pub(crate) open_progress: std::collections::HashMap<PathBuf, OpenProgress>,
     next_id: u64,
     wake: Waker,
 }
@@ -116,8 +122,26 @@ impl Io {
             done,
             done_sender,
             live: Vec::new(),
+            open_progress: Default::default(),
             next_id: 0,
             wake: Arc::default(),
+        }
+    }
+
+    /// Give the read worker a progress slot visible to the status bar.
+    pub(crate) fn track_open(
+        &mut self,
+        path: &Path,
+    ) -> impl FnOnce(&Path, &AtomicBool) -> Result<Loaded, FileError> + Send + 'static {
+        let progress = OpenProgress::default();
+        self.open_progress
+            .insert(path.to_owned(), Arc::clone(&progress));
+        move |path, cancelled| {
+            loricad_files::load_with_progress(path, cancelled, |stage| {
+                if let Ok(mut current) = progress.lock() {
+                    *current = Some(stage);
+                }
+            })
         }
     }
 

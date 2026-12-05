@@ -68,19 +68,21 @@ impl Session {
             ..RawInput::default()
         };
         let camera = Camera::default();
-        let _ = self.ctx.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                show(
-                    ui,
-                    CANVAS,
-                    &camera,
-                    &self.looks,
-                    &self.theme,
-                    &mut self.editor,
-                    &[],
-                );
-            });
-        });
+        self.ctx
+            .run_ui(input, |root| {
+                egui::CentralPanel::default().show(root, |ui| {
+                    show(
+                        ui,
+                        CANVAS,
+                        &camera,
+                        &self.looks,
+                        &self.theme,
+                        &mut self.editor,
+                        &[],
+                    );
+                });
+            })
+            .drop_without_applying_deltas();
     }
 
     fn button(at: egui::Pos2, button: PointerButton, pressed: bool) -> Event {
@@ -101,7 +103,7 @@ fn a_click_on_the_paragraph_dialog_does_not_move_the_caret_under_it() {
     s.frame(Vec::new());
     let dialog = s
         .ctx
-        .memory(|m| m.area_rect(egui::Id::new("Paragraph")))
+        .memory(|m| m.area_rect(egui::Id::unique("Paragraph")))
         .expect("the dialog is open");
     let at = dialog.center();
     let before = s.editor.selection();

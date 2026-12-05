@@ -8,7 +8,7 @@ use eframe::egui;
 /// and kept in egui's memory. Drawn 1:1 on screen, so its edges stay crisp
 /// where scaling a larger picture down would shimmer.
 fn texture(ctx: &egui::Context, px: u32, dark: bool) -> Option<egui::TextureHandle> {
-    let id = egui::Id::new(("loricad_badge_texture", px, dark));
+    let id = egui::Id::unique(("loricad_badge_texture", px, dark));
     if let Some(handle) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return Some(handle);
     }

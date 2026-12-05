@@ -261,7 +261,7 @@ fn card(ui: &mut egui::Ui, theme: &Theme, ask: &Ask, names: &[(String, String)])
                             reply = Some(Reply::Answer(Answer::Text(choice.clone())));
                         }
                     }
-                    let id = egui::Id::new("assistant_answer");
+                    let id = egui::Id::unique("assistant_answer");
                     let mut text: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
                     let edit = ui.add(
                         egui::TextEdit::singleline(&mut text)

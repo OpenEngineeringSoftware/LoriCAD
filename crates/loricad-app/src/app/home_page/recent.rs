@@ -29,7 +29,7 @@ pub(super) struct Section<'a> {
 pub(super) fn recent_section(ui: &mut egui::Ui, s: &Section, pick: &mut Option<Pick>) {
     let (theme, entries) = (s.theme, s.entries);
     let unpinned = entries.iter().filter(|e| !e.pinned).count();
-    let confirm_id = ui.id().with("confirm_clear");
+    let confirm_id = ui.scope_id().with("confirm_clear");
     let confirming = ui.data(|d| d.get_temp::<bool>(confirm_id)).unwrap_or(false) && unpinned > 1;
     bar(
         ui,
@@ -206,7 +206,7 @@ pub(super) struct RowText<'a> {
 pub(super) fn row(
     ui: &mut egui::Ui,
     theme: &loricad_ui::Theme,
-    id: impl std::hash::Hash,
+    id: impl std::hash::Hash + std::fmt::Debug,
     text: &RowText,
 ) -> egui::Response {
     let RowText {
@@ -222,7 +222,7 @@ pub(super) fn row(
         egui::Sense::hover(),
     );
     // Keyed by what the row is for, so it keeps its state when the list moves.
-    let response = ui.interact(rect, ui.id().with(id), egui::Sense::click());
+    let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
     if response.hovered() {
         ui.painter().rect_filled(rect, 6.0, c.hover);
     }

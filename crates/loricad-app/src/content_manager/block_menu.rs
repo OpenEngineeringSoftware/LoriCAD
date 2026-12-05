@@ -18,7 +18,7 @@ pub(super) fn library_menu(
 ) {
     if ui.button(t!("Insert")).clicked() {
         actions.push(Action::Insert(id));
-        ui.close_menu();
+        ui.close();
     }
     let star = if favourite {
         t!("Remove from Favourites")
@@ -27,7 +27,7 @@ pub(super) fn library_menu(
     };
     if ui.button(star).clicked() {
         actions.push(Action::Favourite(id, !favourite));
-        ui.close_menu();
+        ui.close();
     }
     if ui.button(t!("Rename")).clicked() {
         actions.push(Action::Select(Selected::Block(id)));
@@ -35,14 +35,14 @@ pub(super) fn library_menu(
             id,
             text: name.to_owned(),
         })));
-        ui.close_menu();
+        ui.close();
     }
     if ui.button(t!("Export...")).clicked() {
         actions.push(Action::Export(Exported::Library(id)));
-        ui.close_menu();
+        ui.close();
     }
     if ui.button(t!("Delete")).clicked() {
         actions.push(Action::Delete(id));
-        ui.close_menu();
+        ui.close();
     }
 }

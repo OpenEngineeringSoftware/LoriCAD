@@ -194,7 +194,7 @@ pub fn show(
     let step = tick_step(f64::from(px_per_unit), 48.0);
 
     // Input: a press takes a marker (or adds a tab stop), a drag moves it.
-    let id = egui::Id::new("mtext_ruler_grab");
+    let id = egui::Id::unique("mtext_ruler_grab");
     let (pressed, down, pointer) = ctx.input(|i| {
         (
             i.pointer.primary_pressed(),
@@ -232,7 +232,9 @@ pub fn show(
         grab = Some(next);
     }
     ctx.data_mut(|d| match grab {
-        Some(g) => d.insert_temp(id, g),
+        Some(g) => {
+            d.insert_temp(id, g);
+        }
         None => d.remove::<Grab>(id),
     });
     if grab.is_some() {
@@ -287,7 +289,7 @@ pub fn show(
         let rect = area;
         ui.interact(
             rect,
-            egui::Id::new("mtext_ruler_protected"),
+            egui::Id::unique("mtext_ruler_protected"),
             egui::Sense::hover(),
         )
         .on_hover_text(rust_i18n::t!(
@@ -328,11 +330,15 @@ pub fn show(
             stroke,
         );
     }
-    ui.interact(area, egui::Id::new("mtext_ruler_tip"), egui::Sense::hover())
-        .on_hover_text(
-            "Drag the markers to set the first-line and left indents.\n\
+    ui.interact(
+        area,
+        egui::Id::unique("mtext_ruler_tip"),
+        egui::Sense::hover(),
+    )
+    .on_hover_text(
+        "Drag the markers to set the first-line and left indents.\n\
              Click the ruler to add a tab stop; drag one away to remove it.",
-        );
+    );
     area
 }
 

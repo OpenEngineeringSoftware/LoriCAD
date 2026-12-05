@@ -16,11 +16,12 @@ use crate::settings::Settings;
 pub const ENGLISH: &str = "en";
 
 /// The languages offered in Settings: code, and name in that language.
-pub const LANGUAGES: [(&str, &str); 4] = [
+pub const LANGUAGES: [(&str, &str); 5] = [
     (ENGLISH, "English"),
     ("fr", "Français"),
     ("de", "Deutsch"),
     ("it", "Italiano"),
+    ("tr", "Türkçe"),
 ];
 
 /// The language to show for a saved choice; `None` follows the system.

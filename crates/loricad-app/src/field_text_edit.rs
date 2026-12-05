@@ -37,26 +37,28 @@ pub fn show(
         ui.visuals().weak_text_color()
     };
     let ground = theme.colors.pressed;
-    let mut layouter = |ui: &egui::Ui, text: &str, wrap: f32| -> Arc<egui::Galley> {
-        let mut job = LayoutJob::default();
-        // Mid-edit the text is not yet the value's: draw it plain until the
-        // next frame.
-        let marks: &[std::ops::Range<usize>] = if text == shown { &spans } else { &[] };
-        let mut piece = String::new();
-        let mut in_field = false;
-        for (at, c) in text.chars().enumerate() {
-            let field = marks.iter().any(|s| s.contains(&at));
-            if field != in_field && !piece.is_empty() {
-                append(&mut job, &piece, &font, ink, in_field.then_some(ground));
-                piece.clear();
+    let mut layouter =
+        |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap: f32| -> Arc<egui::Galley> {
+            let text = text.as_str();
+            let mut job = LayoutJob::default();
+            // Mid-edit the text is not yet the value's: draw it plain until the
+            // next frame.
+            let marks: &[std::ops::Range<usize>] = if text == shown { &spans } else { &[] };
+            let mut piece = String::new();
+            let mut in_field = false;
+            for (at, c) in text.chars().enumerate() {
+                let field = marks.iter().any(|s| s.contains(&at));
+                if field != in_field && !piece.is_empty() {
+                    append(&mut job, &piece, &font, ink, in_field.then_some(ground));
+                    piece.clear();
+                }
+                in_field = field;
+                piece.push(c);
             }
-            in_field = field;
-            piece.push(c);
-        }
-        append(&mut job, &piece, &font, ink, in_field.then_some(ground));
-        job.wrap.max_width = wrap;
-        ui.fonts(|f| f.layout_job(job))
-    };
+            append(&mut job, &piece, &font, ink, in_field.then_some(ground));
+            job.wrap.max_width = wrap;
+            ui.fonts_mut(|f| f.layout_job(job))
+        };
     let mut output = egui::TextEdit::singleline(&mut buffer)
         .id(id)
         .desired_width(width)
@@ -65,8 +67,8 @@ pub fn show(
     let before_id = id.with("field_text_caret");
     let before: Option<(usize, usize)> = ui.data(|d| d.get_temp(before_id));
     let mut range = output.state.cursor.char_range();
-    if output.response.changed() {
-        let at = range.map_or(buffer.chars().count(), |r| r.primary.index);
+    if output.response.response.changed() {
+        let at = range.map_or(buffer.chars().count(), |r| r.primary.index.0);
         let (edited, caret) = field_edit::edited_at(runs, &buffer, at);
         *runs = edited;
         range = Some(egui::text::CCursorRange::one(CCursor::new(caret)));
@@ -74,23 +76,23 @@ pub fn show(
     let spans = field_edit::field_spans(runs);
     let mut caret = None;
     if let Some(mut r) = range {
-        let (p, s) = (r.primary.index, r.secondary.index);
+        let (p, s) = (r.primary.index.0, r.secondary.index.0);
         let (from_p, from_s) = before.unwrap_or((p, s));
         let p2 = field_edit::snapped(&spans, p, from_p);
         let s2 = field_edit::snapped(&spans, s, from_s);
-        if (p2, s2) != (p, s) || output.response.changed() {
+        if (p2, s2) != (p, s) || output.response.response.changed() {
             r.primary = CCursor::new(p2);
             r.secondary = CCursor::new(s2);
             output.state.cursor.set_char_range(Some(r));
             output.state.store(ui.ctx(), id);
         }
         ui.data_mut(|d| d.insert_temp(before_id, (p2, s2)));
-        if output.response.has_focus() {
+        if output.response.response.has_focus() {
             caret = Some(p2);
         }
     }
     Edited {
-        response: output.response,
+        response: output.response.response,
         caret,
     }
 }

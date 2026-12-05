@@ -217,7 +217,7 @@ impl LoriCADApp {
         anchor: &egui::Response,
         clicked: &mut Option<&'static str>,
     ) {
-        let id = egui::Id::new("snap_mode_menu");
+        let id = egui::Id::unique("snap_mode_menu");
         let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
         if anchor.secondary_clicked() {
             open = !open;
@@ -244,7 +244,7 @@ impl LoriCADApp {
                             }
                             ui.separator();
                             if ui.button(t!("Object Snap Settings...")).clicked() {
-                                self.settings_tab = 1;
+                                self.settings_tab = crate::settings_ui::DRAFTING_TAB;
                                 self.state.show_settings = true;
                                 done = true;
                             }
@@ -280,7 +280,7 @@ impl LoriCADApp {
         let pick = loricad_ui::menu::popup(
             ui,
             &self.theme,
-            egui::Id::new("status_settings_menu"),
+            egui::Id::unique("status_settings_menu"),
             &response,
             200.0,
             |ui| {
@@ -298,7 +298,7 @@ impl LoriCADApp {
         );
         match pick {
             Some("") => {
-                self.settings_tab = 1;
+                self.settings_tab = crate::settings_ui::DRAFTING_TAB;
                 self.state.show_settings = true;
             }
             Some(id) => *clicked = Some(id),

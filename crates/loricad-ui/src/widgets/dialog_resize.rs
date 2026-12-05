@@ -10,7 +10,7 @@ use egui::{CursorIcon, Rect, Sense, Ui};
 const GRIP: f32 = 6.0;
 
 fn extra_id(title: &str) -> egui::Id {
-    egui::Id::new(("dialog_extra_width", title))
+    egui::Id::unique(("dialog_extra_width", title))
 }
 
 /// The width the user has added to dialog `title`.
@@ -29,7 +29,7 @@ pub(super) fn right_edge(ui: &Ui, title: &str, window: Rect) {
     );
     let response = ui.interact(
         strip,
-        egui::Id::new(("dialog_right_edge", title)),
+        egui::Id::unique(("dialog_right_edge", title)),
         Sense::drag(),
     );
     if response.hovered() || response.dragged() {
@@ -37,7 +37,7 @@ pub(super) fn right_edge(ui: &Ui, title: &str, window: Rect) {
     }
     if response.dragged() {
         let ctx = ui.ctx();
-        let room = (ctx.screen_rect().right() - window.right()).max(0.0);
+        let room = (ctx.content_rect().right() - window.right()).max(0.0);
         let delta = response.drag_delta().x.min(room);
         let now = (extra(ctx, title) + delta).max(0.0);
         ctx.data_mut(|d| d.insert_temp(extra_id(title), now));
@@ -45,7 +45,7 @@ pub(super) fn right_edge(ui: &Ui, title: &str, window: Rect) {
 }
 
 fn spill_id(title: &str) -> egui::Id {
-    egui::Id::new(("dialog_spill", title))
+    egui::Id::unique(("dialog_spill", title))
 }
 
 /// Keep how much wider than its width the content of dialog `title` was laid
@@ -78,12 +78,13 @@ mod tests {
             ..Default::default()
         };
         let mut open = true;
-        let _ = ctx.run(raw, |ctx| {
+        ctx.run_pass(raw, |ctx| {
             crate::widgets::dialog(ctx, theme, TITLE, &mut open, 400.0, |ui| {
                 ui.label("body");
             });
-        });
-        ctx.memory(|m| m.area_rect(egui::Id::new(TITLE)))
+        })
+        .drop_without_applying_deltas();
+        ctx.memory(|m| m.area_rect(egui::Id::unique(TITLE)))
             .expect("the dialog was shown")
     }
 

@@ -77,7 +77,7 @@ impl Default for View {
 }
 
 fn view_id() -> Id {
-    Id::new("file-menu-view")
+    Id::unique("file-menu-view")
 }
 
 /// One row of a pane that runs something.
@@ -140,9 +140,9 @@ impl LoriCADApp {
             .fill(m.theme.colors.surface)
             .stroke(Stroke::new(1.0_f32, m.theme.colors.border))
             .corner_radius(CornerRadius::same(radius))
-            .shadow(ctx.style().visuals.popup_shadow)
+            .shadow(ctx.global_style().visuals.popup_shadow)
             .inner_margin(1);
-        let area = egui::Area::new(Id::new("file-menu"))
+        let area = egui::Area::new(Id::unique("file-menu"))
             .order(Order::Foreground)
             .fixed_pos(anchor.left_bottom() + vec2(0.0, 3.0))
             .constrain(true)

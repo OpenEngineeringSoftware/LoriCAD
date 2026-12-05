@@ -40,7 +40,7 @@ impl PanelViewer<'_> {
         };
         let prompt = self.state.cmd_prompt();
         let units = self.state.reading();
-        let readonly = ui.ctx().wants_keyboard_input() && !owns_focus(ui.ctx(), self.state);
+        let readonly = ui.ctx().egui_wants_keyboard_input() && !owns_focus(ui.ctx(), self.state);
         let colors = &self.theme.colors;
         let light = colors.text;
         let look = Look {

@@ -75,7 +75,7 @@ impl LoriCADApp {
         let mut zoom = std::mem::take(&mut self.state.command_dialogs.plot_zoom);
         let speed = self.state.settings.zoom_speed as f32 / 100.0;
         let (mut open, mut action) = (true, None);
-        let body_height = (ctx.screen_rect().height() - 190.0).max(240.0);
+        let body_height = (ctx.content_rect().height() - 190.0).max(240.0);
         widgets::dialog(ctx, theme, &t!("Plot"), &mut open, WIDTH, |ui| {
             egui::ScrollArea::vertical()
                 .max_height(body_height)
@@ -180,7 +180,7 @@ impl LoriCADApp {
 /// The preview as a texture, uploaded again only when the picture changed.
 fn preview_texture(ctx: &egui::Context, dialog: &PlotDialog) -> Option<egui::TextureHandle> {
     let preview = dialog.preview.as_ref()?;
-    let id = egui::Id::new("plot_preview_texture");
+    let id = egui::Id::unique("plot_preview_texture");
     let kept: Option<(u64, egui::TextureHandle)> = ctx.data(|d| d.get_temp(id));
     if let Some((serial, texture)) = kept {
         if serial == dialog.preview_serial {
@@ -201,7 +201,7 @@ fn detail_texture(
     preview: &crate::plot_job::PlotPreview,
 ) -> Option<(egui::Rect, egui::TextureHandle)> {
     let detail = zoom.detail_of(&preview.sheet)?;
-    let id = egui::Id::new("plot_preview_detail_texture");
+    let id = egui::Id::unique("plot_preview_detail_texture");
     let kept: Option<(u64, egui::TextureHandle)> = ctx.data(|d| d.get_temp(id));
     if let Some((_, texture)) = kept.filter(|(serial, _)| *serial == zoom.serial) {
         return Some((detail.part, texture));

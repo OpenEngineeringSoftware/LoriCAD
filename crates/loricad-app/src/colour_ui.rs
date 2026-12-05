@@ -216,7 +216,7 @@ fn separator(ui: &mut Ui, theme: &Theme) {
 }
 
 fn recent_id() -> Id {
-    Id::new("colour_ui_recent")
+    Id::unique("colour_ui_recent")
 }
 
 fn recent(ui: &Ui) -> Vec<Color> {

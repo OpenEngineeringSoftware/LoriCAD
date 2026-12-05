@@ -75,7 +75,8 @@ fn the_units_dialog_opens_and_escape_cancels_it() {
             time: Some(time),
             ..Default::default()
         };
-        let _ = ctx.run(raw, |ctx| app.units_window(ctx));
+        ctx.run_pass(raw, |ctx| app.units_window(ctx))
+            .drop_without_applying_deltas();
     };
     run(&mut app, Vec::new(), 0.0);
     assert!(app.units_draft.is_some(), "the dialog works on a draft");
@@ -98,7 +99,8 @@ fn direction_control_restores_the_angle_on_cancel() {
             time: Some(time),
             ..Default::default()
         };
-        let _ = ctx.run(raw, |ctx| app.units_window(ctx));
+        ctx.run_pass(raw, |ctx| app.units_window(ctx))
+            .drop_without_applying_deltas();
     };
     run(&mut app, Vec::new(), 0.0);
     app.units_draft.as_mut().unwrap().base_angle = 1.0;
@@ -126,7 +128,8 @@ fn the_point_style_dialog_works_on_a_draft_and_escape_changes_nothing() {
             time: Some(time),
             ..Default::default()
         };
-        let _ = ctx.run(raw, |ctx| app.point_style_window(ctx));
+        ctx.run_pass(raw, |ctx| app.point_style_window(ctx))
+            .drop_without_applying_deltas();
     };
     run(&mut app, Vec::new(), 0.0);
     let draft = app

@@ -331,7 +331,7 @@ impl Theme {
         v.window_fill = c.panel_bg;
         v.extreme_bg_color = c.input_bg;
         v.faint_bg_color = c.panel_raised;
-        v.code_bg_color = c.input_bg;
+        v.code.bg_color = c.input_bg;
         v.hyperlink_color = c.accent_hover;
         v.window_stroke = Stroke::new(1.0_f32, c.border);
         v.window_corner_radius = CornerRadius::same(self.radius + 2);
@@ -411,8 +411,8 @@ mod tests {
         let ctx = egui::Context::default();
         Theme::dark().apply(&ctx);
         for _ in 0..2 {
-            let _ = ctx.run(egui::RawInput::default(), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
+            ctx.run_ui(egui::RawInput::default(), |root| {
+                egui::CentralPanel::default().show(root, |ui| {
                     let galley = ui.painter().layout_no_wrap(
                         crate::icons::glyph(crate::icons::FILE_SAVE).to_string(),
                         FontId::new(16.0, icon_family()),
@@ -420,7 +420,8 @@ mod tests {
                     );
                     assert!(galley.size().x > 0.0);
                 });
-            });
+            })
+            .drop_without_applying_deltas();
         }
     }
 }

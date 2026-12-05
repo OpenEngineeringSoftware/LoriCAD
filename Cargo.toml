@@ -32,7 +32,7 @@ license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
 # accesskit is off: its Windows adapter panics when the dock rearranges panels.
-eframe = { version = "0.31", default-features = false, features = ["persistence", "glow", "default_fonts", "wayland", "x11"] }
+eframe = { version = "0.38", default-features = false, features = ["persistence", "glow", "default_fonts", "wayland", "x11"] }
 loricad-ui = { path = "crates/loricad-ui" }
 loricad-core = { path = "crates/loricad-core" }
 loricad-commands = { path = "crates/loricad-commands" }

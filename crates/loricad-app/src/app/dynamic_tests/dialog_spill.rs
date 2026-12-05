@@ -27,16 +27,18 @@ pub(super) fn spill_of(app: &mut LoriCADApp, title: &str) -> f32 {
             time: Some(f64::from(frame) * 0.02),
             ..Default::default()
         };
-        let _ = ctx.run(raw, |ctx| {
+        ctx.run_ui(raw, |root| {
+            let ctx = &root.ctx().clone();
             app.state.pump_command();
-            app.panels(ctx);
+            app.panels(root);
             app.tool_windows(ctx);
             let _ = app.alias_editor_window(ctx);
             app.confirm_dialog(ctx);
             app.large_open_dialog(ctx);
             app.block_close_dialog(ctx);
             app.consent_dialog(ctx);
-        });
+        })
+        .drop_without_applying_deltas();
     }
     loricad_ui::widgets::dialog_spill(&ctx, title)
         .unwrap_or_else(|| panic!("the dialog {title:?} was drawn"))

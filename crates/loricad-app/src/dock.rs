@@ -17,7 +17,7 @@ mod windows;
 
 pub use drag::{near_dock_target, offer_detached, show_area};
 pub use places::{float_at, Places};
-pub use sizes::{keep_minimum_sizes, split_shares};
+pub use sizes::{command_line_collapsed, keep_minimum_sizes, resize_command_line, split_shares};
 pub use windows::{dock_back, floating};
 
 // Bumped when a new default panel is added, so saved layouts pick it up.
@@ -135,13 +135,16 @@ fn sibling(node: NodeIndex) -> Option<NodeIndex> {
 /// Whether the command line shows as a strip, and on which side of the
 /// drawing.
 pub fn command_line_strip(dock: &DockState<PanelTab>) -> Option<Strip> {
-    let (surface, node, _) = dock.find_tab(&PanelTab::CommandLine)?;
-    let (_, canvas, _) = dock.find_tab(&PanelTab::Canvas)?;
+    let egui_dock::TabPath { surface, node, .. } = dock.find_tab(&PanelTab::CommandLine)?;
+    let egui_dock::TabPath { node: canvas, .. } = dock.find_tab(&PanelTab::Canvas)?;
     let (parent, other) = (node.parent()?, sibling(node)?);
     let tree = dock.main_surface();
     if surface != egui_dock::SurfaceIndex::main()
         || tree[node].tabs_count() != 1
-        || !matches!(tree[parent], egui_dock::Node::Vertical { .. })
+        || !matches!(
+            tree[parent],
+            egui_dock::Node::Vertical(egui_dock::SplitNode { .. })
+        )
     {
         return None;
     }
@@ -160,25 +163,25 @@ pub fn tuck_command_line(dock: &mut DockState<PanelTab>) {
     let Some(strip) = command_line_strip(dock) else {
         return;
     };
-    let (Some(found), Some((_, canvas, _))) = (
+    let (Some(found), Some(egui_dock::TabPath { node: canvas, .. })) = (
         dock.find_tab(&PanelTab::CommandLine),
         dock.find_tab(&PanelTab::Canvas),
     ) else {
         return;
     };
-    if sibling(found.1) == Some(canvas) {
+    if sibling(found.node) == Some(canvas) {
         return;
     }
     let tree = dock.main_surface();
     let height = |node: NodeIndex| tree[node].rect().map_or(0.0, |r| r.height());
     // The drawing gets back the height the strip leaves, then shares it.
-    let (own, drawing) = (height(found.1), height(canvas));
+    let (own, drawing) = (height(found.node), height(canvas));
     let share = match own > 0.0 && drawing > 0.0 {
         true => own / (own + drawing),
         false => 1.0 - BELOW_SPLIT,
     };
     dock.remove_tab(found);
-    let Some((_, canvas, _)) = dock.find_tab(&PanelTab::Canvas) else {
+    let Some(egui_dock::TabPath { node: canvas, .. }) = dock.find_tab(&PanelTab::Canvas) else {
         return;
     };
     // The fraction is the top half's share.
@@ -189,42 +192,11 @@ pub fn tuck_command_line(dock: &mut DockState<PanelTab>) {
     };
 }
 
-/// Collapse the command line to its input row (`collapsed` points high), or
-/// restore it. `saved` remembers the expanded share between the two. Does
-/// nothing if the panel is not one half of a vertical split.
-pub fn resize_command_line(
-    dock: &mut DockState<PanelTab>,
-    collapse: bool,
-    saved: &mut Option<f32>,
-    collapsed: f32,
-) {
-    let Some((surface, node, _)) = dock.find_tab(&PanelTab::CommandLine) else {
-        return;
-    };
-    let (true, Some(parent)) = (surface == egui_dock::SurfaceIndex::main(), node.parent()) else {
-        return;
-    };
-    // The fraction is the top child's share; odd indices are top children.
-    let on_top = node.0 % 2 == 1;
-    if let egui_dock::Node::Vertical { rect, fraction, .. } = &mut dock.main_surface_mut()[parent] {
-        if collapse {
-            if rect.height() > collapsed {
-                saved.get_or_insert(*fraction);
-                let share = collapsed / rect.height();
-                *fraction = (if on_top { share } else { 1.0 - share }).clamp(0.02, 0.98);
-            }
-        } else {
-            let default = if on_top { SIDE_SPLIT } else { BELOW_SPLIT };
-            *fraction = saved.take().unwrap_or(default);
-        }
-    }
-}
-
 /// Whether the drawing view has its place to itself, with no other tab to
 /// switch to: it then needs no tab bar.
 pub fn drawing_alone(dock: &DockState<PanelTab>) -> bool {
     dock.find_tab(&PanelTab::Canvas)
-        .is_some_and(|(surface, node, _)| dock[surface][node].tabs_count() == 1)
+        .is_some_and(|p| dock[p.surface][p.node].tabs_count() == 1)
 }
 
 pub fn is_open(dock: &DockState<PanelTab>, panel: PanelTab) -> bool {
@@ -248,7 +220,9 @@ pub fn apply(dock: &mut DockState<PanelTab>, places: &mut Places, request: Layou
             }
         }
         LayoutRequest::Show(panel) => match dock.find_tab(&panel) {
-            Some(found) => dock.set_active_tab(found),
+            Some(found) => {
+                let _ = dock.set_active_tab(found);
+            }
             None => {
                 if !places.restore(dock, panel) {
                     restore(dock, panel);
@@ -265,10 +239,10 @@ fn float(dock: &mut DockState<PanelTab>, panel: PanelTab) {
     let Some(found) = dock.find_tab(&panel) else {
         return;
     };
-    if !panel.closeable() || found.0 != egui_dock::SurfaceIndex::main() {
+    if !panel.closeable() || found.surface != egui_dock::SurfaceIndex::main() {
         return;
     }
-    let from = dock.main_surface()[found.1]
+    let from = dock.main_surface()[found.node]
         .rect()
         .unwrap_or(egui::Rect::ZERO);
     // A docked panel's window opens at 0.8 of the size asked for.
@@ -288,10 +262,10 @@ fn restore(dock: &mut DockState<PanelTab>, panel: PanelTab) {
         _ => None,
     };
     if let Some((tab, split)) = partner {
-        if let Some((surface, node, _)) = dock.find_tab(&tab) {
+        if let Some(egui_dock::TabPath { surface, node, .. }) = dock.find_tab(&tab) {
             // SIDE_SPLIT is the top child's share either way.
             dock.split(
-                (surface, node),
+                egui_dock::NodePath::new(surface, node),
                 split,
                 SIDE_SPLIT,
                 egui_dock::Node::leaf(panel),
@@ -305,8 +279,8 @@ fn restore(dock: &mut DockState<PanelTab>, panel: PanelTab) {
         panel,
         PanelTab::Assistant | PanelTab::Xrefs | PanelTab::Blocks
     ) {
-        if let Some((surface, node, _)) = dock.find_tab(&PanelTab::Layers) {
-            dock.set_focused_node_and_surface((surface, node));
+        if let Some(egui_dock::TabPath { surface, node, .. }) = dock.find_tab(&PanelTab::Layers) {
+            dock.set_focused_node_and_surface(egui_dock::NodePath::new(surface, node));
             dock.push_to_focused_leaf(panel);
             return;
         }
@@ -464,12 +438,12 @@ mod tests {
         );
         assert!(dock
             .find_tab(&PanelTab::Layers)
-            .is_some_and(|f| f.0 != egui_dock::SurfaceIndex::main()));
+            .is_some_and(|f| f.surface != egui_dock::SurfaceIndex::main()));
         let found = dock.find_tab(&PanelTab::Layers).unwrap();
         dock.remove_tab(found);
         dock_back(&mut dock, &mut places, PanelTab::Layers);
         let found = dock.find_tab(&PanelTab::Layers).unwrap();
-        assert_eq!(found.0, egui_dock::SurfaceIndex::main());
+        assert_eq!(found.surface, egui_dock::SurfaceIndex::main());
         assert!(is_valid(&dock));
     }
 
@@ -483,7 +457,7 @@ mod tests {
     }
 
     fn node_of(dock: &DockState<PanelTab>, panel: PanelTab) -> NodeIndex {
-        dock.find_tab(&panel).unwrap().1
+        dock.find_tab(&panel).unwrap().node
     }
 
     /// Properties left of everything, the command line above Layers in a
@@ -497,7 +471,10 @@ mod tests {
         assert_eq!(node_of(dock, PanelTab::CommandLine), side.left());
         assert_eq!(node_of(dock, PanelTab::Layers), side.right());
         let surface = dock.main_surface();
-        assert!(matches!(surface[side], egui_dock::Node::Vertical { .. }));
+        assert!(matches!(
+            surface[side],
+            egui_dock::Node::Vertical(egui_dock::SplitNode { .. })
+        ));
     }
 
     #[test]
@@ -552,11 +529,13 @@ mod tests {
     fn the_command_line_collapses_from_the_top_of_its_column() {
         let mut dock = default_layout();
         let side = node_of(&dock, PanelTab::CommandLine).parent().unwrap();
-        if let egui_dock::Node::Vertical { rect, .. } = &mut dock.main_surface_mut()[side] {
+        if let egui_dock::Node::Vertical(egui_dock::SplitNode { rect, .. }) =
+            &mut dock.main_surface_mut()[side]
+        {
             *rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 680.0));
         }
         let fraction = |dock: &DockState<PanelTab>| match dock.main_surface()[side] {
-            egui_dock::Node::Vertical { fraction, .. } => fraction,
+            egui_dock::Node::Vertical(egui_dock::SplitNode { fraction, .. }) => fraction,
             _ => panic!("not a vertical split"),
         };
         let mut saved = None;
@@ -584,9 +563,9 @@ mod tests {
 
     fn set_rect(dock: &mut DockState<PanelTab>, node: NodeIndex, size: egui::Vec2) {
         match &mut dock.main_surface_mut()[node] {
-            egui_dock::Node::Vertical { rect, .. }
-            | egui_dock::Node::Horizontal { rect, .. }
-            | egui_dock::Node::Leaf { rect, .. } => {
+            egui_dock::Node::Vertical(egui_dock::SplitNode { rect, .. })
+            | egui_dock::Node::Horizontal(egui_dock::SplitNode { rect, .. })
+            | egui_dock::Node::Leaf(egui_dock::LeafNode { rect, .. }) => {
                 *rect = egui::Rect::from_min_size(egui::pos2(0.0, 500.0), size);
             }
             egui_dock::Node::Empty => panic!("an empty node"),
@@ -595,8 +574,10 @@ mod tests {
 
     fn set_share(dock: &mut DockState<PanelTab>, node: NodeIndex, share: f32) {
         match &mut dock.main_surface_mut()[node] {
-            egui_dock::Node::Vertical { fraction, .. }
-            | egui_dock::Node::Horizontal { fraction, .. } => *fraction = share,
+            egui_dock::Node::Vertical(egui_dock::SplitNode { fraction, .. })
+            | egui_dock::Node::Horizontal(egui_dock::SplitNode { fraction, .. }) => {
+                *fraction = share
+            }
             _ => panic!("not a split"),
         }
     }
@@ -613,8 +594,9 @@ mod tests {
             &mut Places::default(),
             LayoutRequest::Toggle(PanelTab::Layers),
         );
-        let (surface, node, _) = dock.find_tab(&PanelTab::CommandLine).unwrap();
-        dock.set_focused_node_and_surface((surface, node));
+        let egui_dock::TabPath { surface, node, .. } =
+            dock.find_tab(&PanelTab::CommandLine).unwrap();
+        dock.set_focused_node_and_surface(egui_dock::NodePath::new(surface, node));
         dock.push_to_focused_leaf(PanelTab::Layers);
         assert_eq!(command_line_strip(&dock), None);
         // Nor in a window of its own.
@@ -744,7 +726,7 @@ mod tests {
             &mut Places::default(),
             LayoutRequest::Float(PanelTab::CommandLine),
         );
-        let (surface, ..) = dock.find_tab(&PanelTab::CommandLine).unwrap();
+        let egui_dock::TabPath { surface, .. } = dock.find_tab(&PanelTab::CommandLine).unwrap();
         assert_ne!(surface, egui_dock::SurfaceIndex::main());
         assert!(is_valid(&dock));
         // Asking again, or for the drawing, changes nothing.
@@ -758,7 +740,9 @@ mod tests {
             &mut Places::default(),
             LayoutRequest::Float(PanelTab::Canvas),
         );
-        let (canvas, ..) = dock.find_tab(&PanelTab::Canvas).unwrap();
+        let egui_dock::TabPath {
+            surface: canvas, ..
+        } = dock.find_tab(&PanelTab::Canvas).unwrap();
         assert_eq!(canvas, egui_dock::SurfaceIndex::main());
         assert_eq!(dock.iter_surfaces().count(), 2);
     }
@@ -810,8 +794,8 @@ mod tests {
             &mut Places::default(),
             LayoutRequest::Toggle(PanelTab::Assistant),
         );
-        let layers = dock.find_tab(&PanelTab::Layers).map(|(s, n, _)| (s, n));
-        let assistant = dock.find_tab(&PanelTab::Assistant).map(|(s, n, _)| (s, n));
+        let layers = dock.find_tab(&PanelTab::Layers).map(|p| p.node_path());
+        let assistant = dock.find_tab(&PanelTab::Assistant).map(|p| p.node_path());
         assert!(assistant.is_some());
         assert_eq!(layers, assistant, "the same tab strip as Layers");
         assert!(is_valid(&dock));
@@ -857,8 +841,8 @@ mod tests {
     fn the_drawing_has_no_tab_bar_unless_a_panel_shares_its_place() {
         let mut dock = default_layout();
         assert!(drawing_alone(&dock));
-        let (surface, node, _) = dock.find_tab(&PanelTab::Canvas).unwrap();
-        dock.set_focused_node_and_surface((surface, node));
+        let egui_dock::TabPath { surface, node, .. } = dock.find_tab(&PanelTab::Canvas).unwrap();
+        dock.set_focused_node_and_surface(egui_dock::NodePath::new(surface, node));
         dock.push_to_focused_leaf(PanelTab::Assistant);
         assert!(!drawing_alone(&dock));
     }

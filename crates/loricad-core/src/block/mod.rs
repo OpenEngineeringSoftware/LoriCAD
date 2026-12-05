@@ -46,6 +46,7 @@ pub mod field_kinds;
 mod materialize;
 pub mod numbering;
 mod picture;
+mod replace;
 mod same;
 mod table;
 pub mod values_draft;

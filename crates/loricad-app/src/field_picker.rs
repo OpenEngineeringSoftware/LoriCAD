@@ -198,7 +198,7 @@ pub(crate) fn show(
             );
         });
     });
-    let rect = ctx.memory(|m| m.area_rect(egui::Id::new(title.as_ref())));
+    let rect = ctx.memory(|m| m.area_rect(egui::Id::unique(title.as_ref())));
     let chosen = match field {
         Some(f) if ok => Chosen::Insert(Box::new(f)),
         _ if pick => Chosen::PickObject,

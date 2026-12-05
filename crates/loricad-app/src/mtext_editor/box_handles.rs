@@ -93,7 +93,7 @@ pub fn interact(
     pad: f64,
     now: f64,
 ) -> bool {
-    let id = egui::Id::new("mtext_box_grab");
+    let id = egui::Id::unique("mtext_box_grab");
     let (pressed, down, pointer) = ctx.input(|i| {
         (
             i.pointer.primary_pressed(),
@@ -122,7 +122,9 @@ pub fn interact(
         editor.active_since = now;
     }
     ctx.data_mut(|d| match held {
-        Some(h) => d.insert_temp(id, h),
+        Some(h) => {
+            d.insert_temp(id, h);
+        }
         None => d.remove::<Handle>(id),
     });
     // A handle is painted outside the text itself. Force a fresh overlay

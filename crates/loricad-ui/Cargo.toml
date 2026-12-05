@@ -9,7 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
-egui = "0.31"
+egui = "0.38"
 serde = { version = "1", features = ["derive"] }
 # Icon drawings (SVG) read at start-up; no text or system fonts needed.
 resvg = { version = "0.48", default-features = false }

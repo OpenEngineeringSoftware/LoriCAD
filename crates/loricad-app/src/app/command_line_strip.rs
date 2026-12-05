@@ -32,9 +32,9 @@ pub(in crate::app) struct StripRows {
 impl StripRows {
     pub fn measure(ctx: &egui::Context, theme: &loricad_ui::Theme, strip: Option<Strip>) -> Self {
         let font = egui::FontId::proportional(theme.font_size_small);
-        let spacing = ctx.style().spacing.clone();
+        let spacing = ctx.global_style().spacing.clone();
         Self {
-            log: ctx.fonts(|f| f.row_height(&font)).ceil(),
+            log: ctx.fonts_mut(|f| f.row_height(&font)).ceil(),
             gap: spacing.item_spacing.y,
             input: super::command_line::INPUT_ROW_HEIGHT,
             tabs: match strip {
@@ -123,7 +123,7 @@ impl PanelViewer<'_> {
                 .id_salt("command_line_strip"),
         );
         over.set_clip_rect(whole);
-        let id = over.id();
+        let id = over.scope_id();
         // Keep the pointer from the tab hidden underneath.
         over.interact(tab_bar, id.with("cover"), egui::Sense::click_and_drag())
             .on_hover_cursor(egui::CursorIcon::Default);

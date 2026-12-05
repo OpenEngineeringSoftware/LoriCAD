@@ -57,7 +57,7 @@ fn card(
         let c = &theme.colors;
         // First, so the buttons laid over it win the pointer.
         let response = ui
-            .interact(rect, ui.id().with("open"), egui::Sense::click())
+            .interact(rect, ui.scope_id().with("open"), egui::Sense::click())
             .on_hover_text(entry.path.display().to_string());
         if response.clicked() {
             *pick = Some(Pick::Recent(entry.id));

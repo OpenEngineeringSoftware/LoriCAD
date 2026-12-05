@@ -120,29 +120,29 @@ fn choice(
 }
 
 impl eframe::App for Gallery {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let theme = self.theme.clone();
         let c = theme.colors.clone();
 
-        egui::TopBottomPanel::top("tabs")
+        egui::Panel::top("tabs")
             .frame(
                 egui::Frame::new()
                     .fill(c.panel_bg)
                     .inner_margin(Margin::symmetric(16, 4)),
             )
-            .show(ctx, |ui| {
+            .show(root, |ui| {
                 widgets::tab_strip(ui, &theme, &mut self.tab, TABS);
             });
 
-        egui::SidePanel::right("details")
-            .exact_width(272.0)
+        egui::Panel::right("details")
+            .exact_size(272.0)
             .resizable(false)
             .frame(
                 egui::Frame::new()
                     .fill(c.sidebar_bg)
                     .inner_margin(Margin::same(16)),
             )
-            .show(ctx, |ui| {
+            .show(root, |ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 widgets::section_header(ui, &theme, "Preset details");
                 widgets::text_field(ui, &theme, &mut self.name, "");
@@ -246,7 +246,7 @@ impl eframe::App for Gallery {
                     .fill(c.window_bg)
                     .inner_margin(Margin::same(16)),
             )
-            .show(ctx, |ui| {
+            .show(root, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
                     widgets::section_header(

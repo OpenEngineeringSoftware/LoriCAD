@@ -83,7 +83,7 @@ pub fn handle_events(editor: &mut MTextEditor, events: &[Event], now: f64) -> Ha
                     done.touched |= editor.insert(&text, now);
                 }
             }
-            Event::Ime(ImeEvent::Preedit(text)) => {
+            Event::Ime(ImeEvent::Preedit { text, .. }) => {
                 editor.composing = (!text.is_empty()).then(|| text.clone());
             }
             Event::Ime(_) => editor.composing = None,
@@ -333,10 +333,18 @@ mod tests {
     }
 
     #[test]
+    #[allow(deprecated)]
     fn input_method_composition_is_shown_and_only_the_commit_is_typed() {
         let mut e = editor("");
         handle_events(&mut e, &[Event::Ime(ImeEvent::Enabled)], 0.0);
-        handle_events(&mut e, &[Event::Ime(ImeEvent::Preedit("にほ".into()))], 0.0);
+        handle_events(
+            &mut e,
+            &[Event::Ime(ImeEvent::Preedit {
+                text: "にほ".into(),
+                active_range_chars: None,
+            })],
+            0.0,
+        );
         assert_eq!(e.composing.as_deref(), Some("にほ"));
         assert_eq!(e.contents(), "", "not in the draft yet");
         assert!(!e.can_undo());
@@ -346,7 +354,10 @@ mod tests {
         handle_events(
             &mut e,
             &[
-                Event::Ime(ImeEvent::Preedit("x".into())),
+                Event::Ime(ImeEvent::Preedit {
+                    text: "x".into(),
+                    active_range_chars: None,
+                }),
                 Event::Ime(ImeEvent::Disabled),
             ],
             2.0,

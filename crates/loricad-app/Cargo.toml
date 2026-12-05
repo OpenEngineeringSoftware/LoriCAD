@@ -31,7 +31,7 @@ interprocess = "2"
 getrandom = "0.3"
 # Tells whether a retried request carries the same arguments (MIT OR Apache-2.0; already in the lock file).
 sha2 = "0.11"
-egui_dock = { version = "0.16", features = ["serde"] }
+egui_dock = { version = "0.23", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 ron = "0.8"
 rfd = "0.17.2"
@@ -58,11 +58,20 @@ sys-locale = "0.3.2"
 # Asks X11 where the pointer is while a detached panel's window is carried
 # (MIT OR Apache-2.0; winit already brings it in). Pure Rust connection.
 x11rb = "0.13.2"
+# Starts the event loop on X11 (XWayland) on a Wayland desktop when the user
+# wants windows of their own (Apache-2.0; eframe already brings it in).
+winit = { version = "0.30.13", default-features = false, features = ["x11"] }
 
 [dev-dependencies]
 tempfile = "3"
 # Writes the pictures the IMAGEATTACH tests attach; the decoder crate already uses it.
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+[target.'cfg(windows)'.dependencies]
+# The Win32 clipboard adapter already used by arboard. Its safe API can set several formats.
+clipboard-win = { version = "5.4.1", features = ["std"] }
+# Owns a unique staging directory for AutoCAD clipboard DWGs.
+tempfile = "3"
 
 [target.'cfg(windows)'.build-dependencies]
 # The program's icon and version information in the Windows exe (MIT).

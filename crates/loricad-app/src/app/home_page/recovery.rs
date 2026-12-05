@@ -69,7 +69,7 @@ fn session(
     pick: &mut Option<Pick>,
 ) {
     let count = orphan.items.len();
-    let confirm_id = ui.id().with("confirm_discard");
+    let confirm_id = ui.scope_id().with("confirm_discard");
     let confirming = ui.data(|d| d.get_temp::<bool>(confirm_id)).unwrap_or(false);
     bar(
         ui,

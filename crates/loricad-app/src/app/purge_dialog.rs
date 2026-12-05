@@ -54,7 +54,7 @@ fn top_right(ui: &mut egui::Ui, dialog: &Dialog, select: &mut bool) {
             if let Some((_, texture)) = &dialog.preview {
                 let size = egui::vec2(RIGHT - 28.0, PREVIEW);
                 ui.add(
-                    egui::Image::new((texture.id(), texture.size_vec2()))
+                    egui::Image::new((texture.id(), texture.resolution_vec2()))
                         .max_size(size)
                         .maintain_aspect_ratio(true),
                 );

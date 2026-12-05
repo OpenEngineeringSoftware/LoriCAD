@@ -10,9 +10,9 @@ fn frames(app: &mut LoriCADApp, ctx: &egui::Context, time: &mut f64) {
 
 /// The place on screen of the floating window `panel` is in.
 fn window_of(app: &LoriCADApp, ctx: &egui::Context, panel: PanelTab) -> Rect {
-    let (surface, ..) = app.dock.find_tab(&panel).unwrap();
+    let egui_dock::TabPath { surface, .. } = app.dock.find_tab(&panel).unwrap();
     assert_ne!(surface, egui_dock::SurfaceIndex::main());
-    let id = egui::Id::from(format!("window {surface:?}"));
+    let id = egui::Id::unique(format!("window {surface:?}"));
     ctx.memory(|m| m.area_rect(id)).unwrap()
 }
 
@@ -90,7 +90,7 @@ fn a_window_closed_with_the_setting_off_comes_back_floating_over_the_drawing() {
     app.state.layout_request = Some(LayoutRequest::Show(PanelTab::Layers));
     app.apply_layout_request(&ctx);
     assert!(!app.detached.contains(PanelTab::Layers));
-    let (surface, ..) = app.dock.find_tab(&PanelTab::Layers).unwrap();
+    let egui_dock::TabPath { surface, .. } = app.dock.find_tab(&PanelTab::Layers).unwrap();
     assert_ne!(surface, egui_dock::SurfaceIndex::main());
 }
 

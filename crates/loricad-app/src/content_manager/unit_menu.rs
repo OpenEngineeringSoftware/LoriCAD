@@ -27,14 +27,14 @@ pub(super) fn unit_with_pencil(
     ui.weak(unit_text(unit));
     let tip = key!("Change the block's unit");
     let pencil = icon_button(ui, theme, icons::CONTENT_RENAME, false, true, tip);
-    let id = egui::Id::new("content_manager_unit_menu");
-    if pencil.clicked() {
-        ui.memory_mut(|m| m.toggle_popup(id));
-    }
     let mut chosen = None;
     // Not on any click: the list scrolls, and a click on its bar must not close it.
     let close = egui::PopupCloseBehavior::CloseOnClickOutside;
-    egui::popup_below_widget(ui, id, &pencil, close, |ui| {
+    let popup = egui::Popup::from_toggle_button_response(&pencil)
+        .id(egui::Id::unique("content_manager_unit_menu"))
+        .close_behavior(close);
+    let id = popup.get_id();
+    popup.show(|ui| {
         ui.set_min_width(170.0);
         egui::ScrollArea::vertical()
             .max_height(260.0)
@@ -45,10 +45,10 @@ pub(super) fn unit_with_pencil(
                         .clicked()
                     {
                         chosen = Some(choice);
-                        ui.memory_mut(|m| m.close_popup());
+                        ui.close();
                     }
                 }
             });
     });
-    (chosen, ui.memory(|m| m.is_popup_open(id)))
+    (chosen, egui::Popup::is_id_open(ui.ctx(), id))
 }

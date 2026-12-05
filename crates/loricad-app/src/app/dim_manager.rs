@@ -99,7 +99,9 @@ impl LoriCADApp {
                             ui.set_width(LIST_WIDTH);
                             widgets::field_label(ui, theme, &t!("Styles:"));
                             ui.add_space(2.0);
-                            list(ui, theme, &styles, &mut ui_state, &in_use);
+                            if list(ui, theme, &styles, &mut ui_state, &in_use) {
+                                choice = Some(Choice::Rename);
+                            }
                             ui.add_space(6.0);
                             let label = if ui_state.in_use_only {
                                 t!("Styles in use")
@@ -317,7 +319,8 @@ fn list(
     styles: &[DimStyle],
     state: &mut Ui,
     in_use: &[String],
-) {
+) -> bool {
+    let mut rename = false;
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0_f32, theme.colors.border))
         .show(ui, |ui| {
@@ -336,8 +339,12 @@ fn list(
                         );
                         if response.clicked() {
                             state.selected = style.name.clone();
+                            response.request_focus();
                         }
                         if state.selected == style.name {
+                            if !style.name.eq_ignore_ascii_case("Standard") {
+                                rename = super::manager_rename_key(ui, response.has_focus());
+                            }
                             ui.painter().rect_filled(rect, 2.0, theme.colors.accent);
                         } else if response.hovered() {
                             ui.painter().rect_filled(rect, 2.0, theme.colors.hover);
@@ -352,6 +359,7 @@ fn list(
                     }
                 });
         });
+    rename
 }
 
 #[cfg(test)]

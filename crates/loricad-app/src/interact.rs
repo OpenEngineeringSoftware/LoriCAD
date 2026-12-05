@@ -358,8 +358,8 @@ impl AppState {
         true
     }
 
-    /// Cursor entry uses the same reply construction and echo as typed input.
-    pub(crate) fn answer_dynamic(&mut self, text: &str) -> Result<(), String> {
+    /// Cursor entry, answered as typed input; the command line shows `shown`.
+    pub(crate) fn answer_dynamic_as(&mut self, text: &str, shown: &str) -> Result<(), String> {
         if self.cmdline.sysvar.is_some() {
             let before = self.cmdline.sysvar.clone();
             self.sysvar_submit(text);
@@ -407,9 +407,9 @@ impl AppState {
             )
             .unwrap_or(Err(key!("Invalid input for the current prompt.")))
         };
-        // The prompt as shown, then what was typed: nothing to translate.
         let prompt = self.cmd_prompt().plain();
-        self.cmdline.say(Wording::plain(format!("{prompt} {text}")));
+        self.cmdline
+            .say(Wording::plain(format!("{prompt} {shown}")));
         match reply {
             Ok(reply) => {
                 self.reply(reply);
@@ -563,6 +563,23 @@ mod tests {
             reply_for_point(&a, loricad_core::Ccs::WORLD, p(0.0, 5.0)),
             Some(Reply::Number(FRAC_PI_2))
         );
+    }
+
+    #[test]
+    fn with_no_base_a_distance_or_an_angle_takes_the_point_picked() {
+        let world = loricad_core::Ccs::WORLD;
+        for wants in [Wants::Distance, Wants::Angle] {
+            let a = ask(wants, None, &[]);
+            assert!(takes_clicked_points(&a));
+            assert_eq!(
+                reply_for_point(&a, world, p(3.0, 4.0)),
+                Some(Reply::Point(p(3.0, 4.0)))
+            );
+            assert_eq!(
+                typed_reply(&a, "3,4", p(0.0, 0.0), None, &Units::default()),
+                Some(Ok(Reply::Point(p(3.0, 4.0))))
+            );
+        }
     }
 
     #[test]

@@ -7,7 +7,7 @@ use crate::dynamic_input::{parse_field, Field};
 use crate::state::AppState;
 
 pub(super) fn field_id(uid: u64, field: Field) -> egui::Id {
-    egui::Id::new(("dynamic_input", uid, field))
+    egui::Id::unique(("dynamic_input", uid, field))
 }
 
 pub(super) fn owns_focus(ctx: &egui::Context, state: &AppState) -> bool {
@@ -40,6 +40,7 @@ impl AppState {
         // measured along the path from where it starts. With no base point
         // the first field is X, so a lone number there is that distance too.
         let input = &self.docs[self.active].dynamic_input;
+        let shown = input.echo(&ask, &self.settings.dynamic_input, reading);
         let along = (ask.wants == Wants::Point
             && matches!(input.active, Some(Field::Distance | Field::X))
             && input.locks.is_empty()
@@ -48,14 +49,14 @@ impl AppState {
         .flatten()
         .and_then(|n| self.track_point_at(n))
         .map(|p| format!("#*{},{}", p.x, p.y));
-        let result = match along {
-            Some(text) => self.answer_dynamic(&text),
-            None => self.docs[self.active]
-                .dynamic_input
+        let text = match along {
+            Some(text) => Ok(text),
+            None => input
                 .submission(&ask, &self.settings.dynamic_input, reading)
-                .map_err(str::to_owned)
-                .and_then(|text| self.answer_dynamic(&text)),
+                .map_err(str::to_owned),
         };
+        let result =
+            text.and_then(|text| self.answer_dynamic_as(&text, shown.as_deref().unwrap_or(&text)));
         match result {
             Ok(()) => self.docs[self.active].dynamic_input.clear(),
             Err(why) => {
@@ -144,8 +145,8 @@ impl LoriCADApp {
             && !self.state.modal_open()
             && !self.file_menu_open
             && self.state.confirm.is_none()
-            && (!ctx.wants_keyboard_input()
-                || ctx.memory(|m| m.has_focus(egui::Id::new("command_line_input"))))
+            && (!ctx.egui_wants_keyboard_input()
+                || ctx.memory(|m| m.has_focus(egui::Id::unique("command_line_input"))))
         {
             raw.events.retain(|event| {
                 if matches!(event, Event::Key { key: Key::ArrowDown | Key::ArrowUp, modifiers, .. }
@@ -166,7 +167,7 @@ impl LoriCADApp {
             || self.state.confirm.is_some()
             || self.state.cmdline.focus
             || !self.state.cmdline.input.is_empty()
-            || (ctx.wants_keyboard_input() && !owns_focus(ctx, &self.state))
+            || (ctx.egui_wants_keyboard_input() && !owns_focus(ctx, &self.state))
         {
             return;
         }
@@ -211,7 +212,7 @@ impl LoriCADApp {
             || !self.state.settings.dynamic_input.enabled()
             || self.state.cmdline.focus
             || !self.state.cmdline.input.is_empty()
-            || (ctx.wants_keyboard_input() && !own_focus);
+            || (ctx.egui_wants_keyboard_input() && !own_focus);
         if unavailable {
             self.state.docs[self.state.active].dynamic_input.clear();
             if own_focus {
@@ -397,7 +398,7 @@ impl PanelViewer<'_> {
             || self.state.modal_open()
             || self.state.confirm.is_some()
             || !self.state.settings.dynamic_input.enabled()
-            || (ctx.wants_keyboard_input() && !owns_focus(ctx, self.state));
+            || (ctx.egui_wants_keyboard_input() && !owns_focus(ctx, self.state));
         let ask = self.state.dynamic_ask();
         let settings = self.state.settings.dynamic_input.clone();
         let reading = self.state.reading();

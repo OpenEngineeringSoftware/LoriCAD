@@ -11,7 +11,7 @@ use loricad_core::{Document, Entity, EntityId, Point};
 
 use super::input_tests::{button, style, SCREEN};
 use super::select_gesture::{LassoKind, Pending};
-use super::{CanvasOutput, GridSettings, SelectionStyle, View};
+use super::{CanvasOutput, GridSettings, PickMode, SelectionOptions, View};
 use crate::select::Region;
 use crate::snap::SnapModes;
 
@@ -37,7 +37,7 @@ fn key(key: Key) -> Event {
 /// A frame in which the app first gives the canvas its selection keys.
 fn frame(view: &mut View, ctx: &Context, doc: &Document, events: Vec<Event>) -> CanvasOutput {
     let mut result = None;
-    let _ = ctx.run(
+    ctx.run_pass(
         RawInput {
             screen_rect: Some(SCREEN),
             events,
@@ -45,23 +45,26 @@ fn frame(view: &mut View, ctx: &Context, doc: &Document, events: Vec<Event>) -> 
         },
         |ctx| {
             view.take_selection_keys(ctx);
-            egui::CentralPanel::default()
-                .frame(egui::Frame::NONE)
-                .show(ctx, |ui| {
-                    result = Some(view.show(
-                        ui,
-                        &style(),
-                        &GridSettings {
-                            visible: false,
-                            spacing: 10.0,
-                        },
-                        doc,
-                        &BTreeSet::new(),
-                        &SnapModes::default(),
-                    ));
-                });
+            ctx.root_ui(|root| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE)
+                    .show(root, |ui| {
+                        result = Some(view.show(
+                            ui,
+                            &style(),
+                            &GridSettings {
+                                visible: false,
+                                spacing: 10.0,
+                            },
+                            doc,
+                            &BTreeSet::new(),
+                            &SnapModes::default(),
+                        ));
+                    });
+            });
         },
-    );
+    )
+    .drop_without_applying_deltas();
     result.expect("the canvas was shown")
 }
 
@@ -84,7 +87,10 @@ fn drag(view: &mut View, ctx: &Context, doc: &Document, path: &[Pos2]) -> Canvas
 
 fn lasso_style() -> View {
     let mut view = View::default();
-    view.set_selection_style(SelectionStyle::WindowLasso);
+    view.set_selection_options(SelectionOptions {
+        mode: PickMode::Both,
+        lasso: true,
+    });
     view
 }
 
@@ -218,6 +224,64 @@ fn lasso_style_esc_or_a_command_drops_an_implied_window() {
     // Switching back to the default style drops one too.
     view.set_point_prompt(None);
     click(&mut view, &ctx, &doc, pos2(100.0, 100.0));
-    view.set_selection_style(SelectionStyle::ClickClears);
+    view.set_selection_options(SelectionOptions::default());
     assert!(!view.selection_pending());
+}
+
+#[test]
+fn combined_mode_with_lasso_off_draws_the_same_box_for_both_gestures() {
+    let (ctx, doc, mut view) = (Context::default(), circle(), View::default());
+    view.set_selection_options(SelectionOptions {
+        mode: PickMode::Both,
+        lasso: false,
+    });
+    let left = pos2(300.0, 140.0);
+    let right = pos2(350.0, 260.0);
+    for (start, end, crossing) in [(left, right, false), (right, left, true)] {
+        assert!(click(&mut view, &ctx, &doc, start).click.is_none());
+        let clicks = click(&mut view, &ctx, &doc, end)
+            .select
+            .expect("two clicks")
+            .region;
+        let held = drag(&mut view, &ctx, &doc, &[start, end])
+            .select
+            .expect("drag")
+            .region;
+        assert_eq!(matches!(clicks, Region::Crossing(_)), crossing);
+        assert_eq!(matches!(held, Region::Crossing(_)), crossing);
+        let ids = crate::select_in(&doc, &clicks);
+        assert_eq!(ids, crate::select_in(&doc, &held));
+        assert_eq!(!ids.is_empty(), crossing);
+    }
+}
+
+#[test]
+fn two_click_mode_keeps_rectangles_even_with_lasso_on() {
+    let (ctx, doc, mut view) = (Context::default(), circle(), View::default());
+    view.set_selection_options(SelectionOptions {
+        mode: PickMode::TwoClicks,
+        lasso: true,
+    });
+    assert!(drag(&mut view, &ctx, &doc, &around(true)).select.is_none());
+    assert!(!view.selection_pending());
+    click(&mut view, &ctx, &doc, pos2(200.0, 140.0));
+    let selected = click(&mut view, &ctx, &doc, pos2(350.0, 260.0))
+        .select
+        .expect("rectangle");
+    assert!(matches!(selected.region, Region::Window(corners) if corners.len() == 4));
+}
+
+#[test]
+fn escape_cancels_a_held_rectangle_before_the_button_is_released() {
+    let (ctx, doc, mut view) = (Context::default(), circle(), View::default());
+    let start = pos2(200.0, 140.0);
+    let end = pos2(350.0, 260.0);
+    frame(&mut view, &ctx, &doc, vec![Event::PointerMoved(start)]);
+    frame(&mut view, &ctx, &doc, vec![button(start, true)]);
+    frame(&mut view, &ctx, &doc, vec![Event::PointerMoved(end)]);
+    assert!(view.selection_pending());
+    frame(&mut view, &ctx, &doc, vec![key(Key::Escape)]);
+    assert!(!view.selection_pending());
+    let released = frame(&mut view, &ctx, &doc, vec![button(end, false)]);
+    assert!(released.select.is_none() && released.click.is_none());
 }

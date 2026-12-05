@@ -26,7 +26,7 @@ impl LoriCADApp {
         };
         let theme = &self.theme;
         let (mut open, mut choice) = (true, None);
-        let error_id = egui::Id::new("page_setup_error");
+        let error_id = egui::Id::unique("page_setup_error");
         let error: Option<String> = ctx.data(|d| d.get_temp(error_id));
         let placed = placed_of(ctx, self.state.session().document(), &draft);
         widgets::dialog(
@@ -104,7 +104,7 @@ fn placed_of(
     draft: &PageDraft,
 ) -> Option<boxes::Placed> {
     type Kept = (PageDraft, Option<boxes::Placed>);
-    let id = egui::Id::new("page_setup_placed");
+    let id = egui::Id::unique("page_setup_placed");
     if let Some((kept, placed)) = ctx.data(|d| d.get_temp::<Kept>(id)) {
         if &kept == draft {
             return placed;

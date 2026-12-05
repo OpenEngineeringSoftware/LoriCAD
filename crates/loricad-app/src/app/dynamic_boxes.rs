@@ -3,11 +3,11 @@ use eframe::egui::{self, Color32, Rect, Stroke, StrokeKind};
 
 pub(super) fn area(
     ctx: &egui::Context,
-    id: impl std::hash::Hash,
+    id: impl std::hash::Hash + std::fmt::Debug,
     rect: Rect,
     content: impl FnOnce(&mut egui::Ui, Rect),
 ) {
-    egui::Area::new(egui::Id::new(("dynamic_area", id)))
+    egui::Area::new(egui::Id::unique(("dynamic_area", id)))
         .order(egui::Order::Foreground)
         .fixed_pos(rect.min)
         .movable(false)

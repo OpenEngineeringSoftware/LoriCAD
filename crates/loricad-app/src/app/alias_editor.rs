@@ -44,7 +44,7 @@ impl LoriCADApp {
         let current = &self.state.settings.command_aliases;
         let mut open = true;
         let dirty = editor.draft != *current;
-        let room = ctx.screen_rect().size();
+        let room = ctx.content_rect().size();
         let width = (room.x - 60.0).clamp(460.0, 620.0);
         let list_height = (room.y - 320.0).clamp(100.0, 280.0);
         let action = widgets::dialog(

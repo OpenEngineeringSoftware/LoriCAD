@@ -92,6 +92,31 @@ fn a_context_tells_apart_two_options_with_one_english_label() {
 }
 
 #[test]
+fn an_english_option_shows_its_shortcut_in_capitals() {
+    let keywords = [
+        Keyword::new("Pick internal point", "K"),
+        Keyword::new("Select objects", "SE"),
+        Keyword::new("Scale", "S"),
+        Keyword::new("Style", "T"),
+        Keyword::new("Associativity", "AS"),
+        Keyword::new("eXit", "X"),
+    ];
+    let options = options_in(&keywords, "en");
+    let shown: Vec<&str> = options.iter().map(|o| &*o.label).collect();
+    let expected = [
+        "picK internal point",
+        "SElect objects",
+        "Scale",
+        "sTyle",
+        "ASsociativity",
+        "eXit",
+    ];
+    assert_eq!(shown, expected);
+    assert_eq!(picked(&options, "T").as_deref(), Some("Style"));
+    assert_eq!(picked(&options, "sty").as_deref(), Some("Style"));
+}
+
+#[test]
 fn an_untranslated_option_stays_as_written() {
     // A block's name is data, not an option to translate.
     let options = french(&[("Door frame", "Door frame")]);

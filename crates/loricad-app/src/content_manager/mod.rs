@@ -284,9 +284,9 @@ impl Window {
             .fill(c.panel_bg)
             .stroke(egui::Stroke::new(1.0_f32, c.border))
             .corner_radius(egui::CornerRadius::same(theme.radius + 3))
-            .shadow(ctx.style().visuals.window_shadow);
+            .shadow(ctx.global_style().visuals.window_shadow);
         egui::Window::new(t!("Content Manager"))
-            .id(egui::Id::new("content_manager_window"))
+            .id(egui::Id::unique("content_manager_window"))
             .open(&mut open)
             .frame(frame)
             .default_size([840.0, 560.0])
@@ -306,32 +306,32 @@ impl Window {
         snap: &Snapshot,
         actions: &mut Vec<Action>,
     ) {
-        egui::TopBottomPanel::top("cm_toolbar").show_inside(ui, |ui| {
+        egui::Panel::top("cm_toolbar").show(ui, |ui| {
             self.toolbar(ui, theme, &snap.units, actions);
         });
-        egui::TopBottomPanel::bottom("cm_status").show_inside(ui, |ui| {
+        egui::Panel::bottom("cm_status").show(ui, |ui| {
             self.status_bar(ui, snap, actions);
         });
-        egui::SidePanel::left("cm_tree")
-            .default_width(190.0)
-            .width_range(130.0..=360.0)
-            .show_inside(ui, |ui| {
+        egui::Panel::left("cm_tree")
+            .default_size(190.0)
+            .size_range(130.0..=360.0)
+            .show(ui, |ui| {
                 egui::ScrollArea::both().show(ui, |ui| {
                     tree::show(ui, theme, &self.place, snap, actions);
                 });
             });
-        egui::TopBottomPanel::bottom("cm_details")
-            .exact_height(150.0)
+        egui::Panel::bottom("cm_details")
+            .exact_size(150.0)
             .resizable(false)
             .frame(room(ui, 4))
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 self.details_pane(ui, theme, env, snap, actions);
             });
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin::symmetric(8, 4)),
             )
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 self.contents_pane(ui, theme, env, snap, actions);
             });
     }

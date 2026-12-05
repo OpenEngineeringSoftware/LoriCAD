@@ -12,9 +12,9 @@ const EDGE: f32 = 5.0;
 
 /// A border round the window, in the tone of a docked panel's.
 pub(super) fn border(ctx: &egui::Context, theme: &Theme) {
-    let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::new("popout_border"));
+    let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("popout_border"));
     ctx.layer_painter(layer).rect_stroke(
-        ctx.screen_rect(),
+        ctx.content_rect(),
         0.0,
         egui::Stroke::new(1.0_f32, theme.colors.border),
         egui::StrokeKind::Inside,
@@ -23,7 +23,7 @@ pub(super) fn border(ctx: &egui::Context, theme: &Theme) {
 
 /// The edges and corners: a press on one hands the resize to the system.
 pub(super) fn resize_zones(ctx: &egui::Context, panel: PanelTab) {
-    let r = ctx.screen_rect();
+    let r = ctx.content_rect();
     let (w, h) = (r.width(), r.height());
     let across = Vec2::new(w - 2.0 * EDGE, EDGE);
     let down = Vec2::new(EDGE, h - 2.0 * EDGE);
@@ -79,7 +79,7 @@ pub(super) fn resize_zones(ctx: &egui::Context, panel: PanelTab) {
         ),
     ];
     for (n, (direction, at, size, cursor)) in zones.into_iter().enumerate() {
-        egui::Area::new(egui::Id::new(("popout_resize", panel, n)))
+        egui::Area::new(egui::Id::unique(("popout_resize", panel, n)))
             .order(egui::Order::Foreground)
             .fixed_pos(at)
             .show(ctx, |ui| {

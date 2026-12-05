@@ -146,7 +146,7 @@ pub(super) fn field_box(
                 rect.shrink2(egui::vec2(3.0, 1.0)),
                 egui::TextEdit::singleline(&mut input.draft)
                     .id(id)
-                    .frame(false)
+                    .frame(egui::Frame::NONE)
                     .font(look.font.clone())
                     .text_color(ink)
                     .hint_text(egui::RichText::new(&live).color(ink))
@@ -232,7 +232,7 @@ pub(super) fn keyword_box(
             rect.shrink(2.0),
             egui::TextEdit::singleline(&mut input.draft)
                 .id(id)
-                .frame(false)
+                .frame(egui::Frame::NONE)
                 .font(look.font.clone())
                 .text_color(look.ink),
         );

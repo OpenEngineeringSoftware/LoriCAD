@@ -70,7 +70,7 @@ impl LoriCADApp {
                     && self.places.detached_place(panel).is_some() =>
             {
                 if let Some((at, size)) = self.places.detached_place(panel) {
-                    if self.state.settings.popout_windows {
+                    if crate::session::pops_out(self.state.settings.popout_windows) {
                         self.detached.add(panel, Some(at), size);
                     } else {
                         let ppp = ctx.pixels_per_point();
@@ -155,9 +155,9 @@ fn show(
         // with the primary monitor's scale. It is applied from inside the
         // window (`placement`), once its own scale is known.
         let id = egui::ViewportId::from_hash_of(("panel_window", panel));
-        let placed_key = egui::Id::new(("panel_window_placed", panel));
+        let placed_key = egui::Id::unique(("panel_window_placed", panel));
         let pass = ctx.cumulative_pass_nr();
-        let seen_key = egui::Id::new(("panel_window_seen", panel));
+        let seen_key = egui::Id::unique(("panel_window_seen", panel));
         let fresh = !matches!(ctx.data(|d| d.get_temp::<u64>(seen_key)), Some(s) if s + 1 >= pass);
         ctx.data_mut(|d| d.insert_temp(seen_key, pass));
         if fresh {
@@ -165,15 +165,19 @@ fn show(
         }
         let mut seen = None;
         let mut tab = panel;
-        ctx.show_viewport_immediate(id, builder, |ctx, _class| {
-            loricad_ui::widgets::keep_above_main(ctx, egui::Id::new(("panel_window_top", panel)));
+        ctx.show_viewport_immediate(id, builder, |root, _class| {
+            let ctx = &root.ctx().clone();
+            loricad_ui::widgets::keep_above_main(
+                ctx,
+                egui::Id::unique(("panel_window_top", panel)),
+            );
             // Typing with nothing focused here goes to the command line, as
             // in the main window; where that is this window, focus it first.
-            let had_focus = ctx.wants_keyboard_input();
+            let had_focus = ctx.egui_wants_keyboard_input();
             if panel == PanelTab::CommandLine && !had_focus && typed_text(ctx) {
                 viewer.state.cmdline.focus = true;
             }
-            let header = detached_drag::header(ctx, theme, panel, &title);
+            let header = detached_drag::header(root, theme, panel, &title);
             asked.dock.extend(header.dock.then_some(panel));
             asked.close.extend(header.close.then_some(panel));
             super::detached_frame::resize_zones(ctx, panel);
@@ -181,7 +185,7 @@ fn show(
             asked.moved = header.moved.map(|m| (panel, m));
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(fill))
-                .show(ctx, |ui| {
+                .show(root, |ui| {
                     egui_dock::TabViewer::ui(viewer, ui, &mut tab);
                 });
             if !had_focus {

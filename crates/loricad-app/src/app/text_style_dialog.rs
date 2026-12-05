@@ -81,7 +81,7 @@ impl LoriCADApp {
             .map(|s| s.id)
             .collect();
         let theme = &self.theme;
-        let filter_id = egui::Id::new("text_style_filter");
+        let filter_id = egui::Id::unique("text_style_filter");
         let mut filter = ctx.data(|d| d.get_temp(filter_id)).unwrap_or(Filter::All);
         widgets::dialog(ctx, theme, &t!("Text Style"), &mut open, WIDTH, |ui| {
             ui.add_enabled_ui(!naming, |ui| {

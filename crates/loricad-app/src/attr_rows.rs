@@ -72,7 +72,7 @@ fn layer_row(
     let selected = current.and_then(|id| layers.iter().position(|l| l.id == id));
     let varies = tr(VARIES);
     let text = selected.map_or(&*varies, |i| names[i].as_str());
-    let id = ui.id().with("attr_layer");
+    let id = ui.scope_id().with("attr_layer");
     let picked = cell_combo(ui, theme, id, cell, text, &names, selected)?;
     Some(AttrEdit::Layer(layers.get(picked)?.id))
 }
@@ -84,7 +84,7 @@ fn color_row(
     objects: &[&Object],
 ) -> Option<AttrEdit> {
     let (_, cell) = row_frame(ui, theme, &t!("Colour"));
-    let id = ui.id().with("attr_color");
+    let id = ui.scope_id().with("attr_color");
     color_field(ui, theme, id, cell.shrink(2.0), document, objects)
 }
 
@@ -135,7 +135,7 @@ fn linetype_row(
     objects: &[&Object],
 ) -> Option<AttrEdit> {
     let (_, cell) = row_frame(ui, theme, &t!("Linetype"));
-    let id = ui.id().with("attr_linetype");
+    let id = ui.scope_id().with("attr_linetype");
     linetype_field(ui, theme, id, cell.shrink(2.0), document, objects)
 }
 
@@ -204,7 +204,7 @@ pub(crate) fn linetype_value_field(
 
 fn lineweight_row(ui: &mut Ui, theme: &Theme, objects: &[&Object]) -> Option<AttrEdit> {
     let (_, cell) = row_frame(ui, theme, &t!("Lineweight"));
-    let id = ui.id().with("attr_lineweight");
+    let id = ui.scope_id().with("attr_lineweight");
     lineweight_field(ui, theme, id, cell.shrink(2.0), objects)
 }
 
@@ -257,7 +257,7 @@ fn scale_row(ui: &mut Ui, theme: &Theme, objects: &[&Object]) -> Option<AttrEdit
     let scale =
         shared(objects.iter().map(|o| o.attrs.linetype_scale.to_bits())).map(f64::from_bits);
     let shown = scale.map_or(String::new(), |s| format!("{s:.4}"));
-    let id = ui.id().with("attr_linetype_scale");
+    let id = ui.scope_id().with("attr_linetype_scale");
     let typed = text_cell(ui, theme, cell, id, &shown)?;
     let value = typed.trim().parse::<f64>().ok()?;
     (value.is_finite() && value > 0.0).then_some(AttrEdit::LinetypeScale(value))
@@ -274,7 +274,7 @@ fn generation_row(ui: &mut Ui, theme: &Theme, objects: &[&Object]) -> Option<Att
     let entries = [t!("Disabled").into_owned(), t!("Enabled").into_owned()];
     let varies = tr(VARIES);
     let text = current.map_or(&*varies, |i| entries[i].as_str());
-    let id = ui.id().with("attr_linetype_generation");
+    let id = ui.scope_id().with("attr_linetype_generation");
     let picked = cell_combo(ui, theme, id, cell, text, &entries, current)?;
     Some(AttrEdit::LinetypeGeneration(picked == 1))
 }

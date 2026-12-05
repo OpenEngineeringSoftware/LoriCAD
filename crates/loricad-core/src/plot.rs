@@ -17,6 +17,8 @@ mod outlines;
 mod page;
 mod picture;
 mod settings;
+mod vector_selection;
+pub use vector_selection::{vector_selection, SVG_PIXEL_MM};
 
 pub use error::PlotError;
 use outlines::dashed_outlines;

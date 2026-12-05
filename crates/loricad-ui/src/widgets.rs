@@ -206,7 +206,7 @@ pub fn number_field_width(
 pub fn dropdown(
     ui: &mut Ui,
     theme: &Theme,
-    id_salt: impl std::hash::Hash,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
     selected: &str,
     width: f32,
     add_items: impl FnOnce(&mut Ui),
@@ -217,7 +217,7 @@ pub fn dropdown(
         egui::ComboBox::from_id_salt(id_salt)
             .selected_text(selected)
             .width(width)
-            .icon(|ui, rect, visuals, _is_open, _above_or_below| {
+            .icon(|ui, rect, visuals, _is_open| {
                 crate::icon_set::paint(
                     ui.painter(),
                     rect.center(),

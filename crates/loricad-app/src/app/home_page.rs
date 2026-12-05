@@ -173,8 +173,9 @@ impl LoriCADApp {
                 });
             });
         // For the layout tests: how wide the page really came out.
-        ui.ctx()
-            .data_mut(|d| d.insert_temp(egui::Id::new("home_content_width"), page.content_size.x));
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(egui::Id::unique("home_content_width"), page.content_size.x)
+        });
         self.apply_home_pick(ui.ctx(), pick);
     }
 

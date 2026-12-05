@@ -27,7 +27,7 @@ pub fn show(ui: &mut Ui, theme: &Theme, state: &mut State) {
         let current = usize::from(state.model == Model::Rgb);
         let entries = MODELS.map(str::to_owned);
         let size = egui::vec2(90.0, theme.control_height);
-        let id = ui.id().with("colour_model");
+        let id = ui.scope_id().with("colour_model");
         if let Some(k) = menu::combo(
             ui,
             theme,

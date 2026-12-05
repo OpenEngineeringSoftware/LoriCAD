@@ -236,7 +236,7 @@ impl LoriCADApp {
             return;
         }
         let rows = self.context_rows();
-        let open_id = egui::Id::new("context_menu_open");
+        let open_id = egui::Id::unique("context_menu_open");
         let mut open: Option<usize> = ctx.memory(|m| m.data.get_temp(open_id)).flatten();
         let top = self.menu_column(
             ctx,
@@ -287,7 +287,7 @@ impl LoriCADApp {
         let colors = &self.theme.colors;
         let mut picked = None;
         let mut anchor = None;
-        let area = egui::Area::new(egui::Id::new(name))
+        let area = egui::Area::new(egui::Id::unique(name))
             .order(egui::Order::Foreground)
             .fixed_pos(at)
             .show(ctx, |ui| {

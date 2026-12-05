@@ -105,7 +105,7 @@ pub fn show(
         .clamp(canvas.left(), (canvas.right() - WIDTH).max(canvas.left()));
     let now = ctx.input(|i| i.time);
     let mut outcome = None;
-    let area = egui::Area::new(egui::Id::new("mtext_toolbar"))
+    let area = egui::Area::new(egui::Id::unique("mtext_toolbar"))
         .order(egui::Order::Foreground)
         .fixed_pos(Pos2::new(x, y))
         .show(ctx, |ui| {
@@ -260,14 +260,14 @@ fn colour_menu(ui: &mut egui::Ui, theme: &Theme, current: Mixed<TextColor>, edit
     ui.menu_button(RichText::new(mark).color(tint), |ui| {
         if ui.button(t!("ByLayer")).clicked() {
             edit.color = Some(TextColor::Entity);
-            ui.close_menu();
+            ui.close();
         }
         for (name, index) in COLOURS {
             let tint = swatch(TextColor::Aci(index), Color32::WHITE);
             let label = RichText::new(format!("\u{25a0} {}", tr(name))).color(tint);
             if ui.button(label).clicked() {
                 edit.color = Some(TextColor::Aci(index));
-                ui.close_menu();
+                ui.close();
             }
         }
         ui.separator();
@@ -390,7 +390,7 @@ fn list_menu(ui: &mut egui::Ui, editor: &mut MTextEditor, now: f64) {
             for (name, kind) in choices {
                 if ui.selectable_label(current == kind, name).clicked() {
                     editor.set_list(kind, now);
-                    ui.close_menu();
+                    ui.close();
                 }
             }
         };

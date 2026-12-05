@@ -14,14 +14,16 @@ fn menu_frame(app: &mut LoriCADApp, ctx: &egui::Context, events: Vec<Event>, tim
         ..Default::default()
     };
     app.capture_dynamic_keys(ctx, &mut raw);
-    let _ = ctx.run(raw, |ctx| {
+    ctx.run_ui(raw, |root| {
+        let ctx = &root.ctx().clone();
         app.state.pump_command();
         app.file_menu_shortcut(ctx);
         app.route_typing_to_command_line(ctx);
         app.handle_shortcuts(ctx);
-        app.ribbon(ctx);
-        app.panels(ctx);
-    });
+        app.ribbon(root);
+        app.panels(root);
+    })
+    .drop_without_applying_deltas();
 }
 
 fn press(key: Key, modifiers: Modifiers) -> Vec<Event> {

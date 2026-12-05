@@ -43,7 +43,9 @@ mod block_dialog_cmd;
 mod block_editor;
 mod block_export;
 mod block_name_row;
+mod block_pick;
 mod block_rename;
+mod block_replace;
 mod blocks_palette;
 mod boundary_cmd;
 mod break_cmd;
@@ -58,6 +60,7 @@ mod circle_arc_commands;
 mod clipboard;
 mod cmd_aliases;
 mod cmdline;
+mod colour_row;
 mod colour_ui;
 mod command_language;
 mod command_record;
@@ -92,6 +95,7 @@ mod dock;
 mod donut_cmd;
 mod draw;
 mod draw_order;
+mod drawing_access;
 mod dynamic_block_cmd;
 mod dynamic_block_prompts;
 mod dynamic_input;
@@ -113,13 +117,19 @@ mod field_picker;
 mod field_refresh;
 mod field_text_edit;
 mod file_io;
+mod file_open;
 mod files;
 mod frame_readout;
 mod grips;
 mod group_cmd;
+mod hatch_areas;
 mod hatch_cmd;
 mod hatch_edit;
+mod hatch_gallery;
 mod hatch_memory;
+mod hatch_tab;
+mod hatch_tab_ui;
+mod hatch_thumbs;
 mod home;
 mod home_scan;
 mod icon_library;
@@ -162,6 +172,7 @@ mod linetype_line;
 mod linetype_ui;
 mod linetype_vars;
 mod locations;
+mod mark_colours;
 mod match_props;
 mod measure_cmd;
 mod measure_geom_cmd;
@@ -213,6 +224,7 @@ mod prompt_language;
 mod prompt_reply;
 mod properties;
 mod properties_ui;
+mod property_edit;
 mod purge_cmd;
 mod purge_delete;
 mod purge_line;
@@ -235,6 +247,8 @@ mod schema_rows;
 mod schema_value_set;
 mod selected_objects;
 mod selection;
+mod selection_vars;
+mod session;
 mod settings;
 mod settings_tracking;
 mod settings_ui;
@@ -258,6 +272,8 @@ mod text_commands;
 mod text_edit_cmd;
 mod text_memory;
 mod text_style_draft;
+mod theme_preview;
+mod theme_settings;
 mod trim_memory;
 mod units_state;
 mod units_vars;
@@ -303,7 +319,12 @@ const MULTISAMPLES: [u16; 2] = [4, 0];
 /// Builds the application once the window and its OpenGL context exist.
 fn app_creator() -> eframe::AppCreator<'static> {
     Box::new(|cc| {
-        let settings = settings::Settings::load(cc.storage);
+        let mut settings = settings::Settings::load(cc.storage);
+        // On a Wayland desktop the setting is the XWayland choice, which is
+        // kept outside the storage (`session.rs`).
+        if session::wayland_desktop() {
+            settings.popout_windows = session::wants_xwayland();
+        }
         language::apply(settings.language.as_deref());
         let defaults = std::sync::Arc::new(defaults::CommandDefaults::load(cc.storage));
         let theme = loricad_ui::Theme::with_palette(settings.palette);
@@ -331,6 +352,23 @@ fn is_no_matching_config(error: &eframe::Error) -> bool {
     matches!(error, eframe::Error::NoGlutinConfigs(..))
 }
 
+/// Start the event loop on X11 (XWayland) rather than Wayland when `x11`
+/// (`session::choose`).
+#[cfg(target_os = "linux")]
+fn on_x11(x11: bool) -> Option<eframe::EventLoopBuilderHook> {
+    use winit::platform::x11::EventLoopBuilderExtX11;
+    x11.then(|| -> eframe::EventLoopBuilderHook {
+        Box::new(|builder| {
+            builder.with_x11();
+        })
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn on_x11(_x11: bool) -> Option<eframe::EventLoopBuilderHook> {
+    None
+}
+
 fn main() -> eframe::Result {
     profile::seed_beta_from_release();
     crash_log::install();
@@ -343,6 +381,7 @@ fn main() -> eframe::Result {
     if let Some(icon) = app_icon() {
         viewport = viewport.with_icon(icon);
     }
+    let x11 = session::choose();
     let mut result = Ok(());
     for samples in MULTISAMPLES {
         let options = eframe::NativeOptions {
@@ -350,6 +389,7 @@ fn main() -> eframe::Result {
             // window_memory keeps the restore size that eframe loses when maximised.
             persist_window: false,
             multisampling: samples,
+            event_loop_builder: on_x11(x11),
             ..Default::default()
         };
         result = eframe::run_native(profile::name(), options, app_creator());

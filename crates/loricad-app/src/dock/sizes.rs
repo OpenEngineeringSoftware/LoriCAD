@@ -4,14 +4,14 @@
 
 use egui_dock::{DockState, NodeIndex};
 
-use super::{PanelTab, PANEL_MIN};
+use super::{PanelTab, BELOW_SPLIT, PANEL_MIN, SIDE_SPLIT};
 
 /// The share of every split of the main area, taken before the dock is
 /// shown for [`keep_minimum_sizes`] to see which separators moved.
 pub fn split_shares(dock: &DockState<PanelTab>) -> Vec<Option<f32>> {
     let share = |node: &egui_dock::Node<PanelTab>| match node {
-        egui_dock::Node::Vertical { fraction, .. }
-        | egui_dock::Node::Horizontal { fraction, .. } => Some(*fraction),
+        egui_dock::Node::Vertical(egui_dock::SplitNode { fraction, .. })
+        | egui_dock::Node::Horizontal(egui_dock::SplitNode { fraction, .. }) => Some(*fraction),
         _ => None,
     };
     dock.main_surface().iter().map(share).collect()
@@ -37,7 +37,10 @@ pub fn keep_minimum_sizes(dock: &mut DockState<PanelTab>, before: &[Option<f32>]
     }
     for (i, was) in before.iter().enumerate() {
         let index = NodeIndex(i);
-        let vertical = matches!(tree[index], egui_dock::Node::Vertical { .. });
+        let vertical = matches!(
+            tree[index],
+            egui_dock::Node::Vertical(egui_dock::SplitNode { .. })
+        );
         let least = [index.left(), index.right()].map(|child| {
             let command_line = (child.0 < tree.len())
                 .then(|| tree[child].tabs())
@@ -49,13 +52,61 @@ pub fn keep_minimum_sizes(dock: &mut DockState<PanelTab>, before: &[Option<f32>]
             }
         });
         match &mut tree[index] {
-            egui_dock::Node::Vertical { rect, fraction, .. } if Some(*fraction) != *was => {
+            egui_dock::Node::Vertical(egui_dock::SplitNode { rect, fraction, .. })
+                if Some(*fraction) != *was =>
+            {
                 *fraction = held_share(*fraction, rect.height(), least);
             }
-            egui_dock::Node::Horizontal { rect, fraction, .. } if Some(*fraction) != *was => {
+            egui_dock::Node::Horizontal(egui_dock::SplitNode { rect, fraction, .. })
+                if Some(*fraction) != *was =>
+            {
                 *fraction = held_share(*fraction, rect.width(), least);
             }
             _ => {}
+        }
+    }
+}
+
+/// Whether the command line, drawn last frame, is no taller than its
+/// collapsed height. egui_dock keeps every separator at least `extra` from
+/// its ends on each frame (not only while dragging), so a collapsed strip
+/// needs the limit lowered to stay collapsed.
+pub fn command_line_collapsed(dock: &DockState<PanelTab>, collapsed: f32) -> bool {
+    dock.find_tab(&PanelTab::CommandLine)
+        .and_then(|found| dock[found.surface][found.node].rect())
+        .is_some_and(|rect| rect.height() <= collapsed + 1.5)
+}
+
+/// Collapse the command line to its input row (`collapsed` points high), or
+/// restore it. `saved` remembers the expanded share between the two. Does
+/// nothing if the panel is not one half of a vertical split.
+pub fn resize_command_line(
+    dock: &mut DockState<PanelTab>,
+    collapse: bool,
+    saved: &mut Option<f32>,
+    collapsed: f32,
+) {
+    let Some(egui_dock::TabPath { surface, node, .. }) = dock.find_tab(&PanelTab::CommandLine)
+    else {
+        return;
+    };
+    let (true, Some(parent)) = (surface == egui_dock::SurfaceIndex::main(), node.parent()) else {
+        return;
+    };
+    // The fraction is the top child's share; odd indices are top children.
+    let on_top = node.0 % 2 == 1;
+    if let egui_dock::Node::Vertical(egui_dock::SplitNode { rect, fraction, .. }) =
+        &mut dock.main_surface_mut()[parent]
+    {
+        if collapse {
+            if rect.height() > collapsed {
+                saved.get_or_insert(*fraction);
+                let share = collapsed / rect.height();
+                *fraction = (if on_top { share } else { 1.0 - share }).clamp(0.02, 0.98);
+            }
+        } else {
+            let default = if on_top { SIDE_SPLIT } else { BELOW_SPLIT };
+            *fraction = saved.take().unwrap_or(default);
         }
     }
 }

@@ -181,8 +181,16 @@ impl View {
                 painter.line_segment([to_screen(*start), to_screen(*end)], stroke);
             }
             Entity::Circle { center, radius } => {
-                let r = (radius.abs() * self.camera.zoom) as f32;
-                painter.circle_stroke(to_screen(*center), r, stroke);
+                // egui strokes a circle outside its radius (arcs and paths
+                // are centred), so lines meeting a circle would not join.
+                // Stroke it as a closed path instead.
+                let mut path: Vec<Pos2> =
+                    arc::flatten(*center, *radius, 0.0, 0.0, 0.5 / self.camera.zoom)
+                        .into_iter()
+                        .map(to_screen)
+                        .collect();
+                path.pop(); // the last point repeats the first
+                stroke_path(painter, path, true, stroke);
             }
             Entity::Arc {
                 center,

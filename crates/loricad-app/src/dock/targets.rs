@@ -73,7 +73,9 @@ fn leaves(dock: &DockState<PanelTab>) -> impl Iterator<Item = (NodeIndex, Rect, 
         .iter()
         .enumerate()
         .filter_map(|(i, node)| match node {
-            Node::Leaf { rect, tabs, .. } => Some((NodeIndex(i), *rect, tabs.as_slice())),
+            Node::Leaf(egui_dock::LeafNode { rect, tabs, .. }) => {
+                Some((NodeIndex(i), *rect, tabs.as_slice()))
+            }
             _ => None,
         })
 }
@@ -169,7 +171,7 @@ pub fn drop_at(dock: &DockState<PanelTab>, targets: &[Target], at: Pos2) -> Drop
         return Drop::Dock(*t);
     }
     let on_bar = dock.iter_all_nodes().any(|(_, node)| match node {
-        Node::Leaf { rect, tabs, .. } => {
+        Node::Leaf(egui_dock::LeafNode { rect, tabs, .. }) => {
             visible_bar(dock, *rect, tabs).is_some_and(|bar| bar.contains(at))
         }
         _ => false,
@@ -185,7 +187,7 @@ pub fn drop_at(dock: &DockState<PanelTab>, targets: &[Target], at: Pos2) -> Drop
 pub fn near_drop(dock: &DockState<PanelTab>, targets: &[Target], at: Pos2, margin: f32) -> bool {
     targets.iter().any(|t| t.button.expand(margin).contains(at))
         || dock.iter_all_nodes().any(|(_, node)| match node {
-            Node::Leaf { rect, tabs, .. } => {
+            Node::Leaf(egui_dock::LeafNode { rect, tabs, .. }) => {
                 visible_bar(dock, *rect, tabs).is_some_and(|bar| bar.expand(margin).contains(at))
             }
             _ => false,
@@ -201,7 +203,7 @@ pub fn finish(dock: &mut DockState<PanelTab>, panel: PanelTab, drop: Drop, at: P
     };
     match drop {
         Drop::TabBar => {}
-        Drop::Float if found.0 == SurfaceIndex::main() => {
+        Drop::Float if found.surface == SurfaceIndex::main() => {
             dock.detach_tab(found, Rect::from_min_size(at, size));
         }
         Drop::Float => {}
@@ -214,7 +216,7 @@ pub fn finish(dock: &mut DockState<PanelTab>, panel: PanelTab, drop: Drop, at: P
 
 /// Dock `panel`, which is not in the dock, on `target`'s side of its anchor.
 pub fn insert(dock: &mut DockState<PanelTab>, panel: PanelTab, target: Target) {
-    let Some((surface, node, _)) = dock.find_tab(&target.anchor) else {
+    let Some(egui_dock::TabPath { surface, node, .. }) = dock.find_tab(&target.anchor) else {
         // The anchor went with it; put the panel back somewhere.
         dock.add_window(vec![panel]);
         return;
@@ -224,9 +226,14 @@ pub fn insert(dock: &mut DockState<PanelTab>, panel: PanelTab, target: Target) {
         Side::Right | Side::Below => 1.0 - target.share,
     };
     let leaf = Node::leaf(panel);
-    dock.split((surface, node), target.side.split(), fraction, leaf);
-    if let Some((surface, node, _)) = dock.find_tab(&panel) {
-        dock.set_focused_node_and_surface((surface, node));
+    dock.split(
+        egui_dock::NodePath::new(surface, node),
+        target.side.split(),
+        fraction,
+        leaf,
+    );
+    if let Some(egui_dock::TabPath { surface, node, .. }) = dock.find_tab(&panel) {
+        dock.set_focused_node_and_surface(egui_dock::NodePath::new(surface, node));
     }
 }
 
@@ -242,7 +249,7 @@ pub fn join_bar(dock: &mut DockState<PanelTab>, panel: PanelTab, at: Pos2) -> bo
     let strip = &mut dock.main_surface_mut()[node];
     let end = strip.tabs_count();
     strip.insert_tab(egui_dock::TabIndex(end), panel);
-    dock.set_focused_node_and_surface((SurfaceIndex::main(), node));
+    dock.set_focused_node_and_surface(egui_dock::NodePath::new(SurfaceIndex::main(), node));
     true
 }
 
@@ -275,7 +282,8 @@ mod tests {
         ];
         for (panel, at) in rects {
             let node = main_leaf(&dock, panel).unwrap();
-            if let Node::Leaf { rect, .. } = &mut dock.main_surface_mut()[node] {
+            if let Node::Leaf(egui_dock::LeafNode { rect, .. }) = &mut dock.main_surface_mut()[node]
+            {
                 *rect = at;
             }
         }
@@ -302,7 +310,7 @@ mod tests {
         let found = dock.find_tab(&PanelTab::Layers).unwrap();
         dock.remove_tab(found);
         assert!(join_bar(&mut dock, PanelTab::Layers, bar));
-        let (_, node, _) = dock.find_tab(&PanelTab::Layers).unwrap();
+        let egui_dock::TabPath { node, .. } = dock.find_tab(&PanelTab::Layers).unwrap();
         assert_eq!(node, main_leaf(&dock, PanelTab::Properties).unwrap());
         assert!(!join_bar(
             &mut dock,
@@ -437,7 +445,9 @@ mod tests {
         assert_eq!(canvas.parent(), Some(parent), "split from the drawing");
         assert_eq!(layers, parent.right(), "below it");
         match dock.main_surface()[parent] {
-            Node::Vertical { fraction, .. } => assert!((fraction - 0.8).abs() < 1e-6),
+            Node::Vertical(egui_dock::SplitNode { fraction, .. }) => {
+                assert!((fraction - 0.8).abs() < 1e-6)
+            }
             _ => panic!("not a vertical split"),
         }
     }
@@ -457,7 +467,7 @@ mod tests {
             egui::pos2(300.0, 200.0),
             Vec2::splat(200.0),
         );
-        let (surface, ..) = dock.find_tab(&PanelTab::Layers).unwrap();
+        let egui_dock::TabPath { surface, .. } = dock.find_tab(&PanelTab::Layers).unwrap();
         assert_ne!(surface, SurfaceIndex::main());
         assert_eq!(dock.main_surface()[canvas].tabs_count(), 1);
     }

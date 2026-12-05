@@ -171,7 +171,7 @@ impl Tile {
         rect: egui::Rect,
     ) -> egui::Response {
         let c = &theme.colors;
-        let response = ui.interact(rect, ui.id().with("tile"), egui::Sense::click());
+        let response = ui.interact(rect, ui.scope_id().with("tile"), egui::Sense::click());
         let radius = f32::from(theme.radius);
         let (fill, title, subtitle) = match (self.primary, response.hovered()) {
             (true, false) => (c.accent, c.text_on_accent, c.text_on_accent),
@@ -291,7 +291,7 @@ fn template_row(
         egui::vec2(ui.available_width(), ROW_HEIGHT),
         egui::Sense::hover(),
     );
-    let id = ui.id().with(match &template.source {
+    let id = ui.scope_id().with(match &template.source {
         Source::Starter(s) => format!("starter-{s:?}"),
         Source::File(path) => path.display().to_string(),
     });

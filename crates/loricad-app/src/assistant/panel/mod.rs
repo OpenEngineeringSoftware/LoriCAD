@@ -40,14 +40,14 @@ pub fn show(
             )
         })
         .collect();
-    egui::TopBottomPanel::bottom("assistant_composer")
+    egui::Panel::bottom("assistant_composer")
         .frame(egui::Frame::NONE)
         .show_separator_line(false)
         .resizable(false)
-        .show_inside(ui, |ui| composer::show(ui, theme, assistant, core, &*state));
+        .show(ui, |ui| composer::show(ui, theme, assistant, core, &*state));
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE)
-        .show_inside(ui, |ui| {
+        .show(ui, |ui| {
             if assistant.history_open {
                 history(ui, theme, assistant);
             } else {

@@ -67,6 +67,7 @@ impl AppState {
         self.show_settings
             || self.command_dialogs.aliases.is_some()
             || !self.large_opens.is_empty()
+            || self.read_only_open().is_some()
             || self.show_units
             || self.command_dialogs.properties.is_some()
             || self.show_point_style

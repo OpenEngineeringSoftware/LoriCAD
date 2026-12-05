@@ -105,7 +105,9 @@ impl LoriCADApp {
                             ui.set_width(LIST_WIDTH);
                             widgets::field_label(ui, theme, &t!("Styles:"));
                             ui.add_space(2.0);
-                            list(ui, theme, &styles, &mut ui_state);
+                            if list(ui, theme, &styles, &mut ui_state) {
+                                choice = Some(Choice::Rename);
+                            }
                         });
                         ui.add_space(14.0);
                         ui.vertical(|ui| {
@@ -298,7 +300,13 @@ impl LoriCADApp {
     }
 }
 
-fn list(ui: &mut egui::Ui, theme: &loricad_ui::Theme, styles: &[MLeaderStyle], state: &mut Ui) {
+fn list(
+    ui: &mut egui::Ui,
+    theme: &loricad_ui::Theme,
+    styles: &[MLeaderStyle],
+    state: &mut Ui,
+) -> bool {
+    let mut rename = false;
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0_f32, theme.colors.border))
         .show(ui, |ui| {
@@ -314,8 +322,12 @@ fn list(ui: &mut egui::Ui, theme: &loricad_ui::Theme, styles: &[MLeaderStyle], s
                         );
                         if response.clicked() {
                             state.selected = style.id;
+                            response.request_focus();
                         }
                         if state.selected == style.id {
+                            if style.id != MLeaderStyleId::STANDARD {
+                                rename = super::manager_rename_key(ui, response.has_focus());
+                            }
                             ui.painter().rect_filled(rect, 2.0, theme.colors.accent);
                         } else if response.hovered() {
                             ui.painter().rect_filled(rect, 2.0, theme.colors.hover);
@@ -330,6 +342,7 @@ fn list(ui: &mut egui::Ui, theme: &loricad_ui::Theme, styles: &[MLeaderStyle], s
                     }
                 });
         });
+    rename
 }
 
 #[cfg(test)]

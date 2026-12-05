@@ -93,11 +93,10 @@ mod tests {
             modifiers,
         };
         let raw = egui::RawInput {
-            events: vec![event],
-            modifiers,
+            events: vec![egui::Event::ModifiersChanged(modifiers), event],
             ..Default::default()
         };
-        egui::InputState::default().begin_pass(raw, false, 1.0, &egui::Options::default())
+        egui::InputState::default().begin_pass(raw, false, 1.0, egui::InputOptions::default())
     }
 
     #[test]

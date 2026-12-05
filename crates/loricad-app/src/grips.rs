@@ -1063,7 +1063,7 @@ mod tests {
     }
 
     fn offers(state: &mut AppState, label: &str) -> bool {
-        state.cmd_prompt().options.iter().any(|o| o.label == label)
+        state.cmd_prompt().options.iter().any(|o| o.value == label)
     }
 
     #[test]

@@ -20,13 +20,15 @@ pub(super) fn frame_with_windows(
         ..Default::default()
     };
     app.capture_dynamic_keys(ctx, &mut raw);
-    let _ = ctx.run(raw, |ctx| {
+    ctx.run_ui(raw, |root| {
+        let ctx = &root.ctx().clone();
         app.state.pump_command();
         app.route_typing_to_command_line(ctx);
         app.handle_shortcuts(ctx);
-        app.panels(ctx);
+        app.panels(root);
         app.tool_windows(ctx);
-    });
+    })
+    .drop_without_applying_deltas();
 }
 
 /// An app on a drawing with block "Box", renaming it in the details, with
@@ -95,8 +97,8 @@ fn escape_closes_the_list_of_units_without_cancelling_in_the_drawing() {
     let (mut app, ctx) = renaming(dir.path());
     let window = &mut app.state.command_dialogs.content;
     window.show_drawing_block("Box");
-    let list = egui::Id::new("content_manager_unit_menu");
-    ctx.memory_mut(|m| m.open_popup(list));
+    let list = egui::Id::unique("content_manager_unit_menu");
+    egui::Popup::open_id(&ctx, list);
     frame_with_windows(&mut app, &ctx, Vec::new(), 0.04);
     assert!(
         app.state.command_dialogs.content.typing_a_name(),
@@ -107,7 +109,7 @@ fn escape_closes_the_list_of_units_without_cancelling_in_the_drawing() {
     frame_with_windows(&mut app, &ctx, key(Key::Escape), 0.06);
     frame_with_windows(&mut app, &ctx, Vec::new(), 0.08);
     assert!(
-        !ctx.memory(|m| m.is_popup_open(list)),
+        !egui::Popup::is_id_open(&ctx, list),
         "Escape closed the list"
     );
     assert_eq!(

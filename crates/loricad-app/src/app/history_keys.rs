@@ -9,8 +9,9 @@ impl LoriCADApp {
     /// Returns true when a key was used. Works whether the canvas or the
     /// command line has focus; another text field keeps its own arrow keys.
     pub(super) fn browse_command_history(&mut self, ctx: &egui::Context) -> bool {
-        let input_id = egui::Id::new("command_line_input");
-        let other_text_focus = ctx.wants_keyboard_input() && !ctx.memory(|m| m.has_focus(input_id));
+        let input_id = egui::Id::unique("command_line_input");
+        let other_text_focus =
+            ctx.egui_wants_keyboard_input() && !ctx.memory(|m| m.has_focus(input_id));
         if self.state.home
             || other_text_focus
             || !dock::is_open(&self.dock, PanelTab::CommandLine)

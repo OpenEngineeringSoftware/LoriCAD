@@ -1,6 +1,8 @@
 //! The fixed chrome around the dock: title bar, ribbon, document tabs and
 //! status bar.
 
+use std::path::Path;
+
 use eframe::egui;
 use loricad_core::units::format_length;
 use loricad_ui::widgets;
@@ -27,7 +29,7 @@ impl LoriCADApp {
             doc.session.draw_token(),
             doc.session.document().active_layout(),
         );
-        let id = egui::Id::new("status_object_count");
+        let id = egui::Id::unique("status_object_count");
         let kept: Option<(CountKey, usize)> = ctx.data(|d| d.get_temp(id));
         if let Some((_, count)) = kept.filter(|(k, _)| *k == key) {
             return count;
@@ -40,14 +42,22 @@ impl LoriCADApp {
     /// The tab strip, which also holds the app menu button and the quick
     /// access toolbar before the tabs and the title notice at its right end,
     /// then the ribbon under it.
-    pub(super) fn ribbon(&mut self, ctx: &egui::Context) {
-        // The Block Editor and layouts bring a tab of their own.
-        use crate::ribbon_def::{ribbon_for, tab_after_change, RibbonContext};
+    pub(super) fn ribbon(&mut self, root: &mut egui::Ui) {
+        let ctx = &root.ctx().clone();
+        // The Block Editor, layouts and HATCH bring a tab of their own.
+        use crate::ribbon_def::{has_hatch_tab, ribbon_for, tab_after_change, RibbonContext};
+        use crate::ribbon_def::{tab_after_hatch, with_hatch_tab};
         let context = RibbonContext::of(&self.state);
-        if context != RibbonContext::shown(&self.ribbon) {
+        let hatching = self.state.hatching();
+        let shown = &self.ribbon;
+        if context != RibbonContext::shown(shown) || hatching != has_hatch_tab(shown) {
             let next = ribbon_for(context);
+            let next = if hatching { with_hatch_tab(next) } else { next };
             let active = self.ribbon_state.active_tab;
-            self.ribbon_state.active_tab = tab_after_change(active, &self.ribbon, &next, context);
+            let otherwise = tab_after_change(active, &self.ribbon, &next, context);
+            let before = &mut self.tab_before_hatch;
+            self.ribbon_state.active_tab =
+                tab_after_hatch(active, otherwise, &self.ribbon, &next, before);
             self.ribbon_state.open_panel = None;
             self.ribbon_state.open_collapsed = None;
             self.ribbon = next;
@@ -61,9 +71,9 @@ impl LoriCADApp {
             self.state.settings.update_checks,
             crate::updates::now_secs(),
         );
-        egui::TopBottomPanel::top("ribbon")
+        egui::Panel::top("ribbon")
             .frame(egui::Frame::NONE)
-            .show(ctx, |ui| {
+            .show(root, |ui| {
                 let source = Source {
                     registry: &self.registry,
                     state: &self.state,
@@ -107,9 +117,9 @@ impl LoriCADApp {
         }
     }
 
-    pub(super) fn document_tabs(&mut self, ctx: &egui::Context) {
+    pub(super) fn document_tabs(&mut self, root: &mut egui::Ui) {
         let mut event = None;
-        egui::TopBottomPanel::top("document_tabs")
+        egui::Panel::top("document_tabs")
             .frame(
                 egui::Frame::new()
                     .fill(self.theme.colors.tab_strip())
@@ -120,7 +130,7 @@ impl LoriCADApp {
                         bottom: 0,
                     }),
             )
-            .show(ctx, |ui| {
+            .show(root, |ui| {
                 let titles: Vec<String> = self
                     .state
                     .docs
@@ -140,17 +150,27 @@ impl LoriCADApp {
         }
     }
 
-    pub(super) fn status_bar(&mut self, ctx: &egui::Context) {
+    pub(super) fn status_bar(&mut self, root: &mut egui::Ui) {
         let mut toggled = None;
-        egui::TopBottomPanel::bottom("status_bar")
+        egui::Panel::bottom("status_bar")
             .frame(
                 egui::Frame::new()
                     .fill(self.theme.colors.window_bg)
                     .inner_margin(egui::Margin::symmetric(8, 3)),
             )
-            .show(ctx, |ui| {
+            .show(root, |ui| {
                 ui.horizontal(|ui| {
-                    self.status_message(ui);
+                    let opening = self.state.opening.first();
+                    self.status_message(ui, opening.map(|path| path.as_path()));
+                    if let Some(path) = opening {
+                        let stage = self
+                            .state
+                            .io
+                            .open_progress
+                            .get(path)
+                            .and_then(|progress| progress.lock().ok().and_then(|stage| *stage));
+                        self.open_status_progress(ui, stage);
+                    }
                     if self.state.file_work_stalled()
                         && widgets::secondary_button(ui, &self.theme, &t!("Cancel")).clicked()
                     {
@@ -177,11 +197,19 @@ impl LoriCADApp {
     }
 
     /// What the running command asks for, otherwise the last feedback.
-    fn status_message(&self, ui: &mut egui::Ui) {
+    fn status_message(&self, ui: &mut egui::Ui, opening: Option<&Path>) {
         let command_status = self.state.command_status();
         let ready = t!("Ready");
         let said = crate::message_language::shown_message(&self.state);
-        let message = if let Some(status) = &command_status {
+        let opening_label = opening.map(|path| {
+            t!(
+                "Opening %{name}...",
+                name = crate::files::display_name(path)
+            )
+        });
+        let message = if let Some(label) = &opening_label {
+            label.as_ref()
+        } else if let Some(status) = &command_status {
             status.as_str()
         } else if self.state.message.is_empty() {
             ready.as_ref()
@@ -190,7 +218,12 @@ impl LoriCADApp {
         };
         // Leave room for the readout and toggles on the right; a long message
         // is cut short rather than running into them.
-        let room = (ui.available_width() - READOUT_WIDTH - 360.0).max(120.0);
+        let room = ui.available_width() - READOUT_WIDTH - 360.0;
+        let room = if opening.is_some() {
+            (room - 140.0).max(80.0)
+        } else {
+            room.max(120.0)
+        };
         ui.scope(|ui| {
             ui.set_max_width(room);
             ui.add(
@@ -198,6 +231,41 @@ impl LoriCADApp {
                     .truncate(),
             );
         });
+    }
+
+    fn open_status_progress(&self, ui: &mut egui::Ui, stage: Option<loricad_files::LoadProgress>) {
+        use loricad_files::LoadProgress;
+        let colors = &self.theme.colors;
+        if let Some(LoadProgress::Reading { bytes, total }) =
+            stage.filter(|stage| matches!(stage, LoadProgress::Reading { total, .. } if *total > 0))
+        {
+            let fraction = (bytes.min(total) as f32) / (total as f32);
+            ui.add(
+                egui::ProgressBar::new(fraction)
+                    .desired_width(130.0)
+                    .fill(colors.accent)
+                    .show_percentage(),
+            )
+            .on_hover_text(t!("Reading drawing"));
+            return;
+        }
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(130.0, ui.spacing().interact_size.y),
+            egui::Sense::hover(),
+        );
+        let track = rect.shrink2(egui::vec2(0.0, 4.0));
+        let width = track.width() * 0.28;
+        let phase = ui.input(|input| (input.time * 1.8).fract()) as f32;
+        let left = track.left() + (track.width() - width) * phase;
+        let fill = egui::Rect::from_min_size(
+            egui::pos2(left, track.top()),
+            egui::vec2(width, track.height()),
+        );
+        ui.painter().rect_filled(track, 3.0, colors.border);
+        ui.painter().rect_filled(fill, 3.0, colors.accent);
+        response.on_hover_text(t!("Loading drawing"));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(33));
     }
 
     /// Fixed width so the toggles to its left do not jump as the readout

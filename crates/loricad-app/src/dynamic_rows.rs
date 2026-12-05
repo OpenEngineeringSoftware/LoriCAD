@@ -183,7 +183,8 @@ pub fn show(
         let (label_cell, cell) = row_frame(ui, theme, &row.label);
         ui.interact(
             label_cell,
-            ui.id().with(("dynamic_label", row.parameter.0, row.part)),
+            ui.scope_id()
+                .with(("dynamic_label", row.parameter.0, row.part)),
             egui::Sense::hover(),
         )
         .on_hover_text(&row.label);
@@ -194,7 +195,7 @@ pub fn show(
             let text = current
                 .and_then(|i| row.states.get(i))
                 .map_or(&*varies, String::as_str);
-            let id = egui::Id::new(("property_dynamic_states", row.parameter.0));
+            let id = egui::Id::unique(("property_dynamic_states", row.parameter.0));
             if let Some(picked) = cell_combo(ui, theme, id, cell, text, &row.states, current) {
                 edit = Some((row.parameter, 0, picked as f64));
             }
@@ -204,7 +205,7 @@ pub fn show(
             .value
             .map(|v| properties::format(units, unit_of(row), v))
             .unwrap_or_default();
-        let id = egui::Id::new(("property_dynamic", row.parameter.0, row.part));
+        let id = egui::Id::unique(("property_dynamic", row.parameter.0, row.part));
         if let Some(typed) = text_cell(ui, theme, cell, id, &shown) {
             if let Some(v) = properties::parse(units, unit_of(row), &typed) {
                 edit = Some((row.parameter, row.part, v));

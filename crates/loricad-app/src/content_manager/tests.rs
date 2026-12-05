@@ -31,9 +31,10 @@ pub(super) fn frame(win: &mut Window, state: &AppState) -> Vec<Request> {
         )),
         ..Default::default()
     };
-    let _ = ctx.run(input, |ctx| {
+    ctx.run_pass(input, |ctx| {
         requests = win.show(ctx, &theme, &env);
-    });
+    })
+    .drop_without_applying_deltas();
     requests
 }
 

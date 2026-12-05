@@ -23,17 +23,17 @@ fn frame(view: &mut View, ctx: &Context, time: f64, at: Point) -> CanvasOutput {
         ..SnapModes::default()
     };
     let mut result = None;
-    let _ = ctx.run(
+    ctx.run_ui(
         RawInput {
             screen_rect: Some(SCREEN),
             time: Some(time),
             events: vec![Event::PointerMoved(pos)],
             ..RawInput::default()
         },
-        |ctx| {
+        |root| {
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE)
-                .show(ctx, |ui| {
+                .show(root, |ui| {
                     result = Some(view.show(
                         ui,
                         &style(),
@@ -47,7 +47,8 @@ fn frame(view: &mut View, ctx: &Context, time: f64, at: Point) -> CanvasOutput {
                     ));
                 });
         },
-    );
+    )
+    .drop_without_applying_deltas();
     result.expect("the canvas was shown")
 }
 

@@ -74,7 +74,7 @@ fn reveal(ui: &egui::Ui, place: &Place) {
     let Place::Mine(path) = place else {
         return;
     };
-    let seen = egui::Id::new("cm_revealed");
+    let seen = egui::Id::unique("cm_revealed");
     let last: Option<String> = ui.data(|d| d.get_temp(seen));
     if last.as_deref() == Some(path.as_str()) {
         return;
@@ -166,7 +166,7 @@ fn folder_menu(response: &egui::Response, path: &str, actions: &mut Vec<Action>)
                 parent: path.to_owned(),
                 text: String::new(),
             })));
-            ui.close_menu();
+            ui.close();
         }
         if !path.is_empty() {
             if ui.button(t!("Rename")).clicked() {
@@ -174,11 +174,11 @@ fn folder_menu(response: &egui::Response, path: &str, actions: &mut Vec<Action>)
                     path: path.to_owned(),
                     text: folder::name(path).to_owned(),
                 })));
-                ui.close_menu();
+                ui.close();
             }
             if ui.button(t!("Delete (blocks go to the Trash)")).clicked() {
                 actions.push(Action::DeleteFolder(path.to_owned()));
-                ui.close_menu();
+                ui.close();
             }
         }
     });

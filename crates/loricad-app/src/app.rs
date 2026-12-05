@@ -113,6 +113,8 @@ pub struct LoriCADApp {
     state: AppState,
     ribbon: Ribbon,
     ribbon_state: RibbonState,
+    /// The tab that was showing when the Hatch Creation tab opened.
+    tab_before_hatch: Option<&'static str>,
     dock: DockState<PanelTab>,
     /// Where each panel was last docked, for showing a hidden one again.
     places: dock::Places,
@@ -143,6 +145,15 @@ pub struct LoriCADApp {
     file_menu_open: bool,
     /// Whether a newer version exists, once the user has allowed asking.
     updates: crate::updates::Updates,
+}
+
+/// Rename belongs to the focused row, even when another manager is open.
+pub(crate) fn manager_rename_key(ui: &egui::Ui, focused: bool) -> bool {
+    focused
+        && ui.is_enabled()
+        && ui.input_mut(|input| {
+            input.modifiers.is_none() && input.consume_key(egui::Modifiers::NONE, egui::Key::F2)
+        })
 }
 
 impl LoriCADApp {
@@ -200,6 +211,7 @@ impl LoriCADApp {
             state,
             ribbon: ribbon_def::default_ribbon(),
             ribbon_state: RibbonState::default(),
+            tab_before_hatch: None,
             dock,
             places,
             detached,
@@ -251,7 +263,7 @@ impl LoriCADApp {
         if self.state.home
             || self.state.mtext_editing()
             || self.state.modal_open()
-            || ctx.wants_keyboard_input()
+            || ctx.egui_wants_keyboard_input()
             // Enter just after a layer was named: the Layers panel takes it.
             || crate::layer_naming::enter_makes_next(ctx)
         {
@@ -315,7 +327,7 @@ impl LoriCADApp {
             i.raw
                 .dropped_files
                 .iter()
-                .filter_map(|f| f.path.clone())
+                .map(|f| f.path().to_path_buf())
                 .collect()
         });
         if !dropped.is_empty() {
@@ -361,9 +373,10 @@ impl LoriCADApp {
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         // Don't steal keys while the user is typing in a text field.
         if self.state.command_dialogs.aliases.is_some()
+            || self.state.read_only_open().is_some()
             || self.typing_a_name_or_text()
             || !self.state.cmdline.input.is_empty()
-            || ctx.wants_keyboard_input()
+            || ctx.egui_wants_keyboard_input()
         {
             return;
         }

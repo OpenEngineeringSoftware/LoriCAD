@@ -77,7 +77,7 @@ pub fn row(
             let current = name.and_then(|n| names.iter().position(|s| s.to_ascii_lowercase() == n));
             let varies = tr(VARIES);
             let text = current.map_or(&*varies, |i| names[i].as_str());
-            let id = ui.id().with("style_dimension");
+            let id = ui.scope_id().with("style_dimension");
             let picked = cell_combo(ui, theme, id, cell, text, &names, current)?;
             Some(StyleEdit::Dimension(names[picked].clone()))
         }
@@ -92,7 +92,7 @@ pub fn row(
             let current = id_of.and_then(|id| styles.iter().position(|s| s.id == id));
             let varies = tr(VARIES);
             let text = current.map_or(&*varies, |i| names[i].as_str());
-            let id = ui.id().with("style_text");
+            let id = ui.scope_id().with("style_text");
             let picked = cell_combo(ui, theme, id, cell, text, &names, current)?;
             Some(StyleEdit::Text(styles[picked].id))
         }

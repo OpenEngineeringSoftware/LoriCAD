@@ -242,7 +242,7 @@ impl View {
         }
         if let (true, Some(at)) = (response.hovered(), pointer) {
             // The whole notch at once (see `View::show`).
-            let (scroll, pinch) = ui.input(|i| (i.raw_scroll_delta.y, i.zoom_delta()));
+            let (scroll, pinch) = (super::wheel::raw_scroll_y(ui), ui.input(|i| i.zoom_delta()));
             let factor = f64::from((scroll * wheel_rate).exp() * pinch);
             if (factor - 1.0).abs() > 1e-9 {
                 self.zoom_view(&mut vp, &mut edited, rect, at, factor);

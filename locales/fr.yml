@@ -244,6 +244,19 @@
 "Viewport Layers": "Calques de la fenêtre"
 "Light Paper": "Papier clair"
 
+# Hatch Creation (the contextual tab while HATCH runs)
+"Hatch Creation": "Création de hachures"
+"Origin": "Origine"
+"Pick Points": "Choix des points"
+"Set Origin": "Définir l'origine"
+"Finish": "Terminer"
+"Solid fill": "Remplissage plein"
+"Parallel lines, by spacing": "Lignes parallèles, par espacement"
+"All patterns": "Tous les motifs"
+"Filter patterns": "Filtrer les motifs"
+"No pattern has that name.": "Aucun motif ne porte ce nom."
+"Islands": "Îlots"
+
 # Menus, palettes and the status bar (step 3). Texts that are also data
 # (table rows, property names, kinds of object) are marked key!("…") in
 # the code and translated where they are drawn.
@@ -613,6 +626,11 @@
 "Select hatch object": "Sélectionnez les hachures"
 "Press Enter or click to apply the change": "Appuyez sur Entrée ou cliquez pour appliquer la modification"
 "Pick internal point": "Cliquez un point dans la zone à hachurer"
+"Pick another internal point or press Enter to accept the hatch": "Cliquez dans une autre zone ou appuyez sur Entrée pour valider les hachures"
+"Select more objects or press Enter to accept the hatch": "Sélectionnez d'autres objets ou appuyez sur Entrée pour valider les hachures"
+"That area is already part of the hatch.": "Cette zone fait déjà partie des hachures."
+"%{count} object is already part of the hatch.": "%{count} objet fait déjà partie des hachures."
+"%{count} objects are already part of the hatch.": "%{count} objets font déjà partie des hachures."
 
 # Déplacer, copier, miroir, rotation, échelle, étirer, poignées
 "Specify second point of move or <use first point as displacement>": "Spécifiez le deuxième point du déplacement ou <utiliser le premier point comme déplacement>"
@@ -950,7 +968,6 @@
 "Double hatch area": "Hachurer dans les deux sens"
 "Associate the hatch with its boundary": "Associer les hachures à leur contour"
 "Change the settings": "Changez les réglages"
-"Press Enter or click to accept the hatch": "Appuyez sur Entrée ou clic droit pour accepter les hachures"
 "Enter an option <accept>": "Entrez une option <accepter>"
 
 # Blocs dynamiques
@@ -1153,6 +1170,7 @@
 "[PAth]": "Trajectoire"
 "[Pattern]": "Motif"
 "[Percent]": "Pourcentage"
+"[Pick internal point]": "Choix des points"
 "[Pick points]": "choisir des Points"
 "[PLotstyles]": "styles de TRacé"
 "[Points]": "Points"
@@ -1168,6 +1186,14 @@
 "[Reference]": "Référence"
 "[Regapps]": "applications Enregistrées"
 "[Regen]": "réGénérer"
+"[Accept]": "Accepter"
+"[AddGroup]": "ajouter au Groupe"
+"[AllSelected]": "Tous les groupes sélectionnés"
+"[Description]": "Description"
+"[Edit]": "Modifier"
+"[RemoveGroup]": "reTirer du groupe"
+"[Selectable]": "sélectionnaBle"
+"[Ungroup]": "Dissocier"
 "[Remove]": "Supprimer"
 "[Rename]": "Renommer"
 "[Reset]": "Réinitialiser"
@@ -1391,6 +1417,11 @@
 "$DIMTEDIT": "COTEDITEX"
 "$DIMSTYLE": "COTSTYLE, CST, CSTY, DDIM"
 "$-DIMSTYLE": "-COTSTYLE"
+"$GROUP": "GROUPE"
+"$-GROUP": "-GROUPE"
+"$UNGROUP": "DISSOCIERGROUPE"
+"$GROUPEDIT": "MODIFIERGROUPE"
+"$GROUPMANAGER": "GESTIONGROUPES"
 "$BLOCK": "BLOC, B"
 "$-BLOCK": "-BLOC, -B"
 "$WBLOCK": "WBLOC"
@@ -1814,6 +1845,9 @@
 "That is not a block reference.": "Ceci n'est pas une référence de bloc."
 "That block reference has no attributes.": "Cette référence de bloc n'a pas d'attribut."
 "Changed the attribute %{tag}": "Attribut %{tag} modifié"
+"%{count} block reference replaced with %{name}.": "%{count} référence de bloc remplacée par %{name}."
+"%{count} block references replaced with %{name}.": "%{count} références de bloc remplacées par %{name}."
+"Replace with another block": "Remplacer par un autre bloc"
 "Block not found.": "Bloc introuvable."
 "No blocks with attributes.": "Aucun bloc avec attributs."
 "No block references to update.": "Aucune référence de bloc à mettre à jour."
@@ -2396,15 +2430,10 @@
 "While zooming or panning": "Pendant le zoom ou le panoramique"
 "%{count} minutes": "%{count} minutes"
 "1 minute": "1 minute"
-"A click on empty space clears the selection. Drag right to select what is inside a box, left for what it touches.": "Un clic dans le vide désélectionne tout. Cliquer-glisser vers la droite sélectionne ce qui est dans la fenêtre, vers la gauche sélectionne en plus les objets touchés."
 "AutoSnap": "Accrochage aux objets"
 "Autosave": "Sauvegarde automatique"
 "Check for new versions automatically": "Rechercher automatiquement les nouvelles versions"
-"Choose a colour": "Choisir une couleur"
 "Chosen by the system": "Choisi par le système"
-"Click for a window, drag for a lasso": "Clics pour une fenêtre, glisser pour un lasso"
-"Click on empty space, then click again to select by box. Drag to draw a lasso; Space while dragging changes its mode.": "Cliquez dans le vide, puis encore une fois pour sélectionner par fenêtre. Glissez pour tracer un lasso ; Espace pendant le glissé change son mode (sélection  / capture / trajet)."
-"Click to clear": "Clic pour désélectionner"
 "Color theme": "Thème de couleurs"
 "Crosshair": "Réticule"
 "Default": "Par défaut"
@@ -2621,11 +2650,12 @@
 "Windows": "Fenêtres"
 "Dialogs and panels pop out as windows": "Boîtes de dialogue et palettes dans des fenêtres séparées"
 "Dialogs and floating panels open as their own windows, which can be moved to another monitor. Off keeps them inside the main window.": "Les boîtes de dialogue et les palettes flottantes s'ouvrent dans leurs propres fenêtres, qu'on peut déplacer sur un autre écran. Décoché, elles restent dans la fenêtre principale."
+"Not available on Wayland: a window of its own would fall behind the main window. They stay inside it.": "Indisponible sous Wayland : une fenêtre séparée passerait derrière la fenêtre principale. Elles restent dedans."
+"On Wayland, windows of their own run through XWayland, from the next start.": "Sous Wayland, les fenêtres séparées passent par XWayland, à partir du prochain démarrage."
 
 # Boîtes de dialogue (étape 7c) : compléments des Options et de la mise en page
 "Layout paper": "Arrière-plan des présentations"
 "Light, as printed": "Clair, comme à l'impression"
-"Dark, as model space": "Foncé, comme l'onglet Objet"
 "Off-white": "Blanc cassé"
 "Light grey": "Gris clair"
 "Grey": "Gris"
@@ -3241,6 +3271,7 @@
 "step: Save block %{name}": "Enregistrement du bloc %{name}"
 "step: Define attribute": "Définition d'attribut"
 "step: Edit attribute": "Modification d'attribut"
+"step: Replace block": "Remplacement de bloc"
 "step: Edit attributes": "Modification d'attributs"
 "step: Synchronize attributes": "Synchronisation des attributs"
 "step: Insert field": "Insertion d'un champ"
@@ -3638,5 +3669,44 @@
 "Reset Block": "Réinitialiser le bloc"
 "Edit Block In-place": "Modifier le bloc sur place"
 
+# Selection gestures
+"Two clicks": "Deux clics"
+"Press and drag": "Cliquer-glisser"
+"Two clicks or drag": "Deux clics ou glisser"
+"Selection mode (PICKMODE)": "Mode de sélection (PICKMODE)"
+"Clicking empty space clears the selection.": "Un clic dans le vide désélectionne tout."
+"Lasso selection": "Sélection au lasso"
+"Drag to draw a lasso. Two clicks always draw a rectangle.": "Glissez pour tracer un lasso. Deux clics tracent toujours un rectangle."
+"Selection mode: 0 two clicks, 1 drag, 2 both": "Mode de sélection : 0 deux clics, 1 glisser, 2 les deux"
+"Freehand selection while dragging: 0 off, 1 on": "Sélection à main levée en glissant : 0 désactivée, 1 activée"
+
+# Model space background
+"Choose model space background colour": "Choisir la couleur de fond de l'espace objet"
+"Dark paper": "Papier foncé"
+
 # Command Alias Editor
 "$ALIASES": "ALIASES"
+
+# Theme tab
+"Appearance": "Apparence"
+"Crosshair colour": "Couleur du réticule"
+"Model space": "Espace objet"
+"Background": "Arrière-plan"
+"Automatic": "Automatique"
+"Choose the crosshair colour": "Choisir la couleur du réticule"
+
+# Theme tab colours
+"Layouts": "Présentations"
+"Choose a colour": "Choisir une couleur"
+"Selection glow": "Halo de sélection"
+"Hover highlight": "Surbrillance au survol"
+"Window box": "Fenêtre de sélection"
+"Crossing box": "Fenêtre de capture"
+"Snap marker": "Marqueur d'accrochage"
+"Grid, minor lines": "Grille, lignes secondaires"
+"Grid, major lines": "Grille, lignes principales"
+"X axis": "Axe X"
+"Y axis": "Axe Y"
+"May be difficult to see against the background": "Peut être difficile à voir sur ce fond"
+"Click to adjust it.": "Cliquer pour l'ajuster."
+"Click to use the automatic colour.": "Cliquer pour utiliser la couleur automatique."

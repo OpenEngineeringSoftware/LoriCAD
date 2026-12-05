@@ -90,6 +90,8 @@ pub fn show(
                         current: layer.id == document.current_layer(),
                         in_use: in_use.contains(&layer.id),
                         selected: selection.contains(layer.id),
+                        can_rename: selection.single() == Some(layer.id)
+                            && layer.id != LayerId::DEFAULT,
                         targets: selection.targets(layer.id),
                         vp: target.map(|t| t.switch(layer)),
                     },
@@ -154,6 +156,7 @@ struct RowState {
     current: bool,
     in_use: bool,
     selected: bool,
+    can_rename: bool,
     /// The layers a change on this row applies to (see `LayerSelection::targets`).
     targets: Vec<LayerId>,
     /// The layer's VP Freeze switch (`None`: no column).
@@ -173,6 +176,7 @@ fn row(
         current,
         in_use,
         selected,
+        can_rename,
         targets,
         vp,
     } = state;
@@ -195,6 +199,7 @@ fn row(
         Stroke::new(1.0_f32, c.divider),
     );
     if background.clicked() {
+        background.request_focus();
         result.select = true;
     }
     // A right-click anywhere on the visible part of the row, whichever cell
@@ -234,10 +239,14 @@ fn row(
             name = name.on_hover_text(&layer.name);
         }
         if name.clicked() {
+            name.request_focus();
             result.select = true;
         }
-        if name.double_clicked() && layer.id != LayerId::DEFAULT {
+        let rename_key = can_rename
+            && crate::app::manager_rename_key(ui, name.has_focus() || background.has_focus());
+        if rename_key || (name.double_clicked() && layer.id != LayerId::DEFAULT) {
             layer_naming::start(ui.ctx(), layer.id, &layer.name);
+            ui.ctx().request_repaint();
         }
     }
 

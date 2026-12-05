@@ -14,7 +14,7 @@ pub(super) fn title_bar(ui: &mut Ui, cx: &Ctx, panel: &Panel, rect: Rect, open: 
     let expandable = !panel.extra.is_empty();
     let response = ui.interact(
         rect,
-        ui.id().with(("ribbon_title", panel.title, open)),
+        ui.scope_id().with(("ribbon_title", panel.title, open)),
         if expandable {
             Sense::click()
         } else {
@@ -84,6 +84,14 @@ pub(super) fn panel_body(
                             ui.vertical(|ui| rows::show(ui, cx, rows, picks, slots))
                                 .inner
                         }
+                        Column::Slot { id, width } | Column::Stretch { id, width } => {
+                            let grow = matches!(column, Column::Stretch { .. });
+                            let width = if grow { width + cx.spare } else { *width };
+                            let size = vec2(width, LARGE_H);
+                            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                            slots.push((*id, rect.shrink2(vec2(2.0, 1.0))));
+                            None
+                        }
                     };
                     if hit.is_some() {
                         clicked = hit;
@@ -107,7 +115,7 @@ pub(super) fn panel_body(
     if is_open {
         // The flyout covers the title and carries it at its bottom edge.
         let per_row = ((title_rect.width() - 8.0) / FLY_BTN).floor().max(1.0) as usize;
-        let area = egui::Area::new(egui::Id::new(("ribbon_panel_extra", id)))
+        let area = egui::Area::new(egui::Id::unique(("ribbon_panel_extra", id)))
             .order(egui::Order::Foreground)
             .fixed_pos(title_rect.left_top())
             .show(ui.ctx(), |ui| {

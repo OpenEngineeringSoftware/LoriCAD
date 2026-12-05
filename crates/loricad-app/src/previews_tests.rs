@@ -64,9 +64,9 @@ fn a_picture_survives_a_round_trip_through_png_and_stays_small() {
     let png = encode(&picture).unwrap();
     assert!(png.len() < MAX_PNG_BYTES, "{}", png.len());
     let image = decode(&png).unwrap();
-    assert_eq!(image.size, [512, 320]);
+    assert_eq!(image.resolution(), [512, 320]);
     // The first pixel is paper; the picture is the same one that went in.
-    let rgba: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
+    let rgba: Vec<u8> = image.pixels().iter().flat_map(|c| c.to_array()).collect();
     assert_eq!(rgba, picture.rgba);
 }
 

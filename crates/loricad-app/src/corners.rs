@@ -3,8 +3,9 @@
 //! geometry is `fillet`, `chamfer_lines` and `round_polyline` in `loricad_core`.
 
 use loricad_commands::{Answer, Cancelled, Editor, Options, Picked};
+use loricad_core::units::{format_angle, format_length};
 use loricad_core::{
-    chamfer_lines, fillet, join_apart_segments, Chamfer, Entity, EntityId, Joined, Round,
+    chamfer_lines, fillet, join_apart_segments, Chamfer, Entity, EntityId, Joined, Round, Units,
 };
 use loricad_ui::key;
 
@@ -44,8 +45,8 @@ pub fn chamfer_objects(ed: &mut Editor) -> Result<(), Cancelled> {
 }
 
 /// The first prompt, after the current settings: "(Trim mode, Radius =
-/// 10) Select first object".
-fn first_object(kind: Kind, m: &Memory) -> Options<Picked> {
+/// 10.0000) Select first object", the values written in the drawing's units.
+fn first_object(kind: Kind, m: &Memory, units: &Units) -> Options<Picked> {
     let text = match (kind, m.by_angle, m.trim) {
         (Kind::Fillet, _, true) => key!("(Trim mode, Radius = %{radius}) Select first object"),
         (Kind::Fillet, _, false) => {
@@ -64,7 +65,17 @@ fn first_object(kind: Kind, m: &Memory) -> Options<Picked> {
             key!("(No trim mode, Dist1 = %{first}, Dist2 = %{second}) Select first object")
         }
     };
-    let values = [m.radius, m.length, m.angle, m.first, m.second].map(|v| v.to_string());
+    let length = |v: f64| format_length(units, v);
+    // The chamfer angle is an amount from the first line, not a direction:
+    // written like a turn, whatever the base angle.
+    let angle = format_angle(units, m.angle.to_radians() + units.from_display_angle(0.0));
+    let values = [
+        length(m.radius),
+        length(m.length),
+        angle,
+        length(m.first),
+        length(m.second),
+    ];
     let names = ["radius", "length", "angle", "first", "second"];
     let pairs: Vec<(&str, &str)> = names
         .into_iter()
@@ -77,7 +88,8 @@ fn join_corners(ed: &mut Editor, kind: Kind) -> Result<(), Cancelled> {
     let (mut multiple, mut made) = (false, 0_usize);
     loop {
         let m = Memory::read(ed)?;
-        let mut options = first_object(kind, &m);
+        let units = ed.read(|doc| *doc.units())?;
+        let mut options = first_object(kind, &m, &units);
         options = match kind {
             Kind::Fillet => options.keyword("Radius", "R"),
             Kind::Chamfer => options
@@ -805,7 +817,23 @@ mod tests {
         state.cancel();
         state.start_command("Corner", fillet_objects);
         state.settle_command();
-        assert!(state.cmd_prompt().text.contains("Radius = 7"));
+        assert!(state.cmd_prompt().text.contains("Radius = 7.0000)"));
+    }
+
+    #[test]
+    fn the_settings_are_written_in_the_drawings_units() {
+        let mut state = started(&axes(), fillet_objects, &["r", "12.000000000000002"]);
+        state.cancel();
+        state.start_command("Corner", fillet_objects);
+        state.settle_command();
+        assert!(state.cmd_prompt().text.contains("Radius = 12.0000)"));
+        state.cancel();
+        let mut state = started(&axes(), chamfer_objects, &["a", "10", "30.000000001"]);
+        state.cancel();
+        state.start_command("Corner", chamfer_objects);
+        state.settle_command();
+        let text = state.cmd_prompt().text;
+        assert!(text.contains("Length = 10.0000, Angle = 30)"), "{text}");
     }
 
     fn offers(state: &mut AppState, label: &str) -> bool {

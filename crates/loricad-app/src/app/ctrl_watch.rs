@@ -7,8 +7,7 @@ use eframe::egui;
 use super::LoriCADApp;
 
 impl LoriCADApp {
-    /// Esc and Space go to an implied window or lasso under way before
-    /// anything else takes them (see `loricad_canvas::SelectionStyle`).
+    /// Esc and Space go to a selection gesture under way before other tools.
     pub(super) fn watch_keys(&mut self, ctx: &egui::Context) {
         self.watch_ctrl(ctx);
         self.watch_delete(ctx);

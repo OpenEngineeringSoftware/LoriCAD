@@ -85,7 +85,7 @@ impl Preview {
         let (rect, _) = ui.allocate_exact_size(room, egui::Sense::hover());
         match &self.texture {
             Some(texture) => {
-                let size = texture.size_vec2();
+                let size = texture.resolution_vec2();
                 let fit = (room.x / size.x).min(room.y / size.y).min(1.0);
                 let shown = egui::Rect::from_center_size(rect.center(), size * fit);
                 let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));

@@ -87,7 +87,7 @@ pub fn tiles(
 fn library_menu(ui: &mut egui::Ui, info: &BlockInfo, requests: &mut Vec<Request>) {
     if ui.button(t!("Insert")).clicked() {
         requests.push(Request::InsertLibrary(info.id));
-        ui.close_menu();
+        ui.close();
     }
     let favourite = if info.favourite {
         t!("Remove from favourites")
@@ -96,15 +96,15 @@ fn library_menu(ui: &mut egui::Ui, info: &BlockInfo, requests: &mut Vec<Request>
     };
     if ui.button(favourite).clicked() {
         requests.push(Request::Favourite(info.id, !info.favourite));
-        ui.close_menu();
+        ui.close();
     }
     if ui.button(t!("Show in the Content Manager")).clicked() {
         requests.push(Request::ShowInManager(info.id));
-        ui.close_menu();
+        ui.close();
     }
     if ui.button(t!("Export...")).clicked() {
         requests.push(Request::Export(Exported::Library(info.id)));
-        ui.close_menu();
+        ui.close();
     }
 }
 
@@ -118,7 +118,7 @@ fn drawing_menu(
 ) {
     if ui.button(t!("Insert")).clicked() {
         requests.push(Request::Insert(name.to_owned()));
-        ui.close_menu();
+        ui.close();
     }
     if ui.button(t!("Rename")).clicked() {
         palette.status.clear();
@@ -127,19 +127,19 @@ fn drawing_menu(
             text: name.to_owned(),
             focused: false,
         });
-        ui.close_menu();
+        ui.close();
     }
     if ui.button(t!("Edit Block")).clicked() {
         requests.push(Request::Edit(id));
-        ui.close_menu();
+        ui.close();
     }
     if ui.button(t!("Add to library")).clicked() {
         requests.push(Request::AddToLibrary(name.to_owned()));
-        ui.close_menu();
+        ui.close();
     }
     if ui.button(t!("Export...")).clicked() {
         requests.push(Request::Export(Exported::Drawing(name.to_owned())));
-        ui.close_menu();
+        ui.close();
     }
 }
 
@@ -176,7 +176,7 @@ fn name_field(
 }
 
 /// One block: its picture over its name, lit when the pointer is on it.
-fn tile(
+pub(crate) fn tile(
     ui: &mut egui::Ui,
     theme: &Theme,
     size: Size,

@@ -328,7 +328,7 @@ pub fn show(
     for row in &rows {
         let label = tr(row.label);
         let (label_cell, cell) = row_frame(ui, theme, &label);
-        let id = egui::Id::new(("property_schema", row.label));
+        let id = egui::Id::unique(("property_schema", row.label));
         ui.interact(label_cell, id.with("label"), egui::Sense::hover())
             .on_hover_text(label.as_ref());
         match &row.cell {

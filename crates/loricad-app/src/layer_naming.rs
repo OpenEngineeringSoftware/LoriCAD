@@ -1,6 +1,6 @@
 //! Naming layers in the Layers panel. A layer's name turns into a field on a
-//! double-click, on Rename Layer, and as soon as a layer is created, with
-//! the whole name selected so typing replaces it. Enter keeps the name,
+//! double-click, on Rename Layer, on F2 in the selected row, and when a layer
+//! is created. The whole name is selected so typing replaces it. Enter keeps the name,
 //! Escape leaves it. An Enter pressed just after a name was kept with Enter
 //! creates the next layer, so a list of layers is typed as name, Enter,
 //! Enter, name, Enter... Anything else in between (a click, another key)
@@ -16,7 +16,7 @@ use crate::state::AppState;
 /// Under which the panel keeps its state (selection, menu, rows). Fixed,
 /// so the panel is the same docked or in a window of its own.
 pub fn panel_id() -> egui::Id {
-    egui::Id::new("layers_panel")
+    egui::Id::unique("layers_panel")
 }
 
 fn renaming(id: LayerId) -> egui::Id {

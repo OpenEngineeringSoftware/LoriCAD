@@ -10,10 +10,11 @@ fn frame(app: &mut LoriCADApp, ctx: &egui::Context, events: Vec<Event>, time: f6
         time: Some(time),
         ..Default::default()
     };
-    let _ = ctx.run(raw, |ctx| {
+    ctx.run_pass(raw, |ctx| {
         app.mleader_manager_window(ctx);
         app.mleader_style_window(ctx);
-    });
+    })
+    .drop_without_applying_deltas();
 }
 
 fn notes() -> MLeaderStyle {

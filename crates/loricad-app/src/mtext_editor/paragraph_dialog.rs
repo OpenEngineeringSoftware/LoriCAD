@@ -38,7 +38,7 @@ pub fn show(
     editor: &mut MTextEditor,
     now: f64,
 ) -> Option<Rect> {
-    let id = egui::Id::new("mtext_paragraph_draft");
+    let id = egui::Id::unique("mtext_paragraph_draft");
     if !editor.paragraph_dialog {
         ctx.data_mut(|d| d.remove::<Draft>(id));
         return None;
@@ -98,7 +98,7 @@ pub fn show(
     } else {
         ctx.data_mut(|d| d.insert_temp(id, draft));
     }
-    ctx.memory(|m| m.area_rect(egui::Id::new(title.as_ref())))
+    ctx.memory(|m| m.area_rect(egui::Id::unique(title.as_ref())))
 }
 
 fn tab_group(ui: &mut egui::Ui, theme: &Theme, draft: &mut Draft) {
@@ -327,9 +327,10 @@ mod tests {
         let theme = Theme::default();
         theme.apply(ctx);
         let mut rect = None;
-        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+        ctx.run_pass(egui::RawInput::default(), |ctx| {
             rect = show(ctx, &theme, editor, 0.0);
-        });
+        })
+        .drop_without_applying_deltas();
         rect
     }
 

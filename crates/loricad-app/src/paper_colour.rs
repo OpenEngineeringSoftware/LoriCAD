@@ -75,7 +75,7 @@ pub fn settings_group(ui: &mut egui::Ui, theme: &Theme, draft: &mut Settings) {
         ui.horizontal(|ui| {
             let paper = &mut draft.layout_paper;
             ui.radio_value(paper, LayoutPaper::Light, t!("Light, as printed"));
-            ui.radio_value(paper, LayoutPaper::Dark, t!("Dark, as model space"));
+            ui.radio_value(paper, LayoutPaper::Dark, t!("Dark paper"));
         });
         let light = draft.layout_paper == LayoutPaper::Light;
         ui.add_enabled_ui(light, |ui| paper_colour(ui, theme, draft));
@@ -137,7 +137,6 @@ fn swatch(ui: &mut egui::Ui, theme: &Theme, fill: Color32, chosen: bool) -> egui
 }
 
 /// WCAG relative luminance of a colour.
-#[cfg(test)]
 pub fn luminance(c: Color32) -> f64 {
     let channel = |v: u8| {
         let c = f64::from(v) / 255.0;

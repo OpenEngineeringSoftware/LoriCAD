@@ -13,7 +13,7 @@ pub(crate) fn capture(
     clip: Rect,
     paint: impl FnOnce(&Painter),
 ) -> (Vec<ClippedShape>, Vec<TextureHandle>) {
-    let layer = LayerId::new(Order::Background, Id::new("loricad_layer_capture"));
+    let layer = LayerId::new(Order::Background, Id::unique("loricad_layer_capture"));
     let painter = Painter::new(ctx.clone(), layer, clip);
     text_raster::hold_textures();
     paint(&painter);
@@ -34,11 +34,10 @@ pub(crate) struct Tess(Tessellator);
 impl Tess {
     pub fn of(ctx: &Context) -> Self {
         let options = ctx.tessellation_options(|o| *o);
-        let (size, discs) = ctx.fonts(|f| {
-            let atlas = f.texture_atlas();
-            let atlas = atlas.lock();
-            (atlas.size(), atlas.prepared_discs())
-        });
+        // egui 0.38 no longer hands out the font atlas, so the prerasterised
+        // discs (which only speed up and soften small filled circles) are left out.
+        let size = ctx.fonts(|f| f.font_image_resolution());
+        let discs = Vec::new();
         Self(Tessellator::new(
             ctx.pixels_per_point(),
             options,
@@ -56,7 +55,7 @@ pub(crate) fn tessellate(tess: &Tess, shapes: Vec<ClippedShape>) -> Vec<Mesh> {
         .into_iter()
         .filter_map(|p| match p.primitive {
             Primitive::Mesh(mesh) => Some(mesh),
-            Primitive::Callback(_) => None,
+            Primitive::Callback(_) | Primitive::Clear(_) => None,
         })
         .collect()
 }
@@ -108,7 +107,7 @@ mod tests {
         let mut mesh = Mesh::default();
         mesh.vertices.push(vertex);
         mesh.indices.extend([0, 0, 0]);
-        assert!(vertex.pos != vertex.pos, "NaN is not equal to itself");
+        assert!(vertex.pos.x.is_nan(), "the vertex is at NaN");
         assert!(same_triangles(
             [&mesh].into_iter(),
             [&mesh.clone()].into_iter()

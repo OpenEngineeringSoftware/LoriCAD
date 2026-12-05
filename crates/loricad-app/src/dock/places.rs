@@ -77,9 +77,9 @@ fn common(a: NodeIndex, b: NodeIndex) -> NodeIndex {
 /// Where the floating window of `surface` is, and the size of its inside.
 /// The dock leaves that to egui, which keeps it under the window's id.
 pub(super) fn window_rect(ctx: &egui::Context, surface: SurfaceIndex) -> Option<egui::Rect> {
-    let id = egui::Id::from(format!("window {surface:?}"));
+    let id = egui::Id::unique(format!("window {surface:?}"));
     let outside = ctx.memory(|m| m.area_rect(id))?;
-    let mut style = (*ctx.style()).clone();
+    let mut style = (*ctx.global_style()).clone();
     super::drag::floating_frame(&mut style);
     let frame = egui::Frame::window(&style);
     let inside = outside.size() - frame.total_margin().sum();
@@ -87,14 +87,22 @@ pub(super) fn window_rect(ctx: &egui::Context, surface: SurfaceIndex) -> Option<
         .then(|| egui::Rect::from_min_size(outside.min, inside))
 }
 
+/// What the dock's floating window adds around its inside: egui sizes a window
+/// by its outside, frame and stroke included (before egui 0.38, by its inside).
+fn frame_size() -> egui::Vec2 {
+    let mut style = egui::Style::default();
+    super::drag::floating_frame(&mut style);
+    egui::Frame::window(&style).total_margin().sum()
+}
+
 /// Show `panel` in a window floating over the drawing, at `at` (in points)
-/// and `size` (in points).
+/// and with an inside of `size` (in points).
 pub fn float_at(dock: &mut DockState<PanelTab>, panel: PanelTab, at: [f32; 2], size: [f32; 2]) {
     let surface = dock.add_window(vec![panel]);
     if let Some(window) = dock.get_window_state_mut(surface) {
         window
             .set_position(egui::pos2(at[0], at[1]))
-            .set_size(egui::vec2(size[0], size[1]));
+            .set_size(egui::vec2(size[0], size[1]) + frame_size());
     }
 }
 
@@ -103,7 +111,7 @@ fn place_of(
     panel: PanelTab,
     ctx: Option<&egui::Context>,
 ) -> Option<Place> {
-    let (surface, node, tab) = dock.find_tab(&panel)?;
+    let egui_dock::TabPath { surface, node, tab } = dock.find_tab(&panel)?;
     let tree = &dock[surface];
     let tabs = tree[node].tabs()?;
     if tabs.len() > 1 {
@@ -123,10 +131,10 @@ fn place_of(
     };
     let first = node == parent.left();
     let (side, share) = match &tree[parent] {
-        Node::Horizontal { fraction, .. } if first => (Side::Left, *fraction),
-        Node::Horizontal { fraction, .. } => (Side::Right, *fraction),
-        Node::Vertical { fraction, .. } if first => (Side::Above, *fraction),
-        Node::Vertical { fraction, .. } => (Side::Below, *fraction),
+        Node::Horizontal(egui_dock::SplitNode { fraction, .. }) if first => (Side::Left, *fraction),
+        Node::Horizontal(egui_dock::SplitNode { fraction, .. }) => (Side::Right, *fraction),
+        Node::Vertical(egui_dock::SplitNode { fraction, .. }) if first => (Side::Above, *fraction),
+        Node::Vertical(egui_dock::SplitNode { fraction, .. }) => (Side::Below, *fraction),
         _ => return None,
     };
     let other = match first {
@@ -162,7 +170,7 @@ impl Places {
     pub(super) fn restore(&self, dock: &mut DockState<PanelTab>, panel: PanelTab) -> bool {
         let open = |dock: &DockState<PanelTab>, beside: &[PanelTab]| -> Vec<_> {
             let found = beside.iter().filter_map(|p| dock.find_tab(p));
-            found.map(|(surface, node, _)| (surface, node)).collect()
+            found.map(|p| (p.surface, p.node)).collect()
         };
         match self.0.get(&panel) {
             Some(Place::Tab { beside, index }) => {
@@ -171,7 +179,7 @@ impl Places {
                 };
                 let strip = &mut dock[surface][node];
                 strip.insert_tab(TabIndex((*index).min(strip.tabs_count())), panel);
-                dock.set_focused_node_and_surface((surface, node));
+                dock.set_focused_node_and_surface(egui_dock::NodePath::new(surface, node));
             }
             Some(Place::Split {
                 beside,
@@ -187,7 +195,12 @@ impl Places {
                 let together = found.iter().filter(|(s, _)| *s == surface);
                 let node = together.fold(first, |all, (_, node)| common(all, *node));
                 let share = share.clamp(0.02, 0.98);
-                dock.split((surface, node), side.split(), share, Node::leaf(panel));
+                dock.split(
+                    egui_dock::NodePath::new(surface, node),
+                    side.split(),
+                    share,
+                    Node::leaf(panel),
+                );
             }
             Some(Place::Window { at, size }) => float_at(dock, panel, *at, *size),
             // The app puts these back, in their own window or floating (see
@@ -237,8 +250,8 @@ mod tests {
     }
 
     fn node_of(dock: &DockState<PanelTab>, panel: PanelTab) -> (SurfaceIndex, NodeIndex) {
-        let (surface, node, _) = dock.find_tab(&panel).unwrap();
-        (surface, node)
+        let p = dock.find_tab(&panel).unwrap();
+        (p.surface, p.node)
     }
 
     /// The default layout with `panel` taken out and docked again by `dock_it`.
@@ -301,13 +314,13 @@ mod tests {
         });
         toggle(&mut dock, &mut places, PanelTab::Properties);
         toggle(&mut dock, &mut places, PanelTab::Properties);
-        let (_, node, tab) = dock.find_tab(&PanelTab::Properties).unwrap();
+        let egui_dock::TabPath { node, tab, .. } = dock.find_tab(&PanelTab::Properties).unwrap();
         assert_eq!(node, node_of(&dock, PanelTab::Layers).1);
         assert_eq!(tab, TabIndex(0));
         // The strip's last tab comes back last, and in front.
         toggle(&mut dock, &mut places, PanelTab::Layers);
         toggle(&mut dock, &mut places, PanelTab::Layers);
-        let (_, node, tab) = dock.find_tab(&PanelTab::Layers).unwrap();
+        let egui_dock::TabPath { node, tab, .. } = dock.find_tab(&PanelTab::Layers).unwrap();
         assert_eq!(node, node_of(&dock, PanelTab::Properties).1);
         assert_eq!(tab, TabIndex(1));
     }

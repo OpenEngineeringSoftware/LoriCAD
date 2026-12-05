@@ -112,10 +112,10 @@ impl Rig {
             ..RawInput::default()
         };
         let (view, style) = (&mut self.view, &self.style);
-        let out = self.ctx.run(input, |ctx| {
+        let mut out = self.ctx.run_ui(input, |root| {
             egui::CentralPanel::default()
                 .frame(egui::Frame::new())
-                .show(ctx, |ui| {
+                .show(root, |ui| {
                     view.show(
                         ui,
                         style,
@@ -129,6 +129,7 @@ impl Rig {
                     );
                 });
         });
+        out.textures_delta.clear();
         let mut triangles = Vec::new();
         for m in self.ctx.tessellate(out.shapes, 1.0) {
             let Primitive::Mesh(mesh) = m.primitive else {

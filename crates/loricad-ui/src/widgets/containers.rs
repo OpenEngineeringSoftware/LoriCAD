@@ -32,23 +32,24 @@ pub fn dialog<R>(
         .fill(c.panel_bg)
         .stroke(Stroke::new(1.0_f32, c.border))
         .corner_radius(CornerRadius::same(radius))
-        .shadow(ctx.style().visuals.window_shadow);
+        .shadow(ctx.global_style().visuals.window_shadow);
     let header_height = 36.0;
     let mut close = false;
     let mut close_rect = Rect::NOTHING;
     let mut header_rect = Rect::NOTHING;
 
-    let window_id = egui::Id::new(title);
+    let window_id = egui::Id::unique(title);
     let layer_id = egui::LayerId::new(egui::Order::Middle, window_id);
     let was_visible = ctx.memory(|memory| memory.areas().visible_last_frame(&layer_id));
     let mut window = egui::Window::new(title)
+        .id(window_id)
         .title_bar(false)
         .frame(frame)
         .resizable(false)
         .collapsible(false);
     // Its size as last laid out, and the size it was last centered by.
-    let size_id = egui::Id::new(("dialog_size", title));
-    let centered_id = egui::Id::new(("dialog_centered_by", title));
+    let size_id = egui::Id::unique(("dialog_size", title));
+    let centered_id = egui::Id::unique(("dialog_centered_by", title));
     let known = ctx.data(|d| d.get_temp::<egui::Vec2>(size_id));
     let centered_by = ctx.data(|d| d.get_temp::<egui::Vec2>(centered_id));
     // Positions are remembered by title, so override the old one whenever a
@@ -56,11 +57,11 @@ pub fn dialog<R>(
     // is the size it turned out to be (the first guess is corrected by the
     // frame that lays it out). `current_pos` (not an anchor) keeps it
     // draggable once it has settled.
-    let settled_id = egui::Id::new(("dialog_settled", title));
+    let settled_id = egui::Id::unique(("dialog_settled", title));
     let settled = was_visible && ctx.data(|d| d.get_temp::<bool>(settled_id)) == Some(true);
     if !settled {
         let size = known.unwrap_or(egui::vec2(width, 400.0));
-        window = window.current_pos(ctx.screen_rect().center() - size / 2.0);
+        window = window.current_pos(ctx.content_rect().center() - size / 2.0);
         ctx.data_mut(|d| {
             d.insert_temp(centered_id, size);
             d.insert_temp(settled_id, was_visible && known == centered_by);
@@ -139,13 +140,11 @@ pub fn dialog<R>(
     // Where the header and its close button ended up, for the tests below.
     ctx.data_mut(|d| {
         d.insert_temp(
-            egui::Id::new(("dialog_geometry", title)),
+            egui::Id::unique(("dialog_geometry", title)),
             (header_rect, close_rect),
         );
     });
-    if close
-        || (ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !ctx.memory(|m| m.any_popup_open()))
-    {
+    if close || (ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !ctx.any_popup_open()) {
         *open = false;
     }
     result
@@ -325,17 +324,20 @@ mod tests {
                 )),
                 ..Default::default()
             };
-            let _ = ctx.run(raw, |ctx| {
+            ctx.run_pass(raw, |ctx| {
                 dialog(ctx, &theme, "Test dialog", &mut open, declared, |ui| {
                     ui.allocate_space(egui::vec2(content, 20.0));
                 });
-            });
+            })
+            .drop_without_applying_deltas();
         }
         let window = ctx
-            .memory(|m| m.area_rect(egui::Id::new("Test dialog")))
+            .memory(|m| m.area_rect(egui::Id::unique("Test dialog")))
             .expect("the dialog was shown");
         let (header, close) = ctx
-            .data(|d| d.get_temp::<(Rect, Rect)>(egui::Id::new(("dialog_geometry", "Test dialog"))))
+            .data(|d| {
+                d.get_temp::<(Rect, Rect)>(egui::Id::unique(("dialog_geometry", "Test dialog")))
+            })
             .expect("the dialog says where its header is");
         (window, header, close)
     }
@@ -379,12 +381,13 @@ mod tests {
             ..Default::default()
         };
         let mut open = true;
-        let _ = ctx.run(raw, |ctx| {
+        ctx.run_pass(raw, |ctx| {
             dialog(ctx, theme, "Test dialog", &mut open, 420.0, |ui| {
                 ui.allocate_space(egui::vec2(100.0, content));
             });
-        });
-        ctx.memory(|m| m.area_rect(egui::Id::new("Test dialog")))
+        })
+        .drop_without_applying_deltas();
+        ctx.memory(|m| m.area_rect(egui::Id::unique("Test dialog")))
             .expect("the dialog was shown")
             .top()
     }
@@ -413,7 +416,7 @@ mod tests {
             top_with_height(&ctx, &theme, 200.0);
         }
         let window = ctx
-            .memory(|m| m.area_rect(egui::Id::new("Test dialog")))
+            .memory(|m| m.area_rect(egui::Id::unique("Test dialog")))
             .expect("the dialog was shown");
         assert!((window.center().x - 800.0).abs() < 2.0, "{window:?}");
         assert!((window.center().y - 500.0).abs() < 2.0, "{window:?}");

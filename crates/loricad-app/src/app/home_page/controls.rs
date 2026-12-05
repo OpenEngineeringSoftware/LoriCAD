@@ -32,7 +32,7 @@ pub(super) fn entry_controls(
     let menu = menu::popup_at(
         ui,
         theme,
-        ui.id().with("context"),
+        ui.scope_id().with("context"),
         response.secondary_clicked(),
         egui::Rect::from_min_size(at, egui::Vec2::ZERO),
         MENU_WIDTH,
@@ -78,9 +78,14 @@ pub(super) fn entry_controls(
         true,
     )
     .on_hover_text(&*rust_i18n::t!("More actions"));
-    let menu = menu::popup(ui, theme, ui.id().with("more"), &more, MENU_WIDTH, |ui| {
-        menu_items(ui, theme, entry, pinned_full)
-    });
+    let menu = menu::popup(
+        ui,
+        theme,
+        ui.scope_id().with("more"),
+        &more,
+        MENU_WIDTH,
+        |ui| menu_items(ui, theme, entry, pinned_full),
+    );
     if menu.is_some() {
         *pick = menu;
     }
@@ -102,7 +107,7 @@ pub(super) fn icon_button(
     } else {
         egui::Sense::hover()
     };
-    let response = ui.interact(rect, ui.id().with(icon), sense);
+    let response = ui.interact(rect, ui.scope_id().with(icon), sense);
     if enabled && (response.hovered() || on) {
         ui.painter().rect_filled(rect, 4.0, c.hover);
     }

@@ -173,10 +173,10 @@ fn run(scenario: &Scenario) -> Timings {
             ..Default::default()
         };
         let start = Instant::now();
-        let output = ctx.run(input, |ctx| {
+        let mut output = ctx.run_ui(input, |root| {
             egui::CentralPanel::default()
                 .frame(egui::Frame::new())
-                .show(ctx, |ui| {
+                .show(root, |ui| {
                     view.show(
                         ui,
                         &style,
@@ -187,6 +187,7 @@ fn run(scenario: &Scenario) -> Timings {
                     );
                 });
         });
+        output.textures_delta.clear();
         let run_time = start.elapsed();
         let start = Instant::now();
         let meshes = ctx.tessellate(output.shapes, output.pixels_per_point);

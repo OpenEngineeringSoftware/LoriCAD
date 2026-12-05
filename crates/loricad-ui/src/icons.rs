@@ -99,6 +99,8 @@ icons! {
     RASTER_SCALE = '\u{e115}';
     RASTER_TRANSPARENCY = '\u{e5a0}';
     BLOCK_SAVE = '\u{e150}';
+    /// Back to the default colour, beside a colour setting.
+    COLOUR_RESET = '\u{e14b}';
     COMBO_ARROW = '\u{e071}';
     COMMAND_LINE_COLLAPSE = '\u{e071}';
     COMMAND_LINE_EXPAND = '\u{e073}';
@@ -122,6 +124,7 @@ icons! {
     CONTEXT_VIEW_PANEL_PROPERTIES = '\u{e299}';
     CONTEXT_VIEW_ZOOM_EXTENTS = '\u{e1b5}';
     DIALOG_CLOSE = '\u{e1b1}';
+    DIALOG_WARNING = '\u{e192}';
     DIM_ALIGNED = '\u{e1c3}';
     DIM_ANGULAR = '\u{e4f1}';
     DIM_ARC = '\u{e4b4}';
@@ -221,6 +224,13 @@ icons! {
     GROUP_MANAGER = '\u{e10b}';
     GROUP_SELECTION = '\u{e201}';
     GROUP_UNGROUP = '\u{e46b}';
+    /// A tick: the hatch is accepted.
+    HATCH_FINISH = '\u{e070}';
+    /// Lucide's dot: a point picked inside the area.
+    HATCH_PICK_POINTS = '\u{e453}';
+    HATCH_SELECT = '\u{e1c2}';
+    /// The CCS axes: where the pattern starts.
+    HATCH_SET_ORIGIN = '\u{e2fd}';
     HOME_MORE = '\u{e0ba}';
     HOME_PIN = '\u{e258}';
     HOME_TEMPLATE = '\u{e206}';

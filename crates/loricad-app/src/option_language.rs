@@ -30,13 +30,34 @@ fn option_in(keyword: &Keyword, locale: &str) -> CmdOption {
             let key = shortcut(&label);
             (label, key)
         }
-        None => (keyword.label.clone(), keyword.key.clone()),
+        None => (
+            english_label(&keyword.label, &keyword.key),
+            keyword.key.clone(),
+        ),
     };
     CmdOption {
         label: label.into(),
         key: key.into(),
         value: keyword.label.clone().into(),
         english_key: keyword.key.clone().into(),
+    }
+}
+
+/// An English option as shown, with its shortcut in capitals where it is in
+/// the word, as AutoCAD writes it: "Style" with T reads "sTyle", "Select
+/// objects" with SE "SElect objects". A label that already shows its
+/// shortcut, or does not contain it, stays as written.
+fn english_label(label: &str, key: &str) -> String {
+    if key.is_empty() || label.contains(key) {
+        return label.to_string();
+    }
+    let lower = label.to_lowercase();
+    match lower.find(&key.to_lowercase()) {
+        Some(at) if lower.len() == label.len() => {
+            let end = at + key.len();
+            format!("{}{}{}", &lower[..at], key, &label[end..])
+        }
+        _ => label.to_string(),
     }
 }
 

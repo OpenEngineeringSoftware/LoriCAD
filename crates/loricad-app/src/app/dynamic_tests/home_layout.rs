@@ -26,9 +26,9 @@ fn run_at(app: &mut LoriCADApp, size: Vec2, scale: f32) -> (f32, f32) {
         sized_frame(app, &ctx, Vec::new(), t + i as f64 * 0.01, size);
     }
     let width = ctx
-        .data(|d| d.get_temp::<f32>(egui::Id::new("home_content_width")))
+        .data(|d| d.get_temp::<f32>(egui::Id::unique("home_content_width")))
         .unwrap_or(f32::MAX);
-    (width, ctx.used_rect().height())
+    (width, ctx.globally_used_rect().height())
 }
 
 #[test]

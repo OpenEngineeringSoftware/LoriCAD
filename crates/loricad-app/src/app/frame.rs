@@ -10,7 +10,8 @@ impl eframe::App for LoriCADApp {
         self.capture_dynamic_keys(ctx, input);
     }
 
-    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+    fn ui(&mut self, root: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let ctx = &root.ctx().clone();
         self.apply_layout_request(ctx);
         if !self.io_waker_set {
             // A finished file job wakes the window to collect it.
@@ -22,6 +23,7 @@ impl eframe::App for LoriCADApp {
         self.state.report_picker_problem();
         self.tick_updates(ctx);
         self.state.pump_command();
+        self.state.feed_hatch_steps();
         self.update_automation(ctx);
         self.state.sync_mtext_editor();
         self.state.sync_xref_load();
@@ -29,10 +31,10 @@ impl eframe::App for LoriCADApp {
         self.file_menu_shortcut(ctx);
         self.route_typing_to_command_line(ctx);
         self.handle_shortcuts(ctx);
-        self.ribbon(ctx);
-        self.document_tabs(ctx);
-        self.status_bar(ctx);
-        self.panels(ctx);
+        self.ribbon(root);
+        self.document_tabs(root);
+        self.status_bar(root);
+        self.panels(root);
         self.snap_menu(ctx);
         self.context_menu(ctx);
         self.tool_windows(ctx);
@@ -43,7 +45,13 @@ impl eframe::App for LoriCADApp {
             }
         }
         self.confirm_dialog(ctx);
-        self.large_open_dialog(ctx);
+        if self.state.confirm.is_none() {
+            if self.state.read_only_open().is_some() {
+                self.read_only_open_dialog(ctx);
+            } else {
+                self.large_open_dialog(ctx);
+            }
+        }
         self.block_close_dialog(ctx);
         self.consent_dialog(ctx);
         self.autosave_when_due(ctx);

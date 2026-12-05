@@ -74,6 +74,7 @@ fn icon_of(panel: &Panel) -> char {
                 Cell::Split(split) | Cell::IconSplit(split) => split.items.first(),
                 Cell::Slot { .. } => None,
             }),
+            Column::Slot { .. } | Column::Stretch { .. } => None,
         };
         if let Some(item) = item {
             return item.icon;
@@ -156,7 +157,7 @@ fn flyout(
 ) {
     let c = &cx.theme.colors;
     let inside = (id.0 + IN_FLYOUT, id.1);
-    let area = egui::Area::new(egui::Id::new(("ribbon_collapsed", id)))
+    let area = egui::Area::new(egui::Id::unique(("ribbon_collapsed", id)))
         .order(egui::Order::Foreground)
         .fixed_pos(button.left_bottom())
         .show(ui.ctx(), |ui| {
@@ -179,7 +180,7 @@ fn flyout(
     }
     // The flyout of an expandable panel inside it, and a list a control in it
     // has open, reach outside it without ending it.
-    let reaching = state.open_panel == Some(inside) || ui.memory(|m| m.any_popup_open());
+    let reaching = state.open_panel == Some(inside) || ui.ctx().any_popup_open();
     let pressed_outside = ui.input(|i| {
         i.pointer.any_pressed()
             && i.pointer

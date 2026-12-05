@@ -115,7 +115,7 @@ impl LayerCache {
 
 impl Bitmap {
     pub(super) fn bytes(&self) -> usize {
-        let [w, h] = self.texture.size();
+        let [w, h] = self.texture.resolution();
         w * h * 4
     }
 

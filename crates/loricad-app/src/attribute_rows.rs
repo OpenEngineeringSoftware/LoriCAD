@@ -96,7 +96,7 @@ pub fn show(ui: &mut Ui, theme: &Theme, rows: &[Row]) -> Option<(String, String)
         let (label_cell, cell) = row_frame(ui, theme, &row.tag);
         ui.interact(
             label_cell,
-            ui.id().with(("attribute_label", &row.tag)),
+            ui.scope_id().with(("attribute_label", &row.tag)),
             egui::Sense::hover(),
         )
         .on_hover_text(&row.tag);
@@ -110,7 +110,7 @@ pub fn show(ui: &mut Ui, theme: &Theme, rows: &[Row]) -> Option<(String, String)
             );
             continue;
         }
-        let id = egui::Id::new(("property_attribute", &row.tag));
+        let id = egui::Id::unique(("property_attribute", &row.tag));
         let shown = row.value.as_deref().unwrap_or_default();
         if let Some(committed) = text_cell(ui, theme, cell, id, shown) {
             edit = Some((row.tag.clone(), committed));

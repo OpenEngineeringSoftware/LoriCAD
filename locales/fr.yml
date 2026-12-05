@@ -613,6 +613,11 @@
 "Select hatch object": "Sélectionnez les hachures"
 "Press Enter or click to apply the change": "Appuyez sur Entrée ou cliquez pour appliquer la modification"
 "Pick internal point": "Cliquez un point dans la zone à hachurer"
+"Pick another internal point or press Enter to accept the hatch": "Cliquez dans une autre zone ou appuyez sur Entrée pour valider les hachures"
+"Select more objects or press Enter to accept the hatch": "Sélectionnez d'autres objets ou appuyez sur Entrée pour valider les hachures"
+"That area is already part of the hatch.": "Cette zone fait déjà partie des hachures."
+"%{count} object is already part of the hatch.": "%{count} objet fait déjà partie des hachures."
+"%{count} objects are already part of the hatch.": "%{count} objets font déjà partie des hachures."
 
 # Déplacer, copier, miroir, rotation, échelle, étirer, poignées
 "Specify second point of move or <use first point as displacement>": "Spécifiez le deuxième point du déplacement ou <utiliser le premier point comme déplacement>"
@@ -950,7 +955,6 @@
 "Double hatch area": "Hachurer dans les deux sens"
 "Associate the hatch with its boundary": "Associer les hachures à leur contour"
 "Change the settings": "Changez les réglages"
-"Press Enter or click to accept the hatch": "Appuyez sur Entrée ou clic droit pour accepter les hachures"
 "Enter an option <accept>": "Entrez une option <accepter>"
 
 # Blocs dynamiques
@@ -1153,6 +1157,7 @@
 "[PAth]": "Trajectoire"
 "[Pattern]": "Motif"
 "[Percent]": "Pourcentage"
+"[Pick internal point]": "Choix des points"
 "[Pick points]": "choisir des Points"
 "[PLotstyles]": "styles de TRacé"
 "[Points]": "Points"

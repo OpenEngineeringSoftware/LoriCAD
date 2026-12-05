@@ -72,6 +72,7 @@ Also: Override and Compare in the style manager, the angle between two lines as 
 ## Hatches
 
 - Gap tolerance, Draw boundary, separate hatches, retained boundaries, exact arcs in traced loops.
+- HATCH: Remove Boundaries (taking out an area other than the last one, which Undo does) and the Hatch Creation ribbon tab (issue #330). Several areas in one command were tried by hand on Windows (French interface) and on Linux (Arch, Wayland; French and English). Checks still owed: German and Italian have no text for the new prompts and messages, which show in English.
 - Reassociate, Recreate Boundary, loop grips, writing associations to DXF, remapping on copy, `PICKSTYLE` selection.
 - Gradients drawn (see the plan below), transparency, background colour.
 - The rest of `acad.pat`/`acadiso.pat` and loading user `.pat` files.

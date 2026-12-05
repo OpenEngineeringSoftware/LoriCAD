@@ -117,6 +117,7 @@ mod file_io;
 mod files;
 mod frame_readout;
 mod grips;
+mod hatch_areas;
 mod hatch_cmd;
 mod hatch_edit;
 mod hatch_memory;

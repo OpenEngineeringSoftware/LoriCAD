@@ -21,6 +21,7 @@ const COVERED: &[&str] = &[
     "crates/loricad-app/src/app/attribute_editor_dialog.rs",
     "crates/loricad-app/src/app/attribute_values_dialog.rs",
     "crates/loricad-app/src/app/block_dialog.rs",
+    "crates/loricad-app/src/app/block_save_as_dialog.rs",
     "crates/loricad-app/src/app/consent_dialog.rs",
     "crates/loricad-app/src/app/dim_manager.rs",
     "crates/loricad-app/src/app/dim_style_dialog.rs",

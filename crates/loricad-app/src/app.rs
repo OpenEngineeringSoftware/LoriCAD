@@ -10,6 +10,7 @@ mod attribute_values_dialog;
 mod automation_update;
 mod badge;
 mod block_dialog;
+mod block_save_as_dialog;
 mod blocks_panel;
 mod chrome;
 mod command_line;

@@ -10,6 +10,7 @@ const MARKED: &[&str] = &[
     "app/attribute_editor_dialog",
     "app/attribute_editor_table",
     "app/block_dialog",
+    "app/block_save_as_dialog",
     "app/consent_dialog",
     "app/dim_manager",
     "app/dim_style_dialog",

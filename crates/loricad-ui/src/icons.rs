@@ -99,6 +99,8 @@ icons! {
     RASTER_SCALE = '\u{e115}';
     RASTER_TRANSPARENCY = '\u{e5a0}';
     BLOCK_SAVE = '\u{e150}';
+    BLOCK_SAVE_AS = '\u{e413}';
+    BLOCK_RENAME = '\u{e1f8}';
     /// Back to the default colour, beside a colour setting.
     COLOUR_RESET = '\u{e14b}';
     COMBO_ARROW = '\u{e071}';

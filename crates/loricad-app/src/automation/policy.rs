@@ -214,6 +214,7 @@ pub const TABLE: &[(&str, AutomationPolicy, CommandEffect)] = &[
     ("block.reset", InteractiveInApp, Mutation),
     ("block.edit", Denied, Lifecycle),
     ("block.save", Denied, Lifecycle),
+    ("block.save_as", Denied, Lifecycle),
     ("block.close", Denied, Lifecycle),
     // Layouts: they change which space the user is in, or the sheet.
     ("layout.mspace", Denied, Ui),

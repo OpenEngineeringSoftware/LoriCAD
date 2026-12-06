@@ -35,6 +35,8 @@ pub enum SlotEdit {
     Attr(AttrEdit),
     /// A change made in the Hatch Creation tab.
     Hatch(crate::hatch_tab::HatchTabEdit),
+    /// The Block Editor's Block panel: the block's name or unit.
+    Block(crate::block_editor_ribbon::BlockPanelEdit),
 }
 
 impl AppState {
@@ -46,6 +48,7 @@ impl AppState {
             }
             SlotEdit::Attr(edit) => self.set_attrs(&edit, None),
             SlotEdit::Hatch(edit) => self.hatch_tab(edit),
+            SlotEdit::Block(edit) => self.apply_block_panel_edit(edit),
         }
     }
 }
@@ -89,6 +92,10 @@ pub fn show(
             ),
             COLOR_LIST | LINEWEIGHT_LIST | LINETYPE_LIST => {
                 property_list(&mut child, theme, id, slot, document, &selected).map(SlotEdit::Attr)
+            }
+            crate::ribbon_def::BLOCK_NAME | crate::ribbon_def::BLOCK_UNIT => {
+                crate::block_editor_ribbon::slot(&mut child, theme, id, slot, state)
+                    .map(SlotEdit::Block)
             }
             _ => crate::hatch_tab_ui::show(&mut child, theme, id, slot, state).map(SlotEdit::Hatch),
         };

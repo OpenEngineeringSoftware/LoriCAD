@@ -36,6 +36,11 @@ pub fn commands() -> Vec<Command<AppState>> {
         editor!("block.create", "Create Block", "BLOCK", define_block_dialog),
         editor!("block.create_line", "-BLOCK", "-BLOCK", define_block),
         // INSERT opens the Blocks palette; -INSERT asks on the command line.
+        // BSAVEAS (`block_save_as.rs`), beside BSAVE in the Block Editor.
+        Command::new("block.save_as", "Save Block As", |s: &mut AppState| {
+            s.bsave_as()
+        })
+        .when(AppState::can_bsave_as),
         Command::new("block.palette", "Blocks", |s: &mut AppState| {
             s.layout_request = Some(LayoutRequest::Show(PanelTab::Blocks));
         })

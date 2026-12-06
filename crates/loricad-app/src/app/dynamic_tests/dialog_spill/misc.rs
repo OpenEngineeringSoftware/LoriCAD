@@ -79,6 +79,19 @@ fn the_save_block_changes_question_keeps_to_its_width() {
 }
 
 #[test]
+fn save_block_as_keeps_to_its_width() {
+    let mut app = app();
+    app.state = crate::attribute_flow_tests::tag_block(&[]);
+    app.state.select_all();
+    app.state.bedit();
+    app.state.bsave_as();
+    if let Some(edit) = app.state.docs[app.state.active].block_edit.as_mut() {
+        edit.save_as = Some("A rather long block name that someone typed in".to_owned());
+    }
+    keeps_to_its_width(&mut app, "Save Block As");
+}
+
+#[test]
 fn edit_attributes_keeps_to_its_width() {
     let mut app = app();
     app.state = crate::attribute_flow_tests::tag_block(&[]);

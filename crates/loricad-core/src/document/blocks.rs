@@ -173,6 +173,11 @@ impl Document {
             }
             doc.current_layer = LayerId::DEFAULT;
         }
+        // As in AutoCAD, the insert unit there is the block's own: BSAVE
+        // reads it back as the block's unit.
+        let mut units = *doc.units();
+        units.insert = block.unit;
+        doc.set_units(units);
         // The schema moves with the geometry, to the origin.
         doc.block_editor_dynamic = block
             .dynamic

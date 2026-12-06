@@ -243,6 +243,7 @@ pub const ALIASES: &[(&str, &str, &str)] = &[
     ("XC", "XCLIP", "xref.clip"),
     ("-XCLIP", "XCLIP", "xref.clip"),
     ("BSAVE", "BSAVE", "block.save"),
+    ("BSAVEAS", "BSAVEAS", "block.save_as"),
     ("PARAM", "BPARAMETER", "block.parameter"),
     ("BPARAMETER", "BPARAMETER", "block.parameter"),
     ("BACTION", "BACTION", "block.action"),

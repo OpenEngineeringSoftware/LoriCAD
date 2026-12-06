@@ -133,6 +133,8 @@ mod tests {
         "block_dialog_cmd",
         "block_editor",
         "block_replace",
+        "block_editor_ribbon",
+        "block_save_as",
         "canvas_style",
         "clipboard",
         "cmdline",

@@ -11,12 +11,14 @@ use loricad_ui::ribbon::{Column, Item, Panel, Ribbon, Tab};
 
 use crate::state::AppState;
 
+mod block_editor;
 mod hatch;
 mod home;
 mod layout;
 mod raster;
 mod view;
 
+pub use block_editor::{BLOCK_NAME, BLOCK_UNIT};
 pub use hatch::{commands as hatch_commands, tab_after_hatch, with_hatch_tab};
 pub use hatch::{
     has_hatch_tab, OPTIONS as HATCH_OPTIONS, PATTERN_GALLERY, PROPERTIES as HATCH_PROPERTIES,
@@ -81,7 +83,7 @@ pub fn ribbon_for(context: RibbonContext) -> Ribbon {
     match context {
         RibbonContext::Normal => {}
         RibbonContext::Layout => tabs.push(layout::layout()),
-        RibbonContext::BlockEditor => tabs.push(block_editor()),
+        RibbonContext::BlockEditor => tabs.push(block_editor::block_editor()),
     }
     Ribbon { tabs }
 }
@@ -102,51 +104,6 @@ pub fn tab_after_change(
         .get(active)
         .and_then(|shown| to.tabs.iter().position(|t| t.title == shown.title))
         .unwrap_or(0)
-}
-
-fn block_editor() -> Tab {
-    Tab {
-        title: BLOCK_EDITOR_TAB,
-        panels: vec![
-            Panel {
-                title: "Open/Save",
-                columns: vec![Column::Large(Item::new(
-                    "block.save",
-                    "Save Block",
-                    icons::BLOCK_SAVE,
-                ))],
-                ..Default::default()
-            },
-            Panel {
-                title: "Dynamic",
-                columns: vec![
-                    Column::Large(Item::new(
-                        "block.parameter",
-                        "Parameter",
-                        icons::BLOCK_PARAMETER,
-                    )),
-                    Column::Large(Item::new("block.action", "Action", icons::BLOCK_ACTION)),
-                    Column::Large(Item::new(
-                        "block.actionset",
-                        "Action Objects",
-                        icons::BLOCK_ACTIONSET,
-                    )),
-                ],
-                ..Default::default()
-            },
-            Panel {
-                title: "Close",
-                columns: vec![Column::Large(Item::new(
-                    "block.close",
-                    "Close Block Editor",
-                    icons::BLOCK_CLOSE,
-                ))],
-                ..Default::default()
-            },
-        ],
-        contextual: true,
-        collapse_first: vec![],
-    }
 }
 
 fn insert() -> Tab {

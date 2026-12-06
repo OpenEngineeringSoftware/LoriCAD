@@ -17,6 +17,7 @@ use loricad_canvas::View;
 use loricad_commands::{
     AddLayer, Cancelled, Editor, ModifyEntities, ModifyLayers, Session, SetBlocks,
 };
+use loricad_core::block::BlockEditSave;
 use loricad_core::{BlockId, Entity, EntityId};
 
 use crate::insert_cmd::choose_block;
@@ -34,6 +35,8 @@ pub struct BlockEdit {
     selection: BTreeSet<EntityId>,
     /// Asking whether to save the block's changes before closing.
     pub closing: bool,
+    /// The name typed in the Save Block As dialog, while it is open.
+    pub save_as: Option<String>,
 }
 
 /// What a command, running on its own thread, asks the app to do with the
@@ -163,6 +166,7 @@ impl AppState {
             view,
             selection,
             closing: false,
+            save_as: None,
         }));
         self.tell(Wording::new(
             key!("Editing block \"%{name}\". The origin is its base point. BSAVE saves it, BCLOSE closes the Block Editor."),
@@ -194,6 +198,31 @@ impl AppState {
                 return false;
             }
         };
+        // A name changed in the ribbon is the one saved.
+        let name = save
+            .blocks
+            .iter()
+            .find(|b| b.id == edit.block)
+            .map_or_else(|| edit.name.clone(), |b| b.name.clone());
+        let saved = self.record_block_save(index, save, &name);
+        if let Some(edit) = self.docs[index].block_edit.as_mut().filter(|_| saved) {
+            edit.name = name;
+        }
+        saved
+    }
+
+    /// Records `save` in the drawing of tab `index` as the block called
+    /// `name`, as one undo step, writes a block file, and says what was done.
+    pub(crate) fn record_block_save(
+        &mut self,
+        index: usize,
+        save: BlockEditSave,
+        name: &str,
+    ) -> bool {
+        let doc = &mut self.docs[index];
+        let Some(edit) = doc.block_edit.as_mut() else {
+            return false;
+        };
         let mut notes: Vec<Wording> = save
             .notes
             .iter()
@@ -212,7 +241,7 @@ impl AppState {
                 key!("%{count} references adjusted to the new parameters and value sets."),
             ));
         }
-        let step = format!("Save block {}", edit.name);
+        let step = format!("Save block {name}");
         let saved = edit.drawing.transaction(&step, move |tx| {
             for layer in save.new_layers {
                 tx.perform(AddLayer::new(layer));
@@ -229,7 +258,6 @@ impl AppState {
         if saved.is_err() {
             return false;
         }
-        let name = edit.name.clone();
         if doc.lcblock.is_some() {
             if let Err(why) = doc.write_lcblock() {
                 self.tell(why);
@@ -239,7 +267,7 @@ impl AppState {
         self.docs[index].session.mark_saved();
         self.tell(Wording::new(
             key!("Block \"%{name}\" saved."),
-            &[("name", &name)],
+            &[("name", name)],
         ));
         for note in notes {
             self.tell(note);

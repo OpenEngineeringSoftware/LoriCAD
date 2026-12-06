@@ -85,6 +85,15 @@ impl Session {
         self.document_mut().allocate_layer_id()
     }
 
+    /// Never hand out a block id below `next`: another drawing made a block
+    /// with that id (the Block Editor's BSAVEAS). Not an edit: no revision,
+    /// no history.
+    pub fn reserve_block_ids(&mut self, next: u64) {
+        if next > self.document.next_block_id() {
+            self.document_mut().reserve_block_ids(next);
+        }
+    }
+
     /// Tell the document which space the view is in (the layout whose sheet
     /// is edited, or the layout viewport worked through, when the layout is
     /// none), and which layers are frozen there. Not an edit: no revision,

@@ -36,6 +36,7 @@ pub(super) fn spill_of(app: &mut LoriCADApp, title: &str) -> f32 {
             app.confirm_dialog(ctx);
             app.large_open_dialog(ctx);
             app.block_close_dialog(ctx);
+            app.block_save_as_dialog(ctx);
             app.consent_dialog(ctx);
         })
         .drop_without_applying_deltas();

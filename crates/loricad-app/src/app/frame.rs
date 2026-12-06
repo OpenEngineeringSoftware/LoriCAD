@@ -53,6 +53,7 @@ impl eframe::App for LoriCADApp {
             }
         }
         self.block_close_dialog(ctx);
+        self.block_save_as_dialog(ctx);
         self.consent_dialog(ctx);
         self.autosave_when_due(ctx);
         self.update_window_title(ctx);

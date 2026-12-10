@@ -367,6 +367,13 @@ icons! {
     STATUS_ORTHO = '\u{e0ec}';
     STATUS_OSNAP = '\u{e2b4}';
     STATUS_OTRACK = '\u{e0ec}';
+    SIDEBAR_PLUGIN = '\u{e606}';
+    SIDEBAR_ASSISTANT = '\u{e605}';
+    SIDEBAR_COMMAND = '\u{e604}';
+    SIDEBAR_XREFS = '\u{e603}';
+    SIDEBAR_BLOCKS = '\u{e602}';
+    SIDEBAR_LAYERS = '\u{e601}';
+    SIDEBAR_PROPERTIES = '\u{e600}';
     STATUS_POLAR = '\u{e0ec}';
     STATUS_SETTINGS = '\u{e0ec}';
     TEXT_ALIGN_JUSTIFY = '\u{e040}';

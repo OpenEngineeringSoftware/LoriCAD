@@ -82,6 +82,10 @@ impl LoriCADApp {
             }
             // A panel already in a window of its own is placed.
             LayoutRequest::Offer(panel) if self.detached.contains(panel) => true,
+            LayoutRequest::DockAtEdge(panel, _) => {
+                self.detached.remove(panel);
+                false
+            }
             LayoutRequest::Toggle(_)
             | LayoutRequest::Show(_)
             | LayoutRequest::Offer(_)
@@ -276,7 +280,8 @@ pub(super) fn run(
             // Wider to leave than to enter, so the window does not flicker.
             let was = ctx.data(|d| d.get_temp::<bool>(near_id)) == Some(true);
             let margin = if was { 110.0 } else { 70.0 };
-            near = dock::near_dock_target(dock, panel, at, margin);
+            near = dock::sidebar_target(ctx, at).is_some()
+                || dock::near_dock_target(dock, panel, at, margin);
             let theme = viewer.theme;
             if dock::offer_detached(ctx, theme, dock, panel, at, moved.released) {
                 detached.remove(panel);

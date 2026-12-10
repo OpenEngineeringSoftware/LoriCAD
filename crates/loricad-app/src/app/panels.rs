@@ -13,6 +13,7 @@ use crate::dock::{self, PanelTab};
 use crate::state::AppState;
 
 mod layout_bar;
+mod sidebar;
 mod xref_panel;
 
 impl LoriCADApp {
@@ -20,11 +21,13 @@ impl LoriCADApp {
     pub(super) fn panels(&mut self, root: &mut egui::Ui) {
         let ctx = &root.ctx().clone();
         if self.state.home {
+            dock::set_sidebar_rect(ctx, egui::Rect::NOTHING);
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(self.theme.colors.window_bg))
                 .show(root, |ui| self.home_page(ui));
             return;
         }
+        self.panel_sidebar(root);
         // As a strip the command line keeps two lines of history above its
         // input row, and collapses to that row alone.
         let strip = dock::command_line_strip(&self.dock);
@@ -67,6 +70,9 @@ impl LoriCADApp {
             dynamic_suppressed: self.dynamic_suppressed,
             command_line_strip: strip.map(|side| (side, rows)),
             drawing_alone: dock::drawing_alone(&self.dock),
+            left_panels: dock::edge_tabs(&self.dock, dock::DockEdge::Left)
+                .map(|(_, panel)| panel)
+                .collect(),
         };
         let held = match collapsing || dock::command_line_collapsed(&self.dock, collapsed) {
             true => collapsed,
@@ -231,6 +237,7 @@ pub(super) struct PanelViewer<'a> {
     pub(super) command_line_strip: Option<(dock::Strip, StripRows)>,
     /// The drawing view is drawn over its tab bar (see `drawing_tab`).
     pub(super) drawing_alone: bool,
+    left_panels: Vec<PanelTab>,
     pub(super) registry: &'a Registry<AppState>,
     pub(super) run: Option<&'static str>,
     pub(super) automation: &'a mut super::automation_update::Automation,
@@ -269,6 +276,39 @@ impl egui_dock::TabViewer for PanelViewer<'_> {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut PanelTab) {
+        if ui.ctx().viewport_id() == egui::ViewportId::ROOT && self.left_panels.contains(tab) {
+            let title = self.title(tab);
+            let (bar, _) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), dock::TAB_BAR_HEIGHT),
+                egui::Sense::hover(),
+            );
+            ui.painter()
+                .rect_filled(bar, 0.0, self.theme.colors.panel_raised);
+            let (handle, close) = bar.split_left_right_at_x(bar.right() - 26.0);
+            let drag = ui.interact(
+                handle,
+                dock::sidebar_drag_id(*tab),
+                egui::Sense::click_and_drag(),
+            );
+            drag.on_hover_cursor(egui::CursorIcon::Grab);
+            ui.painter()
+                .with_clip_rect(ui.clip_rect().intersect(handle))
+                .text(
+                    handle.left_center() + egui::vec2(7.0, 0.0),
+                    egui::Align2::LEFT_CENTER,
+                    title.text(),
+                    egui::FontId::proportional(self.theme.font_size_body),
+                    self.theme.colors.text,
+                );
+            if ui
+                .place(close, egui::Button::new("×").frame_when_inactive(false))
+                .on_hover_text(rust_i18n::t!("Close"))
+                .clicked()
+            {
+                self.state.layout_request = Some(dock::LayoutRequest::Toggle(*tab));
+                ui.ctx().request_repaint();
+            }
+        }
         match tab {
             PanelTab::Canvas => self.drawing(ui),
             PanelTab::Properties => self.properties(ui),

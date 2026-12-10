@@ -10,13 +10,17 @@ use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 
 mod drag;
+mod edge;
 mod places;
 mod plugin_tab;
 mod sizes;
 mod targets;
 mod windows;
 
-pub use drag::{near_dock_target, offer_detached, show_area};
+pub use drag::{
+    near_dock_target, offer_detached, set_sidebar_rect, show_area, sidebar_drag_id, sidebar_target,
+};
+pub use edge::{edge_tabs, DockEdge};
 pub use places::{float_at, Places};
 pub use plugin_tab::PluginTab;
 pub use sizes::{command_line_collapsed, keep_minimum_sizes, resize_command_line, split_shares};
@@ -78,6 +82,8 @@ pub enum LayoutRequest {
     Offer(PanelTab),
     /// Take a docked panel out into a window of its own.
     Float(PanelTab),
+    /// Open or move a panel to the given side of the drawing.
+    DockAtEdge(PanelTab, DockEdge),
     /// Put the windows of the app (detached panels, dialogs) back where they
     /// can be seen. Nothing in the dock changes.
     BringBack,
@@ -247,6 +253,13 @@ pub fn apply(dock: &mut DockState<PanelTab>, places: &mut Places, request: Layou
             }
         }
         LayoutRequest::Float(panel) => float(dock, panel),
+        LayoutRequest::DockAtEdge(panel, edge) => {
+            if panel.closeable() && !is_open(dock, panel) {
+                places.restore(dock, panel);
+            }
+            edge::dock_at_edge(dock, panel, edge);
+            places.note(dock, None);
+        }
         LayoutRequest::BringBack => {}
     }
 }

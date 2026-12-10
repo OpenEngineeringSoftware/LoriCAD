@@ -181,11 +181,11 @@ impl Importer {
         }
         let aligned = matches!(horizontal, 3 | 5);
         let at = if aligned {
-            Self::point(record, 10, 20)
+            Self::linework_point(record, 10)
         } else if horizontal != 0 || vertical != 0 {
-            Self::point(record, 11, 21).or_else(|| Self::point(record, 10, 20))
+            Self::linework_point(record, 11).or_else(|| Self::linework_point(record, 10))
         } else {
-            Self::point(record, 10, 20)
+            Self::linework_point(record, 10)
         }
         .ok_or("damaged")?;
         let style = record
@@ -201,7 +201,7 @@ impl Importer {
         );
         text.placement.rotation = record.number(50).unwrap_or(0.0).to_radians();
         if !aligned && (horizontal != 0 || vertical != 0) {
-            if let Some(first) = Self::point(record, 10, 20).filter(|first| *first != at) {
+            if let Some(first) = Self::linework_point(record, 10).filter(|first| *first != at) {
                 let (sin, cos) = text.placement.rotation.sin_cos();
                 let offset = ((first.y - at.y) * cos - (first.x - at.x) * sin) / height;
                 text.baseline_offset = offset.is_finite().then_some(offset);
@@ -226,7 +226,8 @@ impl Importer {
             _ => return Err("unknown vertical justification"),
         };
         if aligned {
-            let second = Self::point(record, 11, 21).ok_or("missing second alignment point")?;
+            let second =
+                Self::linework_point(record, 11).ok_or("missing second alignment point")?;
             text.placement.rotation = (second.y - at.y).atan2(second.x - at.x);
             text.alignment = Some(loricad_core::TextAlignment {
                 mode: if horizontal == 3 {
@@ -242,7 +243,7 @@ impl Importer {
     }
 
     fn read_mtext(&self, record: &Record) -> Result<MText, &'static str> {
-        let at = Self::point(record, 10, 20).ok_or("damaged")?;
+        let at = Self::linework_point(record, 10).ok_or("damaged")?;
         let height = record.number(40).filter(|h| *h > 0.0).ok_or("damaged")?;
         let normal = (
             record.number(210).unwrap_or(0.0),

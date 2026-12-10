@@ -35,11 +35,11 @@ pub struct DwgAttribute {
 pub enum Shape {
     Hatch(Box<crate::hatch::DwgHatch>),
     Point {
-        at: [f64; 2],
+        at: [f64; 3],
     },
     Line {
-        start: [f64; 2],
-        end: [f64; 2],
+        start: [f64; 3],
+        end: [f64; 3],
     },
     Circle {
         center: [f64; 2],
@@ -89,7 +89,7 @@ pub enum Shape {
         closed: bool,
     },
     Polyline {
-        points: Vec<[f64; 2]>,
+        points: Vec<[f64; 3]>,
         closed: bool,
         /// Empty, or one per point.
         bulges: Vec<f64>,
@@ -123,7 +123,7 @@ pub enum Shape {
     /// `horizontal` 0 left, 1 centre, 2 right and `vertical` 0 baseline,
     /// 1 bottom, 2 middle, 3 top. `rotation` and `oblique` are radians.
     Text {
-        at: [f64; 2],
+        at: [f64; 3],
         rotation: f64,
         height: f64,
         width_factor: f64,
@@ -140,7 +140,7 @@ pub enum Shape {
     /// (1 left to right, 3 top to bottom, 5 by style), line spacing as stored
     /// and the mask (its scale, and a colour unless it is the window's).
     MText {
-        at: [f64; 2],
+        at: [f64; 3],
         direction: [f64; 2],
         height: f64,
         width: f64,
@@ -176,34 +176,21 @@ pub(crate) fn flatten(elevation: f64, scale: f64, report: &mut ImportReport) {
     }
 }
 
-pub(crate) fn line(d: &LineData, report: &mut ImportReport) -> Result<Shape, Skipped> {
-    let coords = [
-        d.start[0], d.start[1], d.start[2], d.end[0], d.end[1], d.end[2],
-    ];
-    if !all_sane(&coords) {
+pub(crate) fn line(d: &LineData) -> Result<Shape, Skipped> {
+    if !all_sane(&d.start) || !all_sane(&d.end) {
         return Err(Skipped::InvalidGeometry);
     }
-    let scale = coords.iter().fold(0.0f64, |m, v| m.max(v.abs()));
-    // Both ends must be at one height to be flattened without bending the line.
-    if elevation_matters(d.end[2] - d.start[2], scale) {
-        return Err(Skipped::NonPlanar);
-    }
-    flatten(d.start[2], scale, report);
     Ok(Shape::Line {
-        start: [d.start[0], d.start[1]],
-        end: [d.end[0], d.end[1]],
+        start: d.start,
+        end: d.end,
     })
 }
 
-pub(crate) fn point(d: &PointData, report: &mut ImportReport) -> Result<Shape, Skipped> {
+pub(crate) fn point(d: &PointData) -> Result<Shape, Skipped> {
     if !all_sane(&d.at) {
         return Err(Skipped::InvalidGeometry);
     }
-    let o = orientation(d.extrusion)?;
-    flatten(d.at[2], d.at[0].abs().max(d.at[1].abs()), report);
-    Ok(Shape::Point {
-        at: o.point([d.at[0], d.at[1]]),
-    })
+    Ok(Shape::Point { at: d.at })
 }
 
 pub(crate) fn circle(d: &CircleData, report: &mut ImportReport) -> Result<Shape, Skipped> {
@@ -323,6 +310,7 @@ pub(crate) fn insert(
 /// when they are all zero.
 fn polyline(
     o: Orientation,
+    elevation: f64,
     vertices: Vec<([f64; 2], f64, [f64; 2])>,
     closed: bool,
 ) -> Result<Shape, Skipped> {
@@ -337,7 +325,13 @@ fn polyline(
         {
             return Err(Skipped::InvalidGeometry);
         }
-        points.push(o.point(point));
+        let [x, y] = o.point(point);
+        let z = if o == Orientation::Upright {
+            elevation
+        } else {
+            -elevation
+        };
+        points.push([x, y, z]);
         bulges.push(o.bulge(bulge));
         widths.push(width);
     }
@@ -355,17 +349,11 @@ fn polyline(
     })
 }
 
-pub(crate) fn lwpolyline(d: &LwPolylineData, report: &mut ImportReport) -> Result<Shape, Skipped> {
+pub(crate) fn lwpolyline(d: &LwPolylineData, _report: &mut ImportReport) -> Result<Shape, Skipped> {
     if !sane(d.elevation) {
         return Err(Skipped::InvalidGeometry);
     }
     let o = orientation(d.extrusion)?;
-    let scale = d
-        .points
-        .iter()
-        .flatten()
-        .fold(0.0f64, |m, v| m.max(v.abs()));
-    flatten(d.elevation, scale, report);
     let constant = d.constant_width.unwrap_or(0.0);
     let vertices = d
         .points
@@ -377,7 +365,7 @@ pub(crate) fn lwpolyline(d: &LwPolylineData, report: &mut ImportReport) -> Resul
             (p, bulge, width)
         })
         .collect();
-    polyline(o, vertices, d.closed)
+    polyline(o, d.elevation, vertices, d.closed)
 }
 
 /// Joins an old-style polyline and its vertices. Spline-frame control points
@@ -392,10 +380,6 @@ pub(crate) fn polyline2d(
         return Err(Skipped::InvalidGeometry);
     }
     let o = orientation(header.extrusion)?;
-    let scale = vertices
-        .iter()
-        .fold(0.0f64, |m, v| m.max(v.point[0].abs()).max(v.point[1].abs()));
-    flatten(header.elevation, scale, report);
     let on_curve: Vec<&Vertex2dData> = vertices
         .iter()
         .copied()
@@ -414,9 +398,24 @@ pub(crate) fn polyline2d(
             )
         })
         .collect();
-    let shape = polyline(o, vertices, header.flags & 1 != 0)?;
+    let shape = polyline(o, header.elevation, vertices, header.flags & 1 != 0)?;
     report.normalize(Normalization::OldPolylineJoined);
     Ok(shape)
+}
+
+pub(crate) fn polyline3d(points: Vec<Point3>, closed: bool) -> Result<Shape, Skipped> {
+    if points.len() < 2 {
+        return Err(Skipped::DegeneratePolyline);
+    }
+    if points.iter().any(|point| !all_sane(point)) {
+        return Err(Skipped::InvalidGeometry);
+    }
+    Ok(Shape::Polyline {
+        points,
+        closed,
+        bulges: Vec::new(),
+        widths: Vec::new(),
+    })
 }
 
 #[cfg(test)]
@@ -433,56 +432,59 @@ mod tests {
     }
 
     #[test]
-    fn a_point_is_flattened_and_a_tilted_one_is_skipped() {
-        let mut report = report();
+    fn the_point_location_is_kept_in_world_coordinates() {
         let flat = PointData {
             at: [3.0, 4.0, 0.0],
             extrusion: [0.0, 0.0, 1.0],
         };
         assert_eq!(
-            point(&flat, &mut report),
-            Ok(Shape::Point { at: [3.0, 4.0] })
+            point(&flat),
+            Ok(Shape::Point {
+                at: [3.0, 4.0, 0.0]
+            })
         );
         let tilted = PointData {
             extrusion: [1.0, 0.0, 0.0],
             ..flat.clone()
         };
-        assert_eq!(point(&tilted, &mut report), Err(Skipped::NonPlanar));
+        assert_eq!(point(&tilted), Ok(Shape::Point { at: tilted.at }));
         let huge = PointData {
             at: [f64::NAN, 0.0, 0.0],
             ..flat
         };
-        assert_eq!(point(&huge, &mut report), Err(Skipped::InvalidGeometry));
+        assert_eq!(point(&huge), Err(Skipped::InvalidGeometry));
     }
 
     #[test]
     fn a_flat_line_is_exact() {
-        let mut r = report();
         let d = LineData {
             start: [0.0, 0.0, 0.0],
             end: [3.0, 4.0, 0.0],
             extrusion: UP,
         };
         assert_eq!(
-            line(&d, &mut r),
+            line(&d),
             Ok(Shape::Line {
-                start: [0.0, 0.0],
-                end: [3.0, 4.0]
+                start: [0.0, 0.0, 0.0],
+                end: [3.0, 4.0, 0.0]
             })
         );
-        assert!(r.degraded.is_empty());
     }
 
     #[test]
-    fn a_line_at_constant_height_is_flattened_with_a_note() {
-        let mut r = report();
+    fn a_line_at_constant_height_keeps_its_elevation() {
         let d = LineData {
             start: [0.0, 0.0, 5.0],
             end: [3.0, 4.0, 5.0],
             extrusion: UP,
         };
-        assert!(line(&d, &mut r).is_ok());
-        assert_eq!(r.degraded.get(&Degradation::ElevationFlattened), Some(&1));
+        assert_eq!(
+            line(&d),
+            Ok(Shape::Line {
+                start: d.start,
+                end: d.end
+            })
+        );
     }
 
     #[test]
@@ -492,7 +494,13 @@ mod tests {
             end: [3.0, 4.0, 2.0],
             extrusion: UP,
         };
-        assert_eq!(line(&d, &mut report()), Err(Skipped::NonPlanar));
+        assert_eq!(
+            line(&d),
+            Ok(Shape::Line {
+                start: d.start,
+                end: d.end
+            })
+        );
     }
 
     #[test]
@@ -502,7 +510,7 @@ mod tests {
             end: [1.0, 1.0, 0.0],
             extrusion: UP,
         };
-        assert_eq!(line(&nan, &mut report()), Err(Skipped::InvalidGeometry));
+        assert_eq!(line(&nan), Err(Skipped::InvalidGeometry));
         let huge = CircleData {
             center: [1e13, 0.0, 0.0],
             radius: 1.0,
@@ -697,7 +705,7 @@ mod tests {
         assert_eq!(
             s,
             Shape::Polyline {
-                points: vec![[0.0, 0.0], [1.0, 0.0]],
+                points: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
                 closed: false,
                 bulges: vec![],
                 widths: vec![]
@@ -731,7 +739,7 @@ mod tests {
         let Shape::Polyline { points, bulges, .. } = lwpolyline(&d, &mut report()).unwrap() else {
             panic!();
         };
-        assert_eq!(points, [[-1.0, 0.0], [-2.0, 1.0]]);
+        assert_eq!(points, [[-1.0, 0.0, 0.0], [-2.0, 1.0, 0.0]]);
         assert_eq!(bulges, [-0.5, 0.0]);
     }
 

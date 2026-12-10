@@ -7,21 +7,23 @@ impl Point {
     pub fn rotated(self, center: Point, angle: f64) -> Point {
         let (sin, cos) = angle.sin_cos();
         let (dx, dy) = (self.x - center.x, self.y - center.y);
-        Point::new(
+        Point::xyz(
             center.x + dx * cos - dy * sin,
             center.y + dx * sin + dy * cos,
+            self.z,
         )
     }
 
     pub fn translated(self, dx: f64, dy: f64) -> Point {
-        Point::new(self.x + dx, self.y + dy)
+        Point::xyz(self.x + dx, self.y + dy, self.z)
     }
 
     /// This point moved to `factor` times its distance from `base`.
     pub fn scaled(self, base: Point, factor: f64) -> Point {
-        Point::new(
+        Point::xyz(
             base.x + (self.x - base.x) * factor,
             base.y + (self.y - base.y) * factor,
+            self.z,
         )
     }
 
@@ -35,7 +37,7 @@ impl Point {
         }
         let t = ((self.x - a.x) * dx + (self.y - a.y) * dy) / len_sq;
         let foot = Point::new(a.x + t * dx, a.y + t * dy);
-        Point::new(2.0 * foot.x - self.x, 2.0 * foot.y - self.y)
+        Point::xyz(2.0 * foot.x - self.x, 2.0 * foot.y - self.y, self.z)
     }
 }
 

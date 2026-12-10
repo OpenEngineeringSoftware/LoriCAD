@@ -25,6 +25,8 @@ pub(crate) enum Stored {
     LwPolyline(LwPolylineData),
     Polyline(Polyline2dData),
     Vertex(Vertex2dData),
+    Polyline3d(bool, Vec<DwgHandle>),
+    Vertex3d(u8, [f64; 3]),
     Insert(InsertData),
     Text(TextData),
     Attrib(AttribData),

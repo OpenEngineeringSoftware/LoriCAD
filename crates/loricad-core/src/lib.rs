@@ -82,6 +82,7 @@ pub mod plot_model;
 pub mod plot_plan;
 pub mod plot_settings;
 mod plot_text;
+mod point;
 pub mod point_style;
 mod polycorner;
 pub mod polygon;
@@ -159,6 +160,7 @@ pub use plot_settings::{
     PaperUnits, PlotArea, PlotRotation, PlotScale, PlotSettings, ShadePlotMode, ShadePlotSettings,
     ShadeResolution, StandardScale,
 };
+pub use point::Point;
 pub use point_style::{PointMarks, PointStyle};
 pub use polycorner::{round_polyline, Path, Round, Rounded};
 pub use polyline::PolylineError;
@@ -195,18 +197,6 @@ pub use xref::{
 };
 pub use xref_bind::{BindError, BindPlan, BindType, XbindSymbol};
 pub use xref_clip::{clip_problem, XrefClip, MAX_CLIP_POINTS};
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Point {
-    pub x: f64,
-    pub y: f64,
-}
-
-impl Point {
-    pub const fn new(x: f64, y: f64) -> Self {
-        Self { x, y }
-    }
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Entity {

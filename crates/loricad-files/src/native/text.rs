@@ -6,14 +6,12 @@ use loricad_core::mtext::{
     BackgroundFill, ColumnKind, EntityLineSpacing, MTextBackground, MTextColumns,
     PreservedMTextFields,
 };
-use loricad_core::{
-    Document, FontDescriptor, MText, SingleLineText, TextAlignment, TextAlignmentMode, TextStyle,
-    TextStyleId,
-};
+use loricad_core::{Document, FontDescriptor, MText, TextStyle, TextStyleId};
 use serde::{Deserialize, Serialize};
 
-use super::attribute::{AttributeTextDto, DataFieldDto};
+use super::attribute::DataFieldDto;
 use super::entity::{from_point, invalid, point, PointDto};
+use super::linework_point::LineworkPoint;
 use super::names::{AttachmentPointDto, FlowDto, SpacingStyleDto};
 use super::ColorDto;
 use crate::FileError;
@@ -22,7 +20,7 @@ fn east() -> PointDto {
     [1.0, 0.0]
 }
 
-fn is_zero(v: &f64) -> bool {
+pub(super) fn is_zero(v: &f64) -> bool {
     *v == 0.0
 }
 
@@ -242,7 +240,7 @@ struct SpacingDto {
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct MTextDto {
-    insertion: PointDto,
+    insertion: LineworkPoint,
     #[serde(default = "east")]
     direction: PointDto,
     height: f64,
@@ -282,71 +280,6 @@ pub(super) struct MTextDto {
     unimplemented_441: Option<i32>,
 }
 
-#[derive(Serialize, Deserialize)]
-pub(super) struct SingleLineTextDto {
-    contents: String,
-    placement: AttributeTextDto,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    alignment: Option<TextAlignmentDto>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    baseline_offset: Option<f64>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct TextAlignmentDto {
-    mode: TextAlignmentModeDto,
-    second: PointDto,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum TextAlignmentModeDto {
-    Align,
-    Fit,
-}
-
-impl SingleLineTextDto {
-    pub(super) fn of(text: &SingleLineText) -> Self {
-        Self {
-            contents: text.contents.clone(),
-            placement: AttributeTextDto::of(&text.placement),
-            baseline_offset: text.baseline_offset,
-            alignment: text.alignment.map(|a| TextAlignmentDto {
-                mode: match a.mode {
-                    TextAlignmentMode::Align => TextAlignmentModeDto::Align,
-                    TextAlignmentMode::Fit => TextAlignmentModeDto::Fit,
-                },
-                second: point(a.second),
-            }),
-        }
-    }
-
-    pub(super) fn text(&self) -> Result<SingleLineText, FileError> {
-        let alignment = self
-            .alignment
-            .as_ref()
-            .map(|a| -> Result<TextAlignment, FileError> {
-                Ok(TextAlignment {
-                    mode: match a.mode {
-                        TextAlignmentModeDto::Align => TextAlignmentMode::Align,
-                        TextAlignmentModeDto::Fit => TextAlignmentMode::Fit,
-                    },
-                    second: from_point(a.second)?,
-                })
-            })
-            .transpose()?;
-        let text = SingleLineText {
-            contents: self.contents.clone(),
-            placement: self.placement.text()?,
-            alignment,
-            baseline_offset: self.baseline_offset,
-        };
-        text.validate()
-            .or_else(|why| invalid(format!("single-line text is not valid: {why}")))?;
-        Ok(text)
-    }
-}
-
 impl MTextDto {
     pub(super) fn from_mtext(m: &MText) -> Self {
         let background = m.background.map(|b| BackgroundDto {
@@ -371,7 +304,7 @@ impl MTextDto {
             heights: m.columns.heights.clone(),
         });
         Self {
-            insertion: point(m.insertion),
+            insertion: m.insertion.into(),
             direction: point(m.direction),
             height: m.nominal_height,
             width: m.reference_width,
@@ -424,7 +357,7 @@ impl MTextDto {
             },
         };
         let text = MText {
-            insertion: from_point(self.insertion)?,
+            insertion: self.insertion.into_point()?,
             direction: from_point(self.direction)?,
             nominal_height: self.height,
             reference_width: self.width,

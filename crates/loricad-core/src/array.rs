@@ -22,8 +22,8 @@ pub struct Placement {
 impl Placement {
     /// No change: where the original objects are.
     pub const STAY: Placement = Placement {
-        offset: Point { x: 0.0, y: 0.0 },
-        pivot: Point { x: 0.0, y: 0.0 },
+        offset: Point::new(0.0, 0.0),
+        pivot: Point::new(0.0, 0.0),
         angle: 0.0,
     };
 

@@ -10,11 +10,13 @@ use super::dimension::DimensionDto;
 use super::dimension_style::StylePool;
 use super::hatch::HatchDto;
 use super::leader::LeaderDto;
+use super::linework_point::LineworkPoint;
 use super::mleader::MLeaderDto;
 use super::raster::ImageDto;
+use super::single_line_text::SingleLineTextDto;
 use super::spline::SplineDto;
 use super::table::TableDto;
-use super::text::{MTextDto, SingleLineTextDto};
+use super::text::MTextDto;
 use crate::FileError;
 
 pub(super) type PointDto = [f64; 2];
@@ -23,7 +25,7 @@ pub(super) type PointDto = [f64; 2];
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(super) enum EntityDto {
     Point {
-        at: PointDto,
+        at: LineworkPoint,
     },
     Xline {
         origin: PointDto,
@@ -34,8 +36,8 @@ pub(super) enum EntityDto {
         direction: PointDto,
     },
     Line {
-        start: PointDto,
-        end: PointDto,
+        start: LineworkPoint,
+        end: LineworkPoint,
     },
     Circle {
         center: PointDto,
@@ -64,7 +66,7 @@ pub(super) enum EntityDto {
     },
     Polyline {
         #[serde(deserialize_with = "super::limits::vertices")]
-        points: Vec<PointDto>,
+        points: Vec<LineworkPoint>,
         #[serde(default)]
         closed: bool,
         /// One bulge per point (see `Entity::Polyline`), left out when every
@@ -162,7 +164,7 @@ impl EntityDto {
         known: &Blocks,
     ) -> Result<Self, FileError> {
         let dto = match entity {
-            Entity::Point { at } => EntityDto::Point { at: point(*at) },
+            Entity::Point { at } => EntityDto::Point { at: (*at).into() },
             Entity::Xline { origin, direction } => EntityDto::Xline {
                 origin: point(*origin),
                 direction: point(*direction),
@@ -172,8 +174,8 @@ impl EntityDto {
                 direction: point(*direction),
             },
             Entity::Line { start, end } => EntityDto::Line {
-                start: point(*start),
-                end: point(*end),
+                start: (*start).into(),
+                end: (*end).into(),
             },
             Entity::Circle { center, radius } => EntityDto::Circle {
                 center: point(*center),
@@ -242,7 +244,7 @@ impl EntityDto {
                 bulges,
                 widths,
             } => EntityDto::Polyline {
-                points: points.iter().map(|p| point(*p)).collect(),
+                points: points.iter().copied().map(LineworkPoint::from).collect(),
                 closed: *closed,
                 bulges: bulges.clone(),
                 widths: widths.iter().map(|&(a, b)| [a, b]).collect(),
@@ -283,7 +285,7 @@ impl EntityDto {
                 Entity::AttributeDefinition(Box::new(d.to_definition()?))
             }
             EntityDto::Point { at } => Entity::Point {
-                at: from_point(*at)?,
+                at: at.into_point()?,
             },
             EntityDto::Xline { origin, direction } => Entity::Xline {
                 origin: from_point(*origin)?,
@@ -294,8 +296,8 @@ impl EntityDto {
                 direction: unit_direction(*direction)?,
             },
             EntityDto::Line { start, end } => Entity::Line {
-                start: from_point(*start)?,
-                end: from_point(*end)?,
+                start: start.into_point()?,
+                end: end.into_point()?,
             },
             EntityDto::Circle { center, radius } => {
                 if !(radius.is_finite() && *radius > 0.0) {
@@ -381,7 +383,8 @@ impl EntityDto {
                 Entity::Polyline {
                     points: points
                         .iter()
-                        .map(|p| from_point(*p))
+                        .copied()
+                        .map(LineworkPoint::into_point)
                         .collect::<Result<_, _>>()?,
                     closed: *closed,
                     bulges: bulges.clone(),

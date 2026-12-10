@@ -168,6 +168,14 @@ fn decode(
         FixedType::Lwpolyline => Stored::LwPolyline(entities::read_lwpolyline(s, limits)?),
         FixedType::Polyline2d => Stored::Polyline(entities::read_polyline2d(s, limits)?),
         FixedType::Vertex2d => Stored::Vertex(entities::read_vertex2d(s)?),
+        FixedType::Polyline3d => {
+            let (closed, vertices) = entities::read_polyline3d(s, v.handle, limits)?;
+            Stored::Polyline3d(closed, vertices)
+        }
+        FixedType::Vertex3d => {
+            let (flags, point) = entities::read_vertex3d(s)?;
+            Stored::Vertex3d(flags, point)
+        }
         FixedType::Insert => Stored::Insert(entities::read_insert(s, v.handle, limits)?),
         FixedType::Block | FixedType::Endblk | FixedType::Seqend => return Ok(()),
         other => {
@@ -210,8 +218,8 @@ fn shape_of(record: &Record, pass: &Pass, report: &mut ImportReport) -> Result<S
             }
             Ok(Shape::Hatch(h.clone()))
         }
-        Stored::Point(d) => shapes::point(d, report),
-        Stored::Line(d) => shapes::line(d, report),
+        Stored::Point(d) => shapes::point(d),
+        Stored::Line(d) => shapes::line(d),
         Stored::Circle(d) => shapes::circle(d, report),
         Stored::Arc(d) => shapes::arc(d, report),
         Stored::Ellipse(d) => shapes::ellipse(d, report),
@@ -228,7 +236,21 @@ fn shape_of(record: &Record, pass: &Pass, report: &mut ImportReport) -> Result<S
                 .collect();
             shapes::polyline2d(header, &vertices, report)
         }
-        Stored::Vertex(_) => Err(Skipped::InvalidGeometry),
+        Stored::Polyline3d(closed, vertices) => {
+            let mut points = Vec::with_capacity(vertices.len());
+            for handle in vertices {
+                let Some(Stored::Vertex3d(flags, point)) =
+                    pass.records.get(handle).map(|record| &record.stored)
+                else {
+                    return Err(Skipped::InvalidGeometry);
+                };
+                if flags & 16 == 0 {
+                    points.push(*point);
+                }
+            }
+            shapes::polyline3d(points, *closed)
+        }
+        Stored::Vertex(_) | Stored::Vertex3d(..) => Err(Skipped::InvalidGeometry),
         Stored::Text(d) => text::text(d, report),
         // An attribute belongs to the reference that owns it (see `insert`).
         Stored::Attrib(_) => Err(Skipped::Unsupported("ATTRIB".into())),

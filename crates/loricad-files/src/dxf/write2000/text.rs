@@ -48,7 +48,7 @@ pub(super) fn mtext(out: &mut Out, document: &Document, text: &MText) -> Result<
         10,
         finite(text.insertion.x)?,
         finite(text.insertion.y)?,
-        0.0,
+        finite(text.insertion.z)?,
     );
     out.pair(40, finite(text.nominal_height)?);
     out.pair(41, finite(text.reference_width)?);
@@ -126,7 +126,12 @@ pub(super) fn single_line(
     } else {
         p.position
     };
-    out.point3(10, finite(first.x)?, finite(first.y)?, 0.0);
+    out.point3(
+        10,
+        finite(first.x)?,
+        finite(first.y)?,
+        finite(p.position.z)?,
+    );
     out.pair(40, finite(p.height)?);
     out.pair(1, escaped(&text.contents));
     out.pair(50, finite(p.rotation.to_degrees())?);
@@ -147,7 +152,7 @@ pub(super) fn single_line(
     );
     out.pair(72, horizontal);
     let second = text.alignment.map_or(p.position, |a| a.second);
-    out.point3(11, finite(second.x)?, finite(second.y)?, 0.0);
+    out.point3(11, finite(second.x)?, finite(second.y)?, finite(second.z)?);
     out.point3(210, 0.0, 0.0, 1.0);
     out.pair(100, "AcDbText");
     out.pair(

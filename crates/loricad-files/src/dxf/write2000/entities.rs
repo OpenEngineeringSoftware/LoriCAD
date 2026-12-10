@@ -1,5 +1,9 @@
 //! Viewports and drawing objects as R2000 entities.
 
+mod polyline;
+
+use polyline::{lwpolyline, polyline3d};
+
 use loricad_core::{arc, Attr, Attributes, Document, Entity, EntityId, Layout, Object, Viewport};
 
 use super::{hex, true_color, weight_code, Handles, Ids};
@@ -257,13 +261,13 @@ pub(super) fn write_object(
         Entity::Point { at } => {
             head(out, h, "POINT");
             out.pair(100, "AcDbPoint");
-            out.point3(10, finite(at.x)?, finite(at.y)?, 0.0);
+            out.point3(10, finite(at.x)?, finite(at.y)?, finite(at.z)?);
         }
         Entity::Line { start, end } => {
             head(out, h, "LINE");
             out.pair(100, "AcDbLine");
-            out.point3(10, finite(start.x)?, finite(start.y)?, 0.0);
-            out.point3(11, finite(end.x)?, finite(end.y)?, 0.0);
+            out.point3(10, finite(start.x)?, finite(start.y)?, finite(start.z)?);
+            out.point3(11, finite(end.x)?, finite(end.y)?, finite(end.z)?);
         }
         Entity::Circle { center, radius } => {
             head(out, h, "CIRCLE");
@@ -330,6 +334,20 @@ pub(super) fn write_object(
             bulges,
             widths,
         } => {
+            let elevation = points.first().map_or(0.0, |p| p.z);
+            if points.iter().any(|p| p.z != elevation) {
+                if !bulges.is_empty() || !widths.is_empty() {
+                    return Err(FileError::Unsupported(
+                        "a non-planar polyline cannot have DXF arc bulges or widths".into(),
+                    ));
+                }
+                let handle = head(out, h, "POLYLINE");
+                let layer = document
+                    .layer(object.attrs.layer)
+                    .map_or_else(|| "0".to_owned(), |l| dxf_layer_name(document, l));
+                polyline3d(out, h, handle, &layer, points, *closed, paper)?;
+                return Ok(());
+            }
             head(out, h, "LWPOLYLINE");
             lwpolyline(
                 out,
@@ -388,33 +406,6 @@ fn spline(out: &mut Out, s: &loricad_core::Spline) -> Result<(), FileError> {
     }
     for q in fit.map_or(&[][..], |f| &f.points) {
         out.point3(11, finite(q.x)?, finite(q.y)?, 0.0);
-    }
-    Ok(())
-}
-
-fn lwpolyline(
-    out: &mut Out,
-    points: &[loricad_core::Point],
-    bulges: &[f64],
-    widths: &[(f64, f64)],
-    closed: bool,
-    continuous: bool,
-) -> Result<(), FileError> {
-    out.pair(100, "AcDbPolyline");
-    out.pair(90, points.len());
-    out.pair(70, i32::from(closed) | if continuous { 128 } else { 0 });
-    for (i, p) in points.iter().enumerate() {
-        out.pair(10, finite(p.x)?);
-        out.pair(20, finite(p.y)?);
-        let (start, end) = loricad_core::width::at(widths, i);
-        if start != 0.0 || end != 0.0 {
-            out.pair(40, finite(start)?);
-            out.pair(41, finite(end)?);
-        }
-        let bulge = loricad_core::bulge::at(bulges, i);
-        if bulge != 0.0 {
-            out.pair(42, finite(bulge)?);
-        }
     }
     Ok(())
 }

@@ -101,9 +101,10 @@ impl Affine {
     }
 
     pub fn apply(&self, p: Point) -> Point {
-        Point::new(
+        Point::xyz(
             self.xx * p.x + self.xy * p.y + self.tx,
             self.yx * p.x + self.yy * p.y + self.ty,
+            p.z,
         )
     }
 

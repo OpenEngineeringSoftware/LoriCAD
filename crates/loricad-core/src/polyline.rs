@@ -52,10 +52,7 @@ pub fn check(points: &[Point], bulges: &[f64], widths: &[(f64, f64)]) -> Result<
     if points.len() > MAX_VERTICES {
         return Err(PolylineError::TooManyVertices(points.len()));
     }
-    if let Some(i) = points
-        .iter()
-        .position(|p| !p.x.is_finite() || !p.y.is_finite())
-    {
+    if let Some(i) = points.iter().position(|p| !p.is_finite()) {
         return Err(PolylineError::NonFinitePoint(i));
     }
     if !bulges.is_empty() && bulges.len() != points.len() {

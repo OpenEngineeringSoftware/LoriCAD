@@ -26,9 +26,13 @@ pub enum Field {
     /// First point: a line's start, a circle's center, a rectangle's corner.
     X1,
     Y1,
+    Z1,
     /// Second point: a line's end, a rectangle's opposite corner.
     X2,
     Y2,
+    Z2,
+    MinZ,
+    MaxZ,
     Length,
     Angle,
     Radius,
@@ -123,13 +127,16 @@ const fn row(field: Field, label: &'static str, unit: Unit, editable: bool) -> R
 const POINT: &[Row] = &[
     row(Field::X1, key!("Position X"), Unit::Length, true),
     row(Field::Y1, key!("Position Y"), Unit::Length, true),
+    row(Field::Z1, key!("Position Z"), Unit::Length, false),
 ];
 
 const LINE: &[Row] = &[
     row(Field::X1, key!("Start X"), Unit::Length, true),
     row(Field::Y1, key!("Start Y"), Unit::Length, true),
+    row(Field::Z1, key!("Start Z"), Unit::Length, false),
     row(Field::X2, key!("End X"), Unit::Length, true),
     row(Field::Y2, key!("End Y"), Unit::Length, true),
+    row(Field::Z2, key!("End Z"), Unit::Length, false),
     row(Field::Length, key!("Length"), Unit::Length, true),
     row(Field::Angle, key!("Angle"), Unit::Angle, true),
 ];
@@ -176,21 +183,6 @@ const DIMENSION: &[Row] = &[row(
 
 const LEADER: &[Row] = &[row(Field::Vertices, key!("Vertices"), Unit::Count, false)];
 
-const MTEXT: &[Row] = &[
-    row(Field::X1, key!("Insertion X"), Unit::Length, true),
-    row(Field::Y1, key!("Insertion Y"), Unit::Length, true),
-    row(Field::Angle, key!("Rotation"), Unit::Angle, true),
-    row(Field::Height, key!("Text height"), Unit::Length, true),
-    row(Field::Width, key!("Width"), Unit::Length, true),
-];
-
-const ATTRIBUTE_DEFINITION: &[Row] = &[
-    row(Field::X1, key!("Position X"), Unit::Length, true),
-    row(Field::Y1, key!("Position Y"), Unit::Length, true),
-    row(Field::Angle, key!("Rotation"), Unit::Angle, true),
-    row(Field::Height, key!("Text height"), Unit::Length, true),
-];
-
 const INSERT: &[Row] = &[
     row(Field::X1, key!("Position X"), Unit::Length, true),
     row(Field::Y1, key!("Position Y"), Unit::Length, true),
@@ -212,12 +204,12 @@ pub fn rows(entity: &Entity) -> &'static [Row] {
         Entity::Rectangle { .. } => RECTANGLE,
         Entity::Polyline { .. } => polyline::rows(entity),
         Entity::Dimension(_) => DIMENSION,
-        Entity::MText(_) => MTEXT,
-        Entity::Text(_) => ATTRIBUTE_DEFINITION,
+        Entity::MText(_) => text::MTEXT,
+        Entity::Text(_) => text::TEXT,
         Entity::MLeader(m) => mleader::rows(m),
         Entity::Leader(_) => LEADER,
         Entity::Insert(_) => INSERT,
-        Entity::AttributeDefinition(_) => ATTRIBUTE_DEFINITION,
+        Entity::AttributeDefinition(_) => text::ATTRIBUTE_DEFINITION,
         Entity::Hatch(h) => hatch::rows(h),
         // Its placement is edited with grips and the move, rotate and scale
         // commands; rows for its display settings come with its commands.
@@ -261,6 +253,7 @@ pub fn value(entity: &Entity, field: Field) -> f64 {
         Entity::MText(m) => match field {
             Field::X1 => m.insertion.x,
             Field::Y1 => m.insertion.y,
+            Field::Z1 => m.insertion.z,
             Field::Angle => m.direction.y.atan2(m.direction.x).to_degrees(),
             Field::Height => m.nominal_height,
             Field::Width => m.reference_width,
@@ -269,6 +262,7 @@ pub fn value(entity: &Entity, field: Field) -> f64 {
         Entity::Text(t) => match field {
             Field::X1 => t.placement.position.x,
             Field::Y1 => t.placement.position.y,
+            Field::Z1 => t.placement.position.z,
             Field::Angle => t.placement.rotation.to_degrees(),
             Field::Height => t.placement.height,
             _ => f64::NAN,
@@ -279,6 +273,7 @@ pub fn value(entity: &Entity, field: Field) -> f64 {
         Entity::Point { at } => match field {
             Field::X1 => at.x,
             Field::Y1 => at.y,
+            Field::Z1 => at.z,
             _ => f64::NAN,
         },
         Entity::Line { start, end } => {
@@ -286,9 +281,11 @@ pub fn value(entity: &Entity, field: Field) -> f64 {
             match field {
                 Field::X1 => start.x,
                 Field::Y1 => start.y,
+                Field::Z1 => start.z,
                 Field::X2 => end.x,
                 Field::Y2 => end.y,
-                Field::Length => dx.hypot(dy),
+                Field::Z2 => end.z,
+                Field::Length => start.distance_3d(*end),
                 Field::Angle => dy.atan2(dx).to_degrees(),
                 _ => f64::NAN,
             }
@@ -361,14 +358,17 @@ pub fn with_value(entity: &Entity, field: Field, new: f64) -> Option<Entity> {
             let (dx, dy) = (end.x - start.x, end.y - start.y);
             let (length, angle) = (dx.hypot(dy), dy.atan2(dx));
             let along = |len: f64, ang: f64| {
-                Point::new(start.x + len * ang.cos(), start.y + len * ang.sin())
+                Point::xyz(start.x + len * ang.cos(), start.y + len * ang.sin(), end.z)
             };
             match field {
                 Field::X1 => start.x = new,
                 Field::Y1 => start.y = new,
                 Field::X2 => end.x = new,
                 Field::Y2 => end.y = new,
-                Field::Length if positive => *end = along(new, angle),
+                Field::Length if positive && new >= (end.z - start.z).abs() => {
+                    let slope = (end.z - start.z) / new;
+                    *end = along(new * (1.0 - slope * slope).sqrt(), angle);
+                }
                 Field::Angle => *end = along(length, new.to_radians()),
                 _ => return None,
             }

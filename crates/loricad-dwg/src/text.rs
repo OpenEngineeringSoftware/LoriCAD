@@ -292,11 +292,13 @@ pub(crate) fn line(
     if d.width_factor <= 0.0 || (!attribute && d.value.trim().is_empty()) {
         return Err(Skipped::InvalidGeometry);
     }
-    flatten(
-        d.elevation,
-        d.insertion[0].abs().max(d.insertion[1].abs()),
-        report,
-    );
+    if attribute {
+        flatten(
+            d.elevation,
+            d.insertion[0].abs().max(d.insertion[1].abs()),
+            report,
+        );
+    }
     let (at, rotation, horizontal, vertical) = match (d.horizontal, d.vertical) {
         (3 | 5, _) => {
             // Between the two points: left-aligned along the line they make.
@@ -318,7 +320,7 @@ pub(crate) fn line(
         Orientation::Mirrored => (o.point(at), std::f64::consts::PI - rotation),
     };
     Ok(Shape::Text {
-        at,
+        at: [at[0], at[1], if attribute { 0.0 } else { d.elevation }],
         rotation,
         height: d.height,
         width_factor: d.width_factor,
@@ -332,7 +334,7 @@ pub(crate) fn line(
     })
 }
 
-pub(crate) fn mtext(d: &MTextData, report: &mut ImportReport) -> Result<Shape, Skipped> {
+pub(crate) fn mtext(d: &MTextData, _report: &mut ImportReport) -> Result<Shape, Skipped> {
     let o = Orientation::from_extrusion(d.extrusion).map_err(|_| Skipped::InvalidGeometry)?;
     let numbers = [
         d.insertion[0],
@@ -355,17 +357,12 @@ pub(crate) fn mtext(d: &MTextData, report: &mut ImportReport) -> Result<Shape, S
     if d.text.trim().is_empty() {
         return Err(Skipped::InvalidGeometry);
     }
-    flatten(
-        d.insertion[2],
-        d.insertion[0].abs().max(d.insertion[1].abs()),
-        report,
-    );
     let mut direction = [d.direction[0], d.direction[1]];
     if direction[0].hypot(direction[1]) <= 1e-12 {
         direction = [1.0, 0.0];
     }
     Ok(Shape::MText {
-        at: [d.insertion[0], d.insertion[1]],
+        at: d.insertion,
         direction,
         height: d.height,
         width: d.width,
@@ -420,7 +417,7 @@ mod tests {
         let Ok(Shape::Text { at, vertical, .. }) = text(&t, &mut report()) else {
             panic!("a text")
         };
-        assert_eq!((at, vertical), ([5.0, 6.0], 0));
+        assert_eq!((at, vertical), ([5.0, 6.0, 0.0], 0));
     }
 
     #[test]
@@ -451,7 +448,7 @@ mod tests {
         else {
             panic!("a text")
         };
-        assert_eq!((at, rotation, width_factor), ([10.0, 4.0], 0.5, 0.8));
+        assert_eq!((at, rotation, width_factor), ([10.0, 4.0, 0.0], 0.5, 0.8));
     }
 
     #[test]
@@ -476,7 +473,7 @@ mod tests {
             panic!("a text")
         };
         assert!((rotation - std::f64::consts::FRAC_PI_4).abs() < 1e-12);
-        assert_eq!(at, [0.0, 0.0]);
+        assert_eq!(at, [0.0, 0.0, 0.0]);
         assert_eq!(r.degraded.get(&Degradation::TextFitApproximated), Some(&1));
     }
 
@@ -636,7 +633,7 @@ mod tests {
         else {
             panic!("text")
         };
-        assert_eq!(at, [-5.0, 6.0]);
+        assert_eq!(at, [-5.0, 6.0, 0.0]);
         assert!((rotation - (std::f64::consts::PI - 0.5)).abs() < 1e-12);
     }
 

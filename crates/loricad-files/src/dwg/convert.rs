@@ -135,6 +135,10 @@ fn item(shape: &Shape, styles: &Styles) -> Result<Item<DwgHandle>, Refused> {
     item_with(shape, styles, &HashSet::new())
 }
 
+fn point_xyz([x, y, z]: [f64; 3]) -> Point {
+    Point::xyz(x, y, z)
+}
+
 fn item_with(
     shape: &Shape,
     styles: &Styles,
@@ -142,13 +146,13 @@ fn item_with(
 ) -> Result<Item<DwgHandle>, Refused> {
     Ok(Item::Entity(match shape {
         Shape::Line { start, end } => Entity::Line {
-            start: point(*start),
-            end: point(*end),
+            start: point_xyz(*start),
+            end: point_xyz(*end),
         },
         Shape::Hatch(h) => Entity::Hatch(Box::new(
             super::hatch::entity(h).map_err(|_| Refused::Hatch)?,
         )),
-        Shape::Point { at } => Entity::Point { at: point(*at) },
+        Shape::Point { at } => Entity::Point { at: point_xyz(*at) },
         Shape::Circle { center, radius } => Entity::Circle {
             center: point(*center),
             radius: *radius,
@@ -197,12 +201,19 @@ fn item_with(
             closed,
             bulges,
             widths,
-        } => loricad_core::closed_pair::expanded(Entity::Polyline {
-            points: points.iter().map(|&p| point(p)).collect(),
-            closed: *closed,
-            bulges: bulges.clone(),
-            widths: widths.iter().map(|w| (w[0], w[1])).collect(),
-        }),
+        } => {
+            let polyline = Entity::Polyline {
+                points: points.iter().copied().map(point_xyz).collect(),
+                closed: *closed,
+                bulges: bulges.clone(),
+                widths: widths.iter().map(|w| (w[0], w[1])).collect(),
+            };
+            if points.iter().any(|p| p[2] != 0.0) {
+                polyline
+            } else {
+                loricad_core::closed_pair::expanded(polyline)
+            }
+        }
         Shape::Text { .. } | Shape::MText { .. } => {
             text::entity(shape, styles).ok_or(Refused::Text)?
         }
@@ -527,7 +538,7 @@ mod tests {
 
     fn attribute_text(value: &str, horizontal: u8) -> Shape {
         Shape::Text {
-            at: [10.0, 20.0],
+            at: [10.0, 20.0, 0.0],
             rotation: 0.25,
             height: 3.5,
             width_factor: 1.0,

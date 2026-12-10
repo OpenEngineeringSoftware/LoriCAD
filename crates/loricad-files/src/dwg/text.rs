@@ -107,7 +107,7 @@ pub(super) fn attribute_text(shape: &Shape, styles: &Styles) -> Option<(Attribut
         return None;
     };
     let text = AttributeText {
-        position: Point::new(at[0], at[1]),
+        position: Point::xyz(at[0], at[1], at[2]),
         height: *height,
         rotation: *rotation,
         width_factor: *width_factor,
@@ -158,7 +158,7 @@ pub(super) fn entity(shape: &Shape, styles: &Styles) -> Option<Entity> {
             style,
         } => {
             let mut text = MText::new(
-                Point::new(at[0], at[1]),
+                Point::xyz(at[0], at[1], at[2]),
                 *height,
                 percent_codes(contents, true),
                 styles.id(*style),
@@ -193,7 +193,7 @@ mod tests {
 
     fn text(horizontal: u8, vertical: u8, rotation: f64) -> Shape {
         Shape::Text {
-            at: [10.0, 20.0],
+            at: [10.0, 20.0, 0.0],
             rotation,
             height: 2.0,
             width_factor: 1.0,
@@ -248,7 +248,7 @@ mod tests {
     #[test]
     fn an_mtext_keeps_its_box_attachment_and_mask() {
         let shape = Shape::MText {
-            at: [1.0, 2.0],
+            at: [1.0, 2.0, 0.0],
             direction: [0.0, 1.0],
             height: 2.5,
             width: 30.0,

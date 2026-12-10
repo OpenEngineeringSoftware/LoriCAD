@@ -4,6 +4,10 @@
 //! own coordinate system; `geometry` says how to read that. An ellipse is not:
 //! its centre and axis are world coordinates.
 
+mod polyline;
+
+pub(crate) use polyline::{read_polyline2d, read_polyline3d, read_vertex3d};
+
 use crate::bit::BitReader;
 use crate::error::{DwgError, DwgErrorKind};
 use crate::handles::DwgHandle;
@@ -268,48 +272,6 @@ pub(crate) fn read_lwpolyline(
         points,
         bulges,
         widths,
-    })
-}
-
-/// 2D POLYLINE (§20.4.16): the header, and from the handle stream the handles
-/// of its vertices (the SEQEND handle after them is not needed).
-pub(crate) fn read_polyline2d(
-    s: &mut ObjectStreams<'_>,
-    limits: &DwgLimits,
-) -> Result<Polyline2dData, DwgError> {
-    let d = &mut s.data;
-    let flags = d.bs()?;
-    let curve_type = d.bs()?;
-    d.bd()?; // default start width
-    d.bd()?; // default end width
-    d.thickness()?;
-    let elevation = d.bd()?;
-    let extrusion = d.extrusion()?;
-    let owned = d.bl()?;
-    check(
-        d.stage(),
-        "polyline vertices",
-        u64::from(owned),
-        limits.max_collection_items,
-    )?;
-    let h = &mut s.handles;
-    if u64::from(owned) * 8 > h.remaining() {
-        return Err(h.error(DwgErrorKind::Truncated));
-    }
-    let mut vertices = Vec::with_capacity(owned as usize);
-    for _ in 0..owned {
-        let reference = h.handle(limits.max_handle_bytes)?;
-        let handle = reference
-            .resolve(DwgHandle(0))
-            .map_err(|e| e.at(h.position()))?;
-        vertices.push(handle.ok_or_else(|| h.error(DwgErrorKind::InvalidHandle))?);
-    }
-    Ok(Polyline2dData {
-        flags,
-        curve_type,
-        elevation,
-        extrusion,
-        vertices,
     })
 }
 

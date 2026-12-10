@@ -16,6 +16,9 @@ use loricad_core::aci::{aci_rgb, nearest_aci};
 
 /// How names are written.
 mod name;
+mod polyline;
+
+use polyline::polyline;
 
 pub(super) struct Out {
     pub(super) text: String,
@@ -307,13 +310,13 @@ pub(super) fn write_r12(document: &Document) -> Result<Encoded, FileError> {
             Entity::Point { at } => {
                 out.pair(0, "POINT");
                 common(&mut out)?;
-                out.point(10, finite(at.x)?, finite(at.y)?);
+                out.point3(10, finite(at.x)?, finite(at.y)?, finite(at.z)?);
             }
             Entity::Line { start, end } => {
                 out.pair(0, "LINE");
                 common(&mut out)?;
-                out.point(10, finite(start.x)?, finite(start.y)?);
-                out.point(11, finite(end.x)?, finite(end.y)?);
+                out.point3(10, finite(start.x)?, finite(start.y)?, finite(start.z)?);
+                out.point3(11, finite(end.x)?, finite(end.y)?, finite(end.z)?);
             }
             Entity::Circle { center, radius } => {
                 out.pair(0, "CIRCLE");
@@ -403,44 +406,6 @@ pub(super) fn write_r12(document: &Document) -> Result<Encoded, FileError> {
         bytes: latin1(&out.text),
         notes,
     })
-}
-
-/// An old-style POLYLINE: a header, one VERTEX per point, then SEQEND.
-#[allow(clippy::too_many_arguments)]
-fn polyline(
-    out: &mut Out,
-    common: &mut impl FnMut(&mut Out) -> Result<(), FileError>,
-    layer: &str,
-    points: &[Point],
-    bulges: &[f64],
-    widths: &[(f64, f64)],
-    closed: bool,
-    continuous: bool,
-) -> Result<(), FileError> {
-    out.pair(0, "POLYLINE");
-    common(out)?;
-    out.pair(66, 1);
-    out.point(10, 0.0, 0.0);
-    out.pair(70, i32::from(closed) | if continuous { 128 } else { 0 });
-    for (i, p) in points.iter().enumerate() {
-        out.pair(0, "VERTEX");
-        out.pair(8, layer);
-        out.point(10, finite(p.x)?, finite(p.y)?);
-        // A bulge turns the segment from this vertex to the next into an arc.
-        let bulge = loricad_core::bulge::at(bulges, i);
-        if bulge != 0.0 {
-            out.pair(42, finite(bulge)?);
-        }
-        // Start and end width of that same segment.
-        let (start, end) = loricad_core::width::at(widths, i);
-        if start != 0.0 || end != 0.0 {
-            out.pair(40, finite(start)?);
-            out.pair(41, finite(end)?);
-        }
-    }
-    out.pair(0, "SEQEND");
-    out.pair(8, layer);
-    Ok(())
 }
 
 #[cfg(test)]

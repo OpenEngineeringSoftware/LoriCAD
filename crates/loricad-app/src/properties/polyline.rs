@@ -19,6 +19,18 @@ const ROWS: &[Row] = &[
     row(Field::Area, key!("Area"), Unit::Area, false),
 ];
 
+const ELEVATED_ROWS: &[Row] = &[
+    ROWS[0],
+    ROWS[1],
+    row(Field::MinZ, key!("Minimum Z"), Unit::Length, false),
+    row(Field::MaxZ, key!("Maximum Z"), Unit::Length, false),
+    ROWS[3],
+];
+
+fn elevated(entity: &Entity) -> bool {
+    matches!(entity, Entity::Polyline { points, .. } if points.iter().any(|p| p.z != 0.0))
+}
+
 const RECTANGLE_ROWS: &[Row] = &[
     row(Field::Vertices, key!("Vertices"), Unit::Count, false),
     row(Field::Closed, key!("Closed"), Unit::Flag, true),
@@ -62,12 +74,15 @@ pub(super) fn rectangle(entity: &Entity) -> Option<Frame> {
             closed,
             bulges,
             ..
-        } => rect_shape::of_polyline(points, bulges, *closed),
+        } if !elevated(entity) => rect_shape::of_polyline(points, bulges, *closed),
         _ => None,
     }
 }
 
 pub(super) fn rows(entity: &Entity) -> &'static [Row] {
+    if elevated(entity) {
+        return ELEVATED_ROWS;
+    }
     if oblong::slot(entity).is_some() {
         return oblong::ROWS;
     }
@@ -88,8 +103,10 @@ fn global_width(widths: &[(f64, f64)]) -> Option<f64> {
 /// A field's value; not a number when the polyline has none (segments of
 /// different widths have no global width).
 pub(super) fn value(entity: &Entity, field: Field) -> f64 {
-    if let Some(value) = oblong::value(entity, field) {
-        return value;
+    if !elevated(entity) {
+        if let Some(value) = oblong::value(entity, field) {
+            return value;
+        }
     }
     let Entity::Polyline {
         points,
@@ -111,6 +128,25 @@ pub(super) fn value(entity: &Entity, field: Field) -> f64 {
                 &widths[..widths.len() - 1]
             };
             global_width(active).unwrap_or(f64::NAN)
+        }
+        Field::MinZ => points
+            .iter()
+            .map(|p| p.z)
+            .reduce(f64::min)
+            .unwrap_or(f64::NAN),
+        Field::MaxZ => points
+            .iter()
+            .map(|p| p.z)
+            .reduce(f64::max)
+            .unwrap_or(f64::NAN),
+        Field::Length if bulges.is_empty() => {
+            let open: f64 = points.windows(2).map(|p| p[0].distance_3d(p[1])).sum();
+            let closure = points
+                .first()
+                .zip(points.last())
+                .filter(|_| *closed)
+                .map_or(0.0, |(first, last)| first.distance_3d(*last));
+            open + closure
         }
         Field::Length => bulge::path_length(points, bulges, *closed),
         Field::Area => bulge::path_area(points, bulges),
@@ -141,8 +177,10 @@ pub(super) fn value(entity: &Entity, field: Field) -> f64 {
 /// The polyline with `field` set to `new`, or `None` when it is derived or
 /// the value is not allowed.
 pub(super) fn with_value(entity: &Entity, field: Field, new: f64) -> Option<Entity> {
-    if let Some(changed) = oblong::with_value(entity, field, new) {
-        return changed;
+    if !elevated(entity) {
+        if let Some(changed) = oblong::with_value(entity, field, new) {
+            return changed;
+        }
     }
     let data = PolyData::of(entity)?;
     match field {

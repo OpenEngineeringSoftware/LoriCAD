@@ -269,10 +269,10 @@ impl Importer {
         match record.name.as_str() {
             _ if self.attribute_record(record) => {}
             "VERTEX" => {
-                if let Some((_, vertices)) = open.as_mut() {
+                if let Some((header, vertices)) = open.as_mut() {
                     // Spline control points (flag 16) are not on the curve.
                     let on_curve = record.int(70).unwrap_or(0) & 16 == 0;
-                    if let (true, Some(vertex)) = (on_curve, polyline::vertex(record)) {
+                    if let (true, Some(vertex)) = (on_curve, polyline::vertex(record, header)) {
                         vertices.push(vertex);
                     }
                 }
@@ -311,10 +311,6 @@ impl Importer {
             }
             other => self.skip(other),
         }
-    }
-
-    fn point(record: &Record, x: i32, y: i32) -> Option<Point> {
-        Some(Point::new(record.number(x)?, record.number(y)?))
     }
 
     fn skip(&mut self, name: &str) {

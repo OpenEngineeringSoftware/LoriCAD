@@ -47,6 +47,7 @@ mod fillet;
 mod fillet_ellipse;
 mod fillet_parallel;
 mod fillet_spline;
+pub mod flatten;
 mod grip;
 pub mod hatch;
 pub mod hsl;

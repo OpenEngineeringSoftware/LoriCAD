@@ -145,7 +145,7 @@ impl View {
             (bounds.max.x - bounds.min.x).max(bounds.max.y - bounds.min.y) * self.camera.zoom;
         // A point has no size of its own: its mode gives it one.
         let sized =
-            !matches!(entity, Entity::Point { .. }) && paint::vertical_projection(entity).is_none();
+            !matches!(entity, Entity::Point { .. }) && paint::point_projection(entity).is_none();
         if sized && on_screen < self.min_draw_px() && !selection.contains(id) {
             return;
         }

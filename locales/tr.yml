@@ -1313,3 +1313,8 @@
 "Editing reference \"%{name}\" in place. Use REFCLOSE to save or discard changes.": "“%{name}” referansı yerinde düzenleniyor. Değişiklikleri kaydetmek veya atmak için REFCLOSE kullanın."
 "Close reference editing": "Referans düzenlemeyi kapat"
 "Closed reference editing for \"%{name}\".": "“%{name}” için referans düzenleme kapatıldı."
+"Flatten": "Z Değerini Sıfırla"
+"No selected objects needed flattening.": "Seçim kümesinde Z değeri sıfırlanacak nesne bulunamadı."
+"Set Z to zero for %{objects}.": "%{objects} için Z değeri sıfırlandı."
+"%{count} unavailable object skipped.": "Düzenlenemeyen %{count} nesne atlandı."
+"%{count} unavailable objects skipped.": "Düzenlenemeyen %{count} nesne atlandı."

@@ -84,7 +84,7 @@ impl View {
         continuous: bool,
         stroke: Stroke,
     ) -> bool {
-        if paint::vertical_projection(entity).is_some() {
+        if paint::point_projection(entity).is_some() {
             return false;
         }
         let period: f64 = elements.iter().map(|e| e.length()).sum::<f64>() * scale;

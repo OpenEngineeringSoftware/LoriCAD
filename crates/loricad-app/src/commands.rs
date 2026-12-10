@@ -44,7 +44,6 @@ use loricad_ui::key;
 pub fn build_registry() -> Registry<AppState> {
     let mut registry = Registry::default();
     registry.busy_when(AppState::command_running);
-    // The Home page has no drawing behind it: see `Command::global`.
     registry.needs_drawing_when(|s| s.home);
     let tables = [
         crate::block_commands::commands(),
@@ -70,6 +69,7 @@ pub fn build_registry() -> Registry<AppState> {
         crate::ribbon_def::hatch_commands(),
         crate::group_cmd::registry::commands(),
         crate::vpclip_commands::commands(),
+        crate::flatten_cmd::commands(),
     ];
     for command in all().into_iter().chain(tables.into_iter().flatten()) {
         registry

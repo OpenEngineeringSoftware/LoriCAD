@@ -157,6 +157,7 @@ pub const TABLE: &[(&str, AutomationPolicy, CommandEffect)] = &[
     ("inquiry.id", InteractiveInApp, Ui),
     ("modify.offset", InteractiveInApp, Mutation),
     ("modify.join", InteractiveInApp, Mutation),
+    ("modify.flatten", InteractiveInApp, Mutation),
     ("modify.overkill", InteractiveInApp, Mutation),
     ("modify.overkill_line", InteractiveInApp, Mutation),
     ("modify.pedit", InteractiveInApp, Mutation),

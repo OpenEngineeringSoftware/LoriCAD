@@ -191,6 +191,7 @@ pub const ALIASES: &[(&str, &str, &str)] = &[
     ("PLAN", "PLAN", "view.plan"),
     ("ROTATEVIEW", "ROTATEVIEW", "view.rotate"),
     ("RV", "ROTATEVIEW", "view.rotate"),
+    ("FLATTEN", "FLATTEN", "modify.flatten"),
     ("OVERKILL", "OVERKILL", "modify.overkill"),
     ("-OVERKILL", "-OVERKILL", "modify.overkill_line"),
     ("PE", "PEDIT", "modify.pedit"),

@@ -30,15 +30,14 @@ fn new_object_colour(style: &CanvasStyle, document: &Document) -> Color32 {
     }
 }
 
-/// A vertical curve occupies a single point in the XY view.
-pub(super) fn vertical_projection(entity: &Entity) -> Option<Point> {
+/// Keep a point-sized XY projection visible, including after FLATTEN.
+pub(super) fn point_projection(entity: &Entity) -> Option<Point> {
     let same_xy = |a: Point, b: Point| a.x == b.x && a.y == b.y;
     match entity {
-        Entity::Line { start, end } if same_xy(*start, *end) && start.z != end.z => Some(*start),
+        Entity::Line { start, end } if same_xy(*start, *end) => Some(*start),
         Entity::Polyline { points, bulges, .. } if bulges.is_empty() => {
             let (first, rest) = points.split_first()?;
-            (rest.iter().all(|p| same_xy(*first, *p)) && rest.iter().any(|p| p.z != first.z))
-                .then_some(*first)
+            (!rest.is_empty() && rest.iter().all(|p| same_xy(*first, *p))).then_some(*first)
         }
         _ => None,
     }
@@ -130,7 +129,7 @@ impl View {
         stroke: Stroke,
     ) {
         let to_screen = |p: Point| -> Pos2 { self.camera.world_to_screen(p, rect) };
-        if let Some(at) = vertical_projection(entity) {
+        if let Some(at) = point_projection(entity) {
             painter.circle_filled(to_screen(at), stroke.width.max(2.0) * 0.75, stroke.color);
             return;
         }

@@ -31,7 +31,7 @@ impl View {
             .filter(|(_, p)| !frozen.contains(&p.attrs.layer))
         {
             let point = matches!(piece.entity, Entity::Point { .. })
-                || paint::vertical_projection(&piece.entity).is_some();
+                || paint::point_projection(&piece.entity).is_some();
             if self.negligible_box(&piece.bounds(), point, &visible) {
                 continue;
             }
@@ -63,7 +63,7 @@ impl View {
     /// smaller than `min_draw_px` (points excepted, whose mode gives them a size).
     pub(super) fn negligible(&self, entity: &Entity, visible: &loricad_core::Bounds) -> bool {
         let point =
-            matches!(entity, Entity::Point { .. }) || paint::vertical_projection(entity).is_some();
+            matches!(entity, Entity::Point { .. }) || paint::point_projection(entity).is_some();
         self.negligible_box(&entity.bounds(), point, visible)
     }
 

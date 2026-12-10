@@ -43,6 +43,7 @@ pub(crate) mod ellipse_cmd;
 pub(crate) mod explode;
 pub(crate) mod field_cmd;
 pub(crate) mod field_dialog_cmd;
+pub(crate) mod flatten_cmd;
 pub(crate) mod group_cmd;
 pub(crate) mod hatch_areas;
 pub(crate) mod hatch_cmd;

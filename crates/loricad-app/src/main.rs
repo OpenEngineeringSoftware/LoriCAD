@@ -333,6 +333,10 @@ fn main() -> eframe::Result {
         .with_app_id(profile::app_id())
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([800.0, 400.0]);
+    #[cfg(target_os = "windows")]
+    {
+        viewport = viewport.with_decorations(false);
+    }
     viewport = window_memory::WindowMemory::load().apply(viewport);
     if let Some(icon) = app_icon() {
         viewport = viewport.with_icon(icon);

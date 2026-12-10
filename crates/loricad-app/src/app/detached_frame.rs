@@ -5,8 +5,6 @@
 use eframe::egui::{self, CursorIcon, Pos2, ResizeDirection, Vec2};
 use loricad_ui::Theme;
 
-use crate::dock::PanelTab;
-
 /// How wide the edge and corner zones that start a resize are.
 const EDGE: f32 = 5.0;
 
@@ -22,7 +20,7 @@ pub(super) fn border(ctx: &egui::Context, theme: &Theme) {
 }
 
 /// The edges and corners: a press on one hands the resize to the system.
-pub(super) fn resize_zones(ctx: &egui::Context, panel: PanelTab) {
+pub(super) fn resize_zones(ctx: &egui::Context, window: egui::Id) {
     let r = ctx.content_rect();
     let (w, h) = (r.width(), r.height());
     let across = Vec2::new(w - 2.0 * EDGE, EDGE);
@@ -79,7 +77,7 @@ pub(super) fn resize_zones(ctx: &egui::Context, panel: PanelTab) {
         ),
     ];
     for (n, (direction, at, size, cursor)) in zones.into_iter().enumerate() {
-        egui::Area::new(egui::Id::unique(("popout_resize", panel, n)))
+        egui::Area::new(egui::Id::unique(("window_resize", window, n)))
             .order(egui::Order::Foreground)
             .fixed_pos(at)
             .show(ctx, |ui| {

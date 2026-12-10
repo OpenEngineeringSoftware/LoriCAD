@@ -73,6 +73,8 @@ impl LoriCADApp {
         let mut quick = None;
         let mut badge = None;
         let mut go_home = false;
+        #[cfg(target_os = "windows")]
+        let mut close_window = false;
         let update_view = self.updates.view(
             self.state.settings.update_checks,
             crate::updates::now_secs(),
@@ -86,19 +88,79 @@ impl LoriCADApp {
                     dock: &self.dock,
                     detached: &self.detached,
                 };
-                let out = self.ribbon.show_with(
-                    ui,
-                    &self.theme,
-                    &mut self.ribbon_state,
-                    &source,
-                    (
-                        &mut |ui| {
-                            badge = Some(menu_button(ui));
-                            quick = quick_access(ui, &self.theme, &self.registry, &self.state);
-                        },
-                        &mut |ui| go_home = update_notice(ui, &self.theme, &update_view),
-                    ),
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let (header, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 28.0),
+                    egui::Sense::hover(),
                 );
+                ui.painter()
+                    .rect_filled(header, 0.0, self.theme.colors.tab_strip());
+                let content = header.shrink2(egui::vec2(8.0, 0.0));
+                let mut left = ui.new_child(
+                    egui::UiBuilder::new()
+                        .id_salt("header_left")
+                        .max_rect(content)
+                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                );
+                left.set_min_height(header.height());
+                badge = Some(menu_button(&mut left));
+                quick = quick_access(&mut left, &self.theme, &self.registry, &self.state);
+                let mut right_area = content;
+                right_area.min.x = (right_area.max.x - 265.0).max(left.min_rect().right());
+                let mut right = ui.new_child(
+                    egui::UiBuilder::new()
+                        .id_salt("header_right")
+                        .max_rect(right_area)
+                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                );
+                right.set_min_height(header.height());
+                #[cfg(target_os = "windows")]
+                {
+                    close_window = window_buttons(&mut right);
+                }
+                if matches!(
+                    update_view,
+                    crate::updates::View::Unasked | crate::updates::View::Available { .. }
+                ) {
+                    go_home = update_notice(&mut right, &self.theme, &update_view);
+                }
+                let gap_left = left.min_rect().right() + 6.0;
+                let gap_right = right.min_rect().left() - 6.0;
+                if gap_right > gap_left {
+                    let gap = egui::Rect::from_x_y_ranges(gap_left..=gap_right, content.y_range());
+                    let room = (header.center().x - gap_left).min(gap_right - header.center().x);
+                    let title_rect = if room > 0.0 {
+                        egui::Rect::from_center_size(
+                            header.center(),
+                            egui::vec2(2.0 * room, header.height()),
+                        )
+                    } else {
+                        gap
+                    };
+                    ui.place(
+                        title_rect,
+                        egui::Label::new(self.window_caption())
+                            .truncate()
+                            .halign(egui::Align::Center),
+                    );
+                    #[cfg(target_os = "windows")]
+                    {
+                        let drag = ui.interact(
+                            gap,
+                            ui.scope_id().with("window_drag"),
+                            egui::Sense::click_and_drag(),
+                        );
+                        if drag.double_clicked() {
+                            let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+                        } else if drag.drag_started_by(egui::PointerButton::Primary) {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                        }
+                    }
+                }
+                let out = self
+                    .ribbon
+                    .show(ui, &self.theme, &mut self.ribbon_state, &source);
                 clicked = out.clicked;
                 let slots = &out.slots;
                 let inline = crate::ribbon_slots::show(ui, &self.theme, &self.state, slots, None);
@@ -106,6 +168,11 @@ impl LoriCADApp {
                 let flown = crate::ribbon_slots::show(ui, &self.theme, &self.state, slots, layer);
                 edit = flown.or(inline);
             });
+        #[cfg(target_os = "windows")]
+        if close_window {
+            self.state.quit.exit_requested = true;
+            ctx.request_repaint();
+        }
         if let Some(edit) = edit {
             self.state.apply_slot_edit(edit);
         }
@@ -300,15 +367,26 @@ impl LoriCADApp {
         );
     }
 
-    /// "name* - LoriCAD", following the active drawing; a debug build or
-    /// beta says so (`LoriCAD Dev`).
-    pub(super) fn update_window_title(&mut self, ctx: &egui::Context) {
+    fn window_caption(&self) -> String {
         let app = crate::profile::name();
-        let title = if self.state.home {
-            format!("{} - {app}", t!("Home"))
+        let version = crate::build_info::display();
+        let drawing = if self.state.home {
+            t!("Home").into_owned()
         } else {
-            format!("{} - {app}", self.state.docs[self.state.active].tab_title())
+            let doc = &self.state.docs[self.state.active];
+            doc.source_path().and_then(Path::file_name).map_or_else(
+                || doc.tab_title(),
+                |name| {
+                    let dirty = if doc.is_modified() { "*" } else { "" };
+                    format!("{}{dirty}", name.to_string_lossy())
+                },
+            )
         };
+        format!("{app} {version}  —  {drawing}")
+    }
+
+    pub(super) fn update_window_title(&mut self, ctx: &egui::Context) {
+        let title = self.window_caption();
         if title != self.window_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.window_title = title;
@@ -331,6 +409,72 @@ fn menu_button(ui: &mut egui::Ui) -> (egui::Rect, bool) {
 }
 
 /// The quick access toolbar; the command of the icon clicked.
+#[cfg(target_os = "windows")]
+fn window_buttons(ui: &mut egui::Ui) -> bool {
+    use egui::ViewportCommand;
+
+    let maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
+    // Draw caption controls from a 24-unit grid so their outlines do not depend on font glyphs.
+    let mut button = |paths: &[&[[f32; 2]]], tooltip: &str| {
+        let response = ui
+            .add_sized(
+                [34.0, 23.0],
+                egui::Button::new("").frame_when_inactive(false),
+            )
+            .on_hover_text(tooltip);
+        let ink = ui.style().interact(&response).fg_stroke.color;
+        let center = response.rect.center();
+        for path in paths {
+            let points = path
+                .iter()
+                .map(|[x, y]| center + egui::vec2((x - 12.0) * 0.625, (y - 12.0) * 0.625))
+                .collect();
+            ui.painter()
+                .add(egui::Shape::line(points, egui::Stroke::new(1.0, ink)));
+        }
+        response.clicked()
+    };
+    let close = button(
+        &[&[[5.0, 5.0], [19.0, 19.0]], &[[19.0, 5.0], [5.0, 19.0]]],
+        &t!("Close"),
+    );
+    let toggle = if maximized {
+        button(
+            &[
+                &[
+                    [5.0, 8.0],
+                    [16.0, 8.0],
+                    [16.0, 19.0],
+                    [5.0, 19.0],
+                    [5.0, 8.0],
+                ],
+                &[[8.0, 5.0], [19.0, 5.0], [19.0, 16.0], [16.0, 16.0]],
+            ],
+            &t!("Restore"),
+        )
+    } else {
+        button(
+            &[&[
+                [5.0, 5.0],
+                [19.0, 5.0],
+                [19.0, 19.0],
+                [5.0, 19.0],
+                [5.0, 5.0],
+            ]],
+            &t!("Maximize"),
+        )
+    };
+    let minimize = button(&[&[[5.0, 12.0], [19.0, 12.0]]], &t!("Minimize"));
+    if toggle {
+        ui.ctx()
+            .send_viewport_cmd(ViewportCommand::Maximized(!maximized));
+    }
+    if minimize {
+        ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true));
+    }
+    close
+}
+
 fn quick_access(
     ui: &mut egui::Ui,
     theme: &loricad_ui::Theme,

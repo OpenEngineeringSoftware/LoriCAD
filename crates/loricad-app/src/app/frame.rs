@@ -59,6 +59,10 @@ impl eframe::App for LoriCADApp {
         self.autosave_when_due(ctx);
         self.update_window_title(ctx);
         crate::window_memory::observe(ctx);
+        #[cfg(target_os = "windows")]
+        if !ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
+            super::detached_frame::resize_zones(ctx, egui::Id::unique("main_window"));
+        }
         // Cancel appears once file work has taken a while; get a frame then.
         if self.state.io_busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));

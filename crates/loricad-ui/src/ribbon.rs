@@ -61,6 +61,7 @@ pub(super) const SMALL_GAP: f32 = 5.0;
 pub(super) const SMALL_END: f32 = 6.0;
 pub(super) const LABEL_SIZE: f32 = 11.5;
 const PANEL_TITLE_H: f32 = 15.0;
+const PANEL_TOP_MARGIN: i8 = 4;
 /// Side of an icon-only button in a panel flyout.
 pub(super) const FLY_BTN: f32 = 26.0;
 
@@ -194,9 +195,6 @@ pub struct Ribbon {
     pub tabs: Vec<Tab>,
 }
 
-/// What the app draws in the tab strip: before the tabs, or at its right end.
-pub type Extra<'a> = &'a mut dyn FnMut(&mut Ui);
-
 /// Per-frame UI state the app keeps alongside its [`Ribbon`].
 #[derive(Clone, Debug, Default)]
 pub struct RibbonState {
@@ -275,20 +273,6 @@ impl Ribbon {
         state: &mut RibbonState,
         source: &dyn CommandSource,
     ) -> RibbonOutput {
-        self.show_with(ui, theme, state, source, (&mut |_| {}, &mut |_| {}))
-    }
-
-    /// [`show`](Self::show), with `lead` drawn in the tab strip before the
-    /// tabs (the app's menu button and quick access toolbar) and `trail` at
-    /// its right end, so that they share its row.
-    pub fn show_with(
-        &self,
-        ui: &mut Ui,
-        theme: &Theme,
-        state: &mut RibbonState,
-        source: &dyn CommandSource,
-        extra: (Extra, Extra),
-    ) -> RibbonOutput {
         let c = &theme.colors;
         let mut cx = Ctx {
             theme,
@@ -300,7 +284,7 @@ impl Ribbon {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
 
         let before = state.active_tab;
-        tabs::show(ui, theme, &mut state.active_tab, &self.tabs, extra);
+        tabs::show(ui, theme, &mut state.active_tab, &self.tabs);
         if state.active_tab != before {
             state.open_panel = None;
             state.open_collapsed = None;
@@ -318,10 +302,18 @@ impl Ribbon {
         }
         Frame::new()
             .fill(c.ribbon_bg)
-            .inner_margin(Margin::symmetric(6, 4))
+            .inner_margin(Margin {
+                left: 6,
+                right: 6,
+                top: PANEL_TOP_MARGIN,
+                bottom: 0,
+            })
             .show(ui, |ui| {
+                let left = ui.max_rect().left() - 6.0;
+                let right = ui.max_rect().right() + 6.0;
                 ui.set_min_width(ui.available_width());
-                ui.horizontal_top(|ui| {
+                let fill = ui.painter().add(egui::Shape::Noop);
+                let row = ui.horizontal_top(|ui| {
                     for (index, panel) in tab.panels.iter().enumerate() {
                         let id = (state.active_tab, index);
                         let height = if collapsed[index] {
@@ -342,10 +334,19 @@ impl Ribbon {
                         divider(ui, c.divider, height);
                     }
                 });
+                let top = row.response.rect.top() + LARGE_H;
+                let band = Rect::from_min_max(
+                    egui::pos2(left, top),
+                    egui::pos2(right, row.response.rect.bottom().max(top + PANEL_TITLE_H)),
+                );
+                ui.painter()
+                    .set(fill, egui::Shape::rect_filled(band, 0.0, c.panel_bg));
+                let top_edge = Rect::from_min_size(band.min, vec2(band.width(), 1.0));
+                ui.painter().rect_filled(top_edge, 0.0, c.border);
             });
-        // Dark edge under the ribbon, as in AutoCAD.
+        // Lower edge of the continuous panel title band.
         let (edge, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-        ui.painter().rect_filled(edge, 0.0, c.divider);
+        ui.painter().rect_filled(edge, 0.0, c.border);
         out
     }
 }
@@ -425,10 +426,11 @@ fn measure(ui: &mut Ui, cx: &Ctx, panel: &Panel, id: (usize, usize), state: &Rib
     hidden.min_rect().width() + collapse::DIVIDER_W
 }
 
-/// The line after a panel, as tall as the panel.
+/// The line after a panel, beginning at the lower edge of the tab strip.
 fn divider(ui: &mut Ui, color: egui::Color32, height: f32) {
     ui.add_space(4.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(1.0, height), Sense::hover());
+    let (mut rect, _) = ui.allocate_exact_size(vec2(1.0, height), Sense::hover());
+    rect.min.y -= f32::from(PANEL_TOP_MARGIN);
     ui.painter().rect_filled(rect, 0.0, color);
     ui.add_space(4.0);
 }

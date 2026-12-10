@@ -125,6 +125,7 @@
             <Component Id="CMP_FileIcon" Guid="c0a3e7a1-5d2b-4c8e-9f41-7b6d2e8a1f30" Win64="$(var.Win64)">
                 <File Id="LcadIcon" Name="lcad-icon.ico" Source="..\..\..\..\..\assets\file-icons\lcad-icon.ico"/>
                 <File Id="DwgIcon" Name="dwg-icon.ico" Source="..\..\..\..\..\assets\file-icons\dwg-icon.ico"/>
+                <File Id="DxfIcon" Name="dxf-icon.ico" Source="..\..\..\..\..\assets\file-icons\dxf-icon.ico"/>
                 <File Id="PluginIcon" Name="lcplugin-icon.ico" Source="..\..\..\..\..\assets\file-icons\lcplugin-icon.ico"/>
                 <RegistryValue Root="HKCU" Key="Software\\{{manufacturer}}\\{{product_name}}" Name="FileIcon" Type="integer" Value="1" KeyPath="yes"/>
             </Component>
@@ -159,7 +160,7 @@
                 </RegistryKey>
                 <RegistryKey Root="HKCU" Key="Software\Classes\LoriCAD.DXF">
                     <RegistryValue Type="string" Value="Drawing Exchange Format (DXF)"/>
-                    <RegistryValue Key="DefaultIcon" Type="string" Value="[#Path],0"/>
+                    <RegistryValue Key="DefaultIcon" Type="string" Value="[#DxfIcon]"/>
                     <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[#Path]&quot; &quot;%1&quot;"/>
                 </RegistryKey>
                 <RegistryValue Root="HKCU" Key="Software\Classes\.dwg\OpenWithProgids" Name="LoriCAD.DWG" Type="string" Value=""/>

@@ -73,7 +73,7 @@ impl LoriCADApp {
         let mut quick = None;
         let mut badge = None;
         let mut go_home = false;
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
         let mut close_window = false;
         let update_view = self.updates.view(
             self.state.settings.update_checks,
@@ -114,7 +114,7 @@ impl LoriCADApp {
                         .layout(egui::Layout::right_to_left(egui::Align::Center)),
                 );
                 right.set_min_height(header.height());
-                #[cfg(target_os = "windows")]
+                #[cfg(any(target_os = "windows", target_os = "linux"))]
                 {
                     close_window = window_buttons(&mut right);
                 }
@@ -143,7 +143,7 @@ impl LoriCADApp {
                             .truncate()
                             .halign(egui::Align::Center),
                     );
-                    #[cfg(target_os = "windows")]
+                    #[cfg(any(target_os = "windows", target_os = "linux"))]
                     {
                         let drag = ui.interact(
                             gap,
@@ -168,7 +168,7 @@ impl LoriCADApp {
                 let flown = crate::ribbon_slots::show(ui, &self.theme, &self.state, slots, layer);
                 edit = flown.or(inline);
             });
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
         if close_window {
             self.state.quit.exit_requested = true;
             ctx.request_repaint();
@@ -409,7 +409,7 @@ fn menu_button(ui: &mut egui::Ui) -> (egui::Rect, bool) {
 }
 
 /// The quick access toolbar; the command of the icon clicked.
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 fn window_buttons(ui: &mut egui::Ui) -> bool {
     use egui::ViewportCommand;
 

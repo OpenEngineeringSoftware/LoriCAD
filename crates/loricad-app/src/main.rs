@@ -333,7 +333,7 @@ fn main() -> eframe::Result {
         .with_app_id(profile::app_id())
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([800.0, 400.0]);
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
         viewport = viewport.with_decorations(false);
     }

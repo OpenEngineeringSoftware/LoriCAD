@@ -99,6 +99,7 @@ mod field_refresh;
 mod field_text_edit;
 mod file_io;
 mod file_open;
+mod file_save;
 mod file_types;
 mod files;
 mod frame_readout;

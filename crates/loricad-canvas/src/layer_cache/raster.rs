@@ -155,6 +155,18 @@ fn parts(meshes: &[Arc<Mesh>], n: usize) -> Vec<&[Arc<Mesh>]> {
     out
 }
 
+/// Corners are placed on a grid of 1/[`SUBPIXEL`] of a pixel before the
+/// image's corner (a whole pixel) is taken off. The subtraction is then exact,
+/// so a rectangle of a picture made alone has the pixels that rectangle has in
+/// the whole picture, to the bit: float rounding would otherwise move a corner
+/// by a millionth of a pixel one way in one and the other way in the other,
+/// and an edge pixel by one level.
+const SUBPIXEL: f32 = 64.0;
+
+fn snap(v: f32) -> f32 {
+    (v * SUBPIXEL).round() / SUBPIXEL
+}
+
 /// Sort the triangles of `mesh` into those drawn here and those left over.
 fn split(
     mesh: &Mesh,
@@ -176,7 +188,12 @@ fn split(
             rest.indices.extend([base, base + 1, base + 2]);
             continue;
         }
-        let corner = |v: &Vertex| [(v.pos.x - origin.x) * scale, (v.pos.y - origin.y) * scale];
+        let corner = |v: &Vertex| {
+            [
+                snap(v.pos.x * scale) - (origin.x * scale).round(),
+                snap(v.pos.y * scale) - (origin.y * scale).round(),
+            ]
+        };
         let colour = |c: Color32| [c.r(), c.g(), c.b(), c.a()].map(f32::from);
         let tri = Tri {
             p: [corner(a), corner(b), corner(c)],
@@ -197,8 +214,11 @@ fn bin(tris: &[Tri], [w, h]: [usize; 2], tiles_x: usize, tiles_y: usize) -> Vec<
     let mut bins = vec![Vec::new(); tiles_x * tiles_y];
     for (i, t) in tris.iter().enumerate() {
         let (lo, hi) = extent(t);
-        let (x0, x1) = (lo[0].max(0.0), hi[0].min(w as f32 - 1.0));
-        let (y0, y1) = (lo[1].max(0.0), hi[1].min(h as f32 - 1.0));
+        // A pixel is drawn when its centre is inside, and the last one's is
+        // half a pixel in: a triangle that starts in the last pixel's row or
+        // column but before its centre still covers it.
+        let (x0, x1) = (lo[0].max(0.0), hi[0].min(w as f32 - 0.5));
+        let (y0, y1) = (lo[1].max(0.0), hi[1].min(h as f32 - 0.5));
         if x0 > x1 || y0 > y1 {
             continue;
         }

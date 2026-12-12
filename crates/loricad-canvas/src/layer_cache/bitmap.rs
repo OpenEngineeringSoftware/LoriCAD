@@ -14,7 +14,7 @@ use egui::{
 };
 
 use super::chunks::{LayerCache, Piece};
-use super::raster::rasterise;
+use super::raster::{rasterise, Rastered};
 use super::LayerKey;
 
 /// Where an image lands and how fine it is.
@@ -29,7 +29,7 @@ pub(crate) struct Geometry {
 impl Geometry {
     /// The corner (in points, on a pixel) and size in pixels of the image, so
     /// that each of its pixels is a pixel of the screen.
-    fn placed(self) -> (Pos2, [usize; 2]) {
+    pub(crate) fn placed(self) -> (Pos2, [usize; 2]) {
         let corner = (self.canvas.min.to_vec2() * self.scale).round() / self.scale;
         let pixels = (self.canvas.size() * self.scale).ceil();
         (
@@ -158,9 +158,16 @@ fn meshes_of(pieces: &[Piece]) -> Vec<Arc<Mesh>> {
         .collect()
 }
 
+/// The pixels of `pieces` over `geometry`, and the triangles that cannot be
+/// drawn into them; no texture is made, so this can run on any thread.
+pub(crate) fn rasterise_pieces(pieces: &[Piece], geometry: Geometry) -> Rastered {
+    let (origin, size) = geometry.placed();
+    rasterise(&meshes_of(pieces), size, origin, geometry.scale, threads())
+}
+
 pub(crate) fn make(ctx: &Context, name: &str, pieces: &[Piece], geometry: Geometry) -> Bitmap {
     let (origin, size) = geometry.placed();
-    let done = rasterise(&meshes_of(pieces), size, origin, geometry.scale, threads());
+    let done = rasterise_pieces(pieces, geometry);
     let picture = ColorImage::from_rgba_premultiplied(size, &done.image.pixels);
     // Linear, so that an image drawn moved or scaled is smooth; drawn where it
     // was made it is exact, each pixel a pixel of the screen.

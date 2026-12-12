@@ -39,7 +39,7 @@ mod raster_tests;
 mod selected;
 mod slots;
 
-pub(crate) use bitmap::{make as make_image, Bitmap, Geometry};
+pub(crate) use bitmap::{make as make_image, rasterise_pieces, Bitmap, Geometry};
 #[cfg(debug_assertions)]
 pub(crate) use capture::same_triangles;
 pub(crate) use capture::{capture, tessellate, Tess};
@@ -47,6 +47,7 @@ pub(crate) use chunks::{chunk_count, LayerCache, Piece, CHUNK_OBJECTS};
 pub(crate) use key::{camera_of, Inputs, LayerKey};
 pub(crate) use moved::{covered, draw_moved, move_between};
 pub(crate) use pending::Advance;
+pub(crate) use raster::Rastered;
 pub use selected::selection_hash;
 pub(crate) use selected::{SelectedKey, KEEP_FROM};
 pub(crate) use slots::{LayerCaches, Slot};

@@ -89,6 +89,15 @@ Answer to the open question on `Changes`: field updates go through `ModifyEntiti
 
 Built as faint-plus-thinning, not faint alone: drawing every sub-pixel object (strength floor 0.15) made the 417,000-object drawing's first frame 337 ms (baseline 136), its zoom 280 ms (50) and its edit 330 ms (90). Now an object under 0.75 px is a faint 1 px line in proportion to its size, and under 0.5 px a hash of its id picks a part of them in proportion to their size, so the ink is kept and the cost follows the ink. The same drawing then measures about 220 ms first frame, 120 zoom and 150 edit (1.6x baseline, the cost of showing what was dropped); the tree and the synthetic drawings are within noise of baseline. Tiles are meant to take the rest back. Triangle mode no longer has its own 2 px cull.
 
+## Phase 2 result (12-12-2026)
+
+`View::make_tile` (`view/tile_paint.rs`) paints the objects touching a rectangle and rasterises them into that rectangle's pixels; its tests show every tile equals the same pixels of the whole picture to the bit. Findings that changed the plan:
+- **Thread-safe caches were not needed.** The background picture thread already owns a `View` with warm caches on a context of its own; a worker pool is one `View` per worker. The `thread_local!` caches stay as they are. Cost: each worker warms its own hatch and block caches.
+- **The rasteriser was not translation-invariant**, so a tile and the whole picture differed by a level at edge pixels. Corners now go on a 1/64 pixel grid before the image corner is taken off. First frames on the benchmark drawings measure about 5 to 10% slower than phase 1 (within run-to-run noise).
+- **A rasteriser bug found and fixed:** a triangle starting in the last pixel row or column, before that pixel's centre, was dropped (`bin`), so anti-aliased edge pixels at the picture's edge lost ink.
+- **Still painted whole per tile:** an object spanning many tiles is painted in full for each (a block reference with thousands of pieces, a long polyline). Clipping to the tile is a phase 3 job, once tiles are used.
+- Not used by the app yet; the code is marked allowed-dead until phase 3.
+
 ## Decisions made (12-12-2026)
 
 - CPU rasteriser is the end state unless the phase 4 gate fails.

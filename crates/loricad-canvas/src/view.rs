@@ -56,6 +56,9 @@ mod text_paint;
 #[cfg(test)]
 mod text_paint_tests;
 pub(crate) mod text_raster;
+mod tile_paint;
+#[cfg(test)]
+mod tile_paint_tests;
 #[cfg(test)]
 mod track_drawn_tests;
 mod twist;

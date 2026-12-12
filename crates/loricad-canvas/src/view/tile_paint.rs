@@ -1,0 +1,102 @@
+//! A tile of the picture: the pixels of one rectangle of the screen, made
+//! from the objects that touch it and from nothing else, so that tiles can be
+//! made alone, in any order and on any thread (each worker has a `View` of its
+//! own, as the background picture thread does, so its caches are its own).
+//!
+//! A tile is painted with the camera of the whole picture, so its objects are
+//! drawn exactly as they are in the whole picture, and the pixels it gives are
+//! the pixels of that rectangle of the whole picture: the tests compare them
+//! bit for bit. An object reaches past its box by its line's width and the
+//! soft edge of a triangle, so the objects of a tile are those touching it
+//! widened by [`OVERSCAN_PX`].
+
+// Nothing but the tests make tiles yet: the tiled store (phase 3 of
+// `docs/render_redesign.md`) will.
+#![cfg_attr(not(test), allow(dead_code))]
+
+use egui::Rect;
+use loricad_core::{Bounds, Point};
+
+use super::layer_paint::Frame;
+use super::View;
+use crate::layer_cache::{capture, rasterise_pieces, tessellate, Geometry, Piece, Rastered};
+
+/// How far, in pixels, what is drawn may reach past the box of its object:
+/// the widest line drawn plainly (a heavy lineweight is half this) and the
+/// soft edge that gives anti-aliasing.
+pub(crate) const OVERSCAN_PX: f32 = 16.0;
+
+/// A tile made: its pixels, and the triangles that could not be drawn into
+/// them (small text pictures), to be drawn over.
+pub(crate) struct Tile {
+    pub rastered: Rastered,
+    /// Keeps the textures the leftover triangles point at.
+    pub _piece: Piece,
+}
+
+impl View {
+    /// The world box of a rectangle of the screen, as the camera of `f` sees it.
+    fn world_of(&self, f: &Frame<'_>, area: Rect) -> Bounds {
+        let corners = [
+            area.left_top(),
+            area.right_top(),
+            area.right_bottom(),
+            area.left_bottom(),
+        ]
+        .map(|c| self.camera.screen_to_world(c, f.rect));
+        corners[1..].iter().fold(
+            Bounds::from_points(corners[0], corners[0]),
+            |b: Bounds, p: &Point| {
+                Bounds::from_points(
+                    Point::new(b.min.x.min(p.x), b.min.y.min(p.y)),
+                    Point::new(b.max.x.max(p.x), b.max.y.max(p.y)),
+                )
+            },
+        )
+    }
+
+    /// The triangles of the objects touching `area` (screen points), in draw
+    /// order. The spatial index finds them, so this costs what is in the area,
+    /// not what is in the drawing.
+    pub(super) fn make_tile_piece(&self, f: &Frame<'_>, area: Rect) -> Piece {
+        let world = self.world_of(f, area);
+        let objects = f.document.visible_in_rect(f.space, f.frozen, world);
+        if objects.is_empty() {
+            return Piece::default();
+        }
+        let none = std::collections::BTreeSet::new();
+        let (shapes, textures) = capture(f.painter.ctx(), area, |p| {
+            for object in objects {
+                let (rect, style, document) = (f.rect, f.style, f.document);
+                self.paint_object(p, rect, style, document, object, f.frozen, &none, None);
+            }
+        });
+        Piece::new(tessellate(f.tess, shapes), textures)
+    }
+
+    /// The pixels of `tile` (screen points, on whole pixels of `scale`).
+    pub(super) fn make_tile(&self, f: &Frame<'_>, tile: Rect, scale: f32) -> Tile {
+        let reach = OVERSCAN_PX / scale;
+        let piece = self.make_tile_piece(f, tile.expand(reach));
+        let geometry = Geometry {
+            canvas: tile,
+            scale,
+        };
+        let rastered = rasterise_pieces(std::slice::from_ref(&piece), geometry);
+        Tile {
+            rastered,
+            _piece: piece,
+        }
+    }
+}
+
+/// The corner of `tile` that is the pixel `(0, 0)` of its image.
+#[cfg(test)]
+pub(crate) fn corner_of(tile: Rect, scale: f32) -> egui::Pos2 {
+    Geometry {
+        canvas: tile,
+        scale,
+    }
+    .placed()
+    .0
+}

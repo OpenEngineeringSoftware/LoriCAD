@@ -236,3 +236,45 @@ fn a_long_sliver_that_covers_no_pixel_centre_draws_nothing() {
         "a streak was drawn"
     );
 }
+
+#[test]
+fn a_shape_that_starts_in_the_last_row_and_column_still_covers_them() {
+    // Its top and left are inside the last pixel but above and left of that
+    // pixel's centre, which is what decides whether the pixel is drawn.
+    let red = Color32::from_rgb(255, 0, 0);
+    let done = rasterise(
+        &[quad(7.2, 7.2, 12.0, 12.0, red)],
+        [8, 8],
+        pos2(0.0, 0.0),
+        1.0,
+        1,
+    );
+    assert_eq!(done.image.at(7, 7), [255, 0, 0, 255]);
+    assert_eq!(done.image.at(6, 7), [0; 4]);
+}
+
+#[test]
+fn a_rectangle_of_the_picture_has_the_pixels_it_has_in_the_whole_picture() {
+    // A slanted, translucent triangle at positions that are not exact in a
+    // float once an offset is taken off.
+    let mut mesh = Mesh::default();
+    let c = Color32::from_rgba_premultiplied(90, 40, 20, 160);
+    for p in [pos2(0.37, 0.11), pos2(47.93, 9.77), pos2(3.71, 47.29)] {
+        mesh.colored_vertex(p, c);
+    }
+    mesh.indices.extend([0, 1, 2]);
+    let meshes = [Arc::new(mesh)];
+    let whole = rasterise(&meshes, [64, 64], pos2(0.0, 0.0), 1.0, 1).image;
+    for (ox, oy) in [(0.0_f32, 0.0_f32), (16.0, 8.0), (23.0, 5.0)] {
+        let part = rasterise(&meshes, [24, 24], pos2(ox, oy), 1.0, 1).image;
+        for y in 0..24 {
+            for x in 0..24 {
+                assert_eq!(
+                    part.at(x, y),
+                    whole.at(x + ox as usize, y + oy as usize),
+                    "origin {ox},{oy} pixel {x},{y}"
+                );
+            }
+        }
+    }
+}

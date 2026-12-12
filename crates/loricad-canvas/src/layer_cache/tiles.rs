@@ -48,8 +48,11 @@ pub(crate) struct Entry {
 pub(crate) struct Generation {
     pub id: u64,
     pub camera: Camera,
-    /// The canvas the grid is laid on: its middle is on a whole pixel.
+    /// The canvas the camera is laid on, as it was when the generation began.
     pub rect: Rect,
+    /// Where tile (0, 0) begins: the canvas's middle put on a whole pixel, so
+    /// that every tile is on whole pixels even when the canvas is not.
+    origin: Pos2,
     pub scale: f32,
     pub key: LayerKey,
     tiles: HashMap<Coord, Entry>,
@@ -60,7 +63,7 @@ impl Generation {
     /// Where tile `c` is, on `rect`, in points.
     pub fn rect_of(&self, c: Coord) -> Rect {
         let side = TILE_PX as f32 / self.scale;
-        let min = self.rect.center() + Vec2::new(c.x as f32, c.y as f32) * side;
+        let min = self.origin + Vec2::new(c.x as f32, c.y as f32) * side;
         Rect::from_min_size(min, Vec2::splat(side))
     }
 
@@ -190,11 +193,12 @@ impl TileStore {
         }
         self.next_id += 1;
         self.screen_only.clear();
-        let middle = (canvas.center().to_vec2() * scale).round() / scale;
+        let origin = (canvas.center().to_vec2() * scale).round() / scale;
         let new = Generation {
             id: self.next_id,
             camera: *camera,
-            rect: Rect::from_center_size(middle.to_pos2(), canvas.size()),
+            rect: canvas,
+            origin: origin.to_pos2(),
             scale,
             key: key.clone(),
             tiles: HashMap::new(),
@@ -223,7 +227,7 @@ impl TileStore {
         let shift = g.shift(camera, canvas);
         // The canvas on the grid, in pixels from the grid's middle.
         let on_grid = canvas.translate(-shift);
-        let px = |p: Pos2| (p - g.rect.center()) * g.scale;
+        let px = |p: Pos2| (p - g.origin) * g.scale;
         let (lo, hi) = (px(on_grid.min), px(on_grid.max));
         let range = |a: f32, b: f32| {
             let side = TILE_PX as f32;

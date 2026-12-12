@@ -188,3 +188,20 @@ fn a_tile_made_for_another_generation_is_let_go() {
     store.sync(&key((1, 0), canvas, &zoomed), &zoomed, canvas, 1.0);
     assert!(!store.install(old, Coord { x: 0, y: 0 }, entry((1, 0))));
 }
+
+#[test]
+fn a_canvas_whose_middle_is_between_pixels_keeps_its_generation_and_tiles_on_whole_pixels() {
+    let cam = camera();
+    let canvas = Rect::from_min_size(Pos2::new(40.5, 30.25), Vec2::new(801.0, 601.0));
+    let mut store = TileStore::default();
+    store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
+    let id = store.current().expect("a generation").id;
+    // Frame after frame, with nothing changed, it is the same generation.
+    for _ in 0..3 {
+        store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
+        assert_eq!(store.current().expect("a generation").id, id);
+    }
+    let g = store.current().expect("a generation");
+    let at = g.rect_of(Coord { x: 1, y: -1 }).min;
+    assert_eq!((at.x.fract(), at.y.fract()), (0.0, 0.0), "{at:?}");
+}

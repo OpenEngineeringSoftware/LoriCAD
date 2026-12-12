@@ -4,6 +4,11 @@
 //! the drawing's up lies, which can be dragged round to turn the view freely.
 //! The geometry is `loricad_canvas::nav_gizmo`; this paints it and acts on
 //! the pointer. It changes the view only, so a running command carries on.
+//!
+//! On a layout's sheet, where nothing turns, the same corner shows a sheet of
+//! paper instead, so the user sees at once that work goes on in paper space.
+//! In a locked viewport the gizmo is shown greyed, with a padlock for its home
+//! button, and answers nothing but its tooltip.
 
 use eframe::egui::{self, Color32, Id, Mesh, Pos2, Sense, Shape, Stroke};
 use loricad_canvas::nav_gizmo::{sector_of_twist, sector_twist, Gizmo, Part, RADIUS, SECTORS};
@@ -24,30 +29,90 @@ const GAP: f64 = 5.0;
 const HOME_ICON: f32 = 18.0;
 /// The size of the spirit level on the level button.
 const LEVEL_ICON: f32 = 14.0;
+/// The radius of the paper space disc, in screen points.
+const PAPER_RADIUS: f32 = 30.0;
+/// How opaque a locked viewport's greyed gizmo is.
+const LOCKED_OPACITY: f32 = 0.55;
 
 /// Show the gizmo in the active drawing's canvas, if the setting is on and
-/// its space can turn. Returns `canvas` less the strip the gizmo takes along
-/// its right edge, for what else is drawn in the top right corner.
+/// its space can turn, or the paper space sign on a layout's sheet (whatever
+/// the setting: it tells where work goes on, it is not a tool). Returns
+/// `canvas` less the strip either takes along its right edge, for what else is
+/// drawn in the top right corner.
 pub fn show_in(
     ctx: &egui::Context,
     state: &mut AppState,
     canvas: egui::Rect,
     theme: &Theme,
 ) -> egui::Rect {
+    let strip = canvas.with_max_x(canvas.right() - 2.0 * (RADIUS + MARGIN));
+    let doc = &mut state.docs[state.active];
+    if matches!(doc.view.space(), Space::Paper(_)) {
+        show_paper(ctx, canvas, theme);
+        return strip;
+    }
     if !state.settings.show_nav_gizmo {
         return canvas;
     }
     let busy = state.command_running();
     let doc = &mut state.docs[state.active];
     if !turns(doc.session.document(), doc.view.space()) {
-        return canvas;
+        show_locked(ctx, canvas, theme, doc.view.twist());
+        return strip;
     }
     let home = home_twist(doc.session.document());
     let level = show(ctx, canvas, theme, &mut doc.view, home, busy);
     if level {
         state.start_level_view();
     }
-    canvas.with_max_x(canvas.right() - 2.0 * (RADIUS + MARGIN))
+    strip
+}
+
+/// The paper space sign where the gizmo stands: a disc holding a sheet with
+/// its corner folded. It only tells; the pointer goes through to the sheet
+/// except for its tooltip.
+fn show_paper(ctx: &egui::Context, canvas: egui::Rect, theme: &Theme) {
+    let centre = Gizmo::in_corner(canvas, MARGIN).centre;
+    let disc = egui::Rect::from_center_size(centre, egui::Vec2::splat(2.0 * PAPER_RADIUS));
+    egui::Area::new(Id::unique("paper_space_sign"))
+        .order(egui::Order::Middle)
+        .fixed_pos(disc.min)
+        .constrain(false)
+        .show(ctx, |ui| {
+            let (_, response) = ui.allocate_exact_size(disc.size(), Sense::hover());
+            response.on_hover_text(t!(
+                "Paper space: double-click inside a viewport to work in it"
+            ));
+            let colors = &theme.colors;
+            let painter = ui.painter();
+            let outline = Stroke::new(1.0_f32, colors.border);
+            painter.circle(
+                centre,
+                PAPER_RADIUS,
+                colors.panel_raised.gamma_multiply(0.8),
+                outline,
+            );
+            let line = Stroke::new(1.5_f32, colors.text);
+            let (left, right) = (centre.x - 10.0, centre.x + 10.0);
+            let (top, bottom) = (centre.y - 13.0, centre.y + 13.0);
+            let fold = 7.0;
+            let sheet = vec![
+                Pos2::new(left, top),
+                Pos2::new(right - fold, top),
+                Pos2::new(right, top + fold),
+                Pos2::new(right, bottom),
+                Pos2::new(left, bottom),
+            ];
+            painter.add(Shape::convex_polygon(sheet, colors.panel_bg, line));
+            painter.add(Shape::line(
+                vec![
+                    Pos2::new(right - fold, top),
+                    Pos2::new(right - fold, top + fold),
+                    Pos2::new(right, top + fold),
+                ],
+                line,
+            ));
+        });
 }
 
 /// The twist the home button asks for: the one that lays the X axis of the
@@ -64,8 +129,7 @@ pub fn turns(document: &Document, space: Space) -> bool {
         Space::Model => true,
         Space::Paper(_) => false,
         Space::Viewport(layout, viewport) => document
-            .layout(layout)
-            .and_then(|l| l.viewport(viewport))
+            .viewport_on(layout, viewport)
             .is_some_and(|v| !v.locked),
     }
 }
@@ -172,9 +236,24 @@ pub fn show(
                 Some(_) => ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand),
                 None => {}
             }
-            paint(ui, theme, &gizmo, twist, hot, busy);
+            paint(ui, theme, &gizmo, twist, hot, (busy, false));
         });
     level
+}
+
+/// The gizmo of a locked viewport: greyed, a padlock on its home button, and
+/// only a tooltip under the pointer.
+fn show_locked(ctx: &egui::Context, canvas: egui::Rect, theme: &Theme, twist: f64) {
+    let gizmo = Gizmo::in_corner(canvas, MARGIN);
+    egui::Area::new(Id::unique("nav_gizmo_locked"))
+        .order(egui::Order::Middle)
+        .fixed_pos(gizmo.centre - egui::Vec2::splat(RADIUS))
+        .constrain(false)
+        .show(ctx, |ui| {
+            let (_, response) = ui.allocate_exact_size(Gizmo::size(), Sense::hover());
+            response.on_hover_text(t!("Viewport locked: the view cannot turn"));
+            paint(ui, theme, &gizmo, twist, None, (true, true));
+        });
 }
 
 /// Whether the pointer is over the home button.
@@ -193,10 +272,27 @@ fn over_level(response: &egui::Response, gizmo: &Gizmo, ui: &egui::Ui) -> bool {
     at.is_some_and(|p| (p - gizmo.level_centre()).length() <= gizmo.level_radius())
 }
 
-/// Draw the sectors, the home button and the arrow.
-fn paint(ui: &egui::Ui, theme: &Theme, gizmo: &Gizmo, twist: f64, hot: Option<Part>, busy: bool) {
-    let painter = ui.painter();
+/// Draw the sectors, the home button and the arrow. `busy` dims the level
+/// button; `locked` greys the whole gizmo and puts a padlock on the home button.
+fn paint(
+    ui: &egui::Ui,
+    theme: &Theme,
+    gizmo: &Gizmo,
+    twist: f64,
+    hot: Option<Part>,
+    (busy, locked): (bool, bool),
+) {
+    let mut painter = ui.painter().clone();
+    if locked {
+        painter.set_opacity(LOCKED_OPACITY);
+    }
+    let painter = &painter;
     let colors = &theme.colors;
+    let (home_icon, home_colour) = if locked {
+        (icons::LAYOUT_VPLOCK, colors.text_weak)
+    } else {
+        (icons::NAV_GIZMO_HOME, colors.text)
+    };
     let outline = Stroke::new(1.0_f32, colors.border);
     let current = sector_of_twist(twist);
     for sector in 0..SECTORS {
@@ -215,9 +311,9 @@ fn paint(ui: &egui::Ui, theme: &Theme, gizmo: &Gizmo, twist: f64, hot: Option<Pa
         painter,
         gizmo.centre,
         egui::Align2::CENTER_CENTER,
-        icons::NAV_GIZMO_HOME,
+        home_icon,
         HOME_ICON,
-        colors.text,
+        home_colour,
     );
     let level = fill(theme, hot == Some(Part::Level), false);
     painter.circle(gizmo.level_centre(), gizmo.level_radius(), level, outline);
@@ -233,7 +329,9 @@ fn paint(ui: &egui::Ui, theme: &Theme, gizmo: &Gizmo, twist: f64, hot: Option<Pa
             colors.text
         },
     );
-    let arrow = if hot == Some(Part::Arrow) {
+    let arrow = if locked {
+        colors.text_disabled
+    } else if hot == Some(Part::Arrow) {
         colors.text
     } else {
         colors.text_weak

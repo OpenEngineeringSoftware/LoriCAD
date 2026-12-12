@@ -22,7 +22,6 @@ impl Default for Document {
             layouts: Vec::new(),
             model_plot: crate::PlotSettings::for_model(),
             next_layout_id: 1,
-            next_viewport_id: 1,
             active_layout: None,
             active_frozen: Vec::new(),
             hidden_objects: Vec::new(),

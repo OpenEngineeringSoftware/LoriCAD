@@ -12,6 +12,7 @@ use loricad_core::aci::aci_rgb;
 
 mod attribute;
 mod basic;
+mod block_header;
 mod blocks;
 mod clips;
 mod dimension;
@@ -35,6 +36,8 @@ mod table_style;
 mod text;
 mod ucs;
 mod warnings;
+
+pub(super) use block_header::block_header;
 
 /// One group: a code and its value.
 #[derive(Clone)]
@@ -168,6 +171,11 @@ struct Importer {
     layers: HashMap<String, LayerId>,
     skipped: BTreeMap<String, usize>,
     damaged: usize,
+    /// Objects kept as seen from above: at a height, in a tilted plane, or
+    /// with points at different heights.
+    flattened: usize,
+    /// A vertex of the open POLYLINE has a height.
+    vertex_lifted: bool,
     paper_space: usize,
     /// Objects with group 60 set to 1, which the file hides.
     invisible: usize,
@@ -274,11 +282,14 @@ impl Importer {
                     let on_curve = record.int(70).unwrap_or(0) & 16 == 0;
                     if let (true, Some(vertex)) = (on_curve, polyline::vertex(record)) {
                         vertices.push(vertex);
+                        self.vertex_lifted |= Self::lifted(record, &[30]);
                     }
                 }
             }
             "SEQEND" => {
                 if let Some((header, vertices)) = open.take() {
+                    let lifted = std::mem::take(&mut self.vertex_lifted);
+                    self.flattened += usize::from(lifted || Self::lifted(header, &[30]));
                     let closed = header.int(70).unwrap_or(0) & 1 != 0;
                     let default = polyline::header_widths(header);
                     self.polyline(header, &vertices, default, closed);
@@ -297,6 +308,7 @@ impl Importer {
             "DIMENSION" => self.dimension(record),
             "INSERT" => self.insert(record),
             "LWPOLYLINE" => {
+                self.flattened += usize::from(Self::lifted(record, &[38]));
                 let (vertices, constant) = polyline::lw_vertices(record);
                 let closed = record.int(70).unwrap_or(0) & 1 != 0;
                 self.polyline(record, &vertices, (constant, constant), closed);
@@ -320,48 +332,6 @@ impl Importer {
     fn skip(&mut self, name: &str) {
         *self.skipped.entry(name.to_owned()).or_insert(0) += 1;
     }
-}
-
-/// The base point (`$INSBASE`) and LoriCAD's block marker of a DXF; an
-/// unreadable file or variable gives the origin and no marker.
-pub(super) fn block_header(bytes: &[u8]) -> super::block_file::BlockHeader {
-    let mut header = super::block_file::BlockHeader {
-        insbase: Point::new(0.0, 0.0),
-        marker: None,
-    };
-    let Ok(records) = records(bytes) else {
-        return header;
-    };
-    for record in &records {
-        match record.name.as_str() {
-            "SECTION" if record.text(2) == Some("HEADER") => {
-                let mut groups = record.groups.iter();
-                while let Some(group) = groups.next() {
-                    if group.code == 9 && group.value == "$INSBASE" {
-                        let (mut x, mut y) = (None, None);
-                        for next in groups.by_ref().take(3) {
-                            match next.code {
-                                10 => x = next.value.trim().parse::<f64>().ok(),
-                                20 => y = next.value.trim().parse::<f64>().ok(),
-                                _ => {}
-                            }
-                        }
-                        if let (Some(x), Some(y)) = (x, y) {
-                            if x.is_finite() && y.is_finite() {
-                                header.insbase = Point::new(x, y);
-                            }
-                        }
-                    }
-                }
-            }
-            "XRECORD" if header.marker.is_none() => {
-                let texts = record.groups.iter().filter(|g| g.code == 1);
-                header.marker = super::block_file::marker_text(texts.map(|g| g.value.as_str()));
-            }
-            _ => {}
-        }
-    }
-    header
 }
 
 pub fn read(bytes: &[u8]) -> Result<Loaded, FileError> {
@@ -421,9 +391,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, FileError> {
                 }
                 match name {
                     "VIEWPORT" => match importer.document.active_layout() {
-                        Some(layout) => {
-                            spaces.viewport(record, layout, &mut importer.document);
-                        }
+                        Some(layout) => spaces.viewport(record, layout, &mut importer),
                         None => importer.skip("VIEWPORT"),
                     },
                     _ => importer.shape(record, &mut open_polyline),
@@ -442,6 +410,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, FileError> {
     importer.document.finish_bulk_load();
     Ok(Loaded {
         warnings,
+        flattened: importer.flattened,
         document: importer.document,
         imported: true,
         measurement_corrected,

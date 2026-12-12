@@ -56,12 +56,11 @@ fn main() {
         },
     );
 
-    let mut a3 = doc.new_layout("Plan", 420.0, 297.0);
-    a3.viewports[0].scale = 0.02;
-    a3.viewports[0].locked = true;
-    a3.viewports[0].set_frozen(&[walls], true);
+    let (a3, mut first) = doc.new_layout("Plan", 420.0, 297.0);
+    first.scale = 0.02;
+    first.locked = true;
+    first.set_frozen(&[walls], true);
     let second = Viewport {
-        id: loricad_core::ViewportId(a3.viewports[0].id.0 + 100),
         center: p(380.0, 40.0),
         width: 60.0,
         height: 50.0,
@@ -74,7 +73,6 @@ fn main() {
         twist: 0.0,
         clip: None,
     };
-    a3.viewports.push(second);
     let a3_id = a3.id;
     let custom = Layout {
         id: loricad_core::LayoutId(a3_id.0 + 1),
@@ -82,17 +80,16 @@ fn main() {
         width: 200.0,
         height: 150.0,
         plot: loricad_core::PlotSettings::for_layout(200.0, 150.0),
-        viewports: vec![Viewport::framing(
-            loricad_core::ViewportId(900),
-            p(100.0, 75.0),
-            180.0,
-            130.0,
-            None,
-        )],
         paper_frozen: Vec::new(),
     };
     let custom_id = custom.id;
     doc.set_layouts(vec![a3, custom]);
+    doc.push_viewport(a3_id, first);
+    doc.push_viewport(a3_id, second);
+    doc.push_viewport(
+        custom_id,
+        Viewport::framing(p(100.0, 75.0), 180.0, 130.0, None),
+    );
     doc.set_active_layout(Some(a3_id));
     doc.add(Entity::Rectangle {
         min: p(5.0, 5.0),

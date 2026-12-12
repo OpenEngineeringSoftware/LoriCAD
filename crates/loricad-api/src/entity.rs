@@ -2,7 +2,7 @@
 //! so a new core entity fails the build until its wire form is decided.
 
 use loricad_core::hatch::HatchFill;
-use loricad_core::{Attr, Attributes, Color, Document, Entity, LayoutId, Object, Point};
+use loricad_core::{Attr, Attributes, Color, Document, Entity, Object, Point};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -10,6 +10,8 @@ pub use crate::entity_bounds::BoundsDto;
 use crate::entity_dimensions;
 use crate::entity_images;
 use crate::entity_leaders;
+use crate::entity_sheet;
+pub use crate::entity_sheet::space_dto;
 use crate::limits::STRING_BYTES_MAX;
 use crate::WireId;
 
@@ -201,6 +203,18 @@ pub enum GeometryDto {
         rotation: f64,
         width_px: u32,
         height_px: u32,
+        clipped: bool,
+    },
+    /// A layout viewport: its window on the sheet, the model point at its
+    /// middle and its scale (paper units per model unit).
+    Viewport {
+        center: PointDto,
+        width: f64,
+        height: f64,
+        view_center: PointDto,
+        scale: f64,
+        locked: bool,
+        on: bool,
         clipped: bool,
     },
 }
@@ -416,15 +430,7 @@ pub fn geometry_dto(entity: &Entity) -> GeometryDto {
             elevation: num(h.elevation),
         },
         Entity::Image(i) => entity_images::geometry(i),
-    }
-}
-
-pub fn space_dto(layout: Option<LayoutId>) -> SpaceDto {
-    match layout {
-        None => SpaceDto::Model,
-        Some(id) => SpaceDto::Paper {
-            layout_id: WireId(id.0),
-        },
+        Entity::Viewport(v) => entity_sheet::geometry(v),
     }
 }
 

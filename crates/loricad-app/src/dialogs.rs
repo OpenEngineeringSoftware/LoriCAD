@@ -102,6 +102,7 @@ impl AppState {
             || self.command_dialogs.aliases.is_some()
             || !self.opens.large.is_empty()
             || self.read_only_open().is_some()
+            || self.export_over().is_some()
             || (self.command_dialogs.units.is_some()
                 && self.command_dialogs.units_direction.picking.is_none())
             || self.command_dialogs.properties.is_some()

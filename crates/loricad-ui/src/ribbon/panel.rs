@@ -21,6 +21,8 @@ pub(super) fn title_bar(ui: &mut Ui, cx: &Ctx, panel: &Panel, rect: Rect, open: 
             Sense::hover()
         },
     );
+    ui.painter()
+        .rect_filled(rect, 0.0, cx.theme.colors.ribbon_caption());
     if expandable && (open || response.hovered()) {
         paint_hover(ui, cx.theme, &response, rect, open);
     }

@@ -95,18 +95,10 @@ fn a_layer_goes_only_when_nothing_is_on_it_and_it_is_not_current_or_zero() {
 fn a_layer_frozen_in_a_viewport_stays() {
     let mut doc = Document::default();
     let id = with_layer(&mut doc, "Hidden");
-    let mut layout = doc.new_layout("Sheet", 297.0, 210.0);
-    let mut viewport = crate::Viewport::framing(
-        crate::ViewportId(1),
-        Point::new(100.0, 100.0),
-        100.0,
-        100.0,
-        None,
-    );
+    let (layout, _) = doc.add_new_layout("Sheet", 297.0, 210.0);
+    let mut viewport = crate::Viewport::framing(Point::new(100.0, 100.0), 100.0, 100.0, None);
     viewport.set_frozen(&[id], true);
-    layout.viewports.push(viewport);
-    let layouts = vec![layout];
-    doc.set_layouts(layouts);
+    doc.push_viewport(layout, viewport);
     assert!(names(&doc, Category::Layers).is_empty());
     let why = blocked(&doc).into_iter().find(|b| b.name == "Hidden");
     assert!(why.is_some_and(|b| b.reasons == ["Frozen in a viewport"]));

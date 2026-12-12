@@ -61,7 +61,6 @@ pub struct Document {
     /// How the Model tab plots (its own page setup; a layout has its own).
     model_plot: crate::PlotSettings,
     next_layout_id: u64,
-    next_viewport_id: u64,
     /// The space being edited: new objects go there, and the object queries
     /// (`visible_objects`, `selectable_objects`, `bounds`) look only there.
     /// Not part of the drawing's history or file.
@@ -167,6 +166,7 @@ mod layer_table;
 mod layouts;
 mod leaders;
 mod linetypes;
+pub mod viewports;
 pub use linetypes::LinetypeUse;
 #[cfg(test)]
 mod bind_tests;
@@ -377,13 +377,14 @@ mod tests {
     fn objects_here_are_those_of_the_space_being_edited() {
         let mut doc = Document::default();
         assert!(!doc.has_objects_here());
-        let layout = doc.new_layout("Sheet", 297.0, 210.0);
-        let id = layout.id;
-        doc.set_layouts(vec![layout]);
+        let (id, _) = doc.add_new_layout("Sheet", 297.0, 210.0);
         doc.add(circle(1.0));
         assert!(doc.has_objects_here() && doc.len_here() == 1);
         doc.set_active_layout(Some(id));
-        assert!(!doc.has_objects_here() && doc.len_here() == 0);
+        assert!(
+            doc.has_objects_here() && doc.len_here() == 1,
+            "its viewport"
+        );
     }
 
     #[test]

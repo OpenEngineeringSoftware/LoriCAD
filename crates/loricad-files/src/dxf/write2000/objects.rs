@@ -21,7 +21,7 @@ pub(super) fn write_objects(
     leaders: bool,
     marker: Option<&str>,
 ) -> Result<(), FileError> {
-    let layouts = super::sheets(document);
+    let (layouts, _) = super::sheets(document);
     let (root, groups, layout_dict, plot_settings, plot_styles) =
         (h.next(), h.next(), h.next(), h.next(), h.next());
     let marker = marker.map(|text| (h.next(), text));

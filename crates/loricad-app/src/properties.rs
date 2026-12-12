@@ -13,6 +13,7 @@ mod spline;
 mod table;
 mod text;
 mod unit;
+mod viewport;
 
 pub use shared::{common_rows, shared_value, title};
 pub use unit::{format, parse, Unit};
@@ -99,6 +100,12 @@ pub enum Field {
     Rows,
     Columns,
     TextHeight,
+    /// A layout viewport's scale (paper per model unit), whether its view is
+    /// locked, whether it is shown, and whether an outline clips it.
+    ViewScale,
+    Locked,
+    Shown,
+    Clipped,
 }
 
 /// A row in the panel.
@@ -176,21 +183,6 @@ const DIMENSION: &[Row] = &[row(
 
 const LEADER: &[Row] = &[row(Field::Vertices, key!("Vertices"), Unit::Count, false)];
 
-const MTEXT: &[Row] = &[
-    row(Field::X1, key!("Insertion X"), Unit::Length, true),
-    row(Field::Y1, key!("Insertion Y"), Unit::Length, true),
-    row(Field::Angle, key!("Rotation"), Unit::Angle, true),
-    row(Field::Height, key!("Text height"), Unit::Length, true),
-    row(Field::Width, key!("Width"), Unit::Length, true),
-];
-
-const ATTRIBUTE_DEFINITION: &[Row] = &[
-    row(Field::X1, key!("Position X"), Unit::Length, true),
-    row(Field::Y1, key!("Position Y"), Unit::Length, true),
-    row(Field::Angle, key!("Rotation"), Unit::Angle, true),
-    row(Field::Height, key!("Text height"), Unit::Length, true),
-];
-
 const INSERT: &[Row] = &[
     row(Field::X1, key!("Position X"), Unit::Length, true),
     row(Field::Y1, key!("Position Y"), Unit::Length, true),
@@ -212,17 +204,18 @@ pub fn rows(entity: &Entity) -> &'static [Row] {
         Entity::Rectangle { .. } => RECTANGLE,
         Entity::Polyline { .. } => polyline::rows(entity),
         Entity::Dimension(_) => DIMENSION,
-        Entity::MText(_) => MTEXT,
-        Entity::Text(_) => ATTRIBUTE_DEFINITION,
+        Entity::MText(_) => text::MTEXT,
+        Entity::Text(_) => text::ATTRIBUTE_DEFINITION,
         Entity::MLeader(m) => mleader::rows(m),
         Entity::Leader(_) => LEADER,
         Entity::Insert(_) => INSERT,
-        Entity::AttributeDefinition(_) => ATTRIBUTE_DEFINITION,
+        Entity::AttributeDefinition(_) => text::ATTRIBUTE_DEFINITION,
         Entity::Hatch(h) => hatch::rows(h),
         // Its placement is edited with grips and the move, rotate and scale
         // commands; rows for its display settings come with its commands.
         Entity::Image(_) => &[],
         Entity::Table(_) => table::ROWS,
+        Entity::Viewport(v) => viewport::rows(v),
     }
 }
 
@@ -243,6 +236,7 @@ pub fn value(entity: &Entity, field: Field) -> f64 {
         Entity::Hatch(h) => hatch::value(h, field),
         Entity::Table(t) => table::value(t, field),
         Entity::Image(_) => f64::NAN,
+        Entity::Viewport(v) => viewport::value(v, field),
         Entity::AttributeDefinition(d) => match field {
             Field::X1 => d.text.position.x,
             Field::Y1 => d.text.position.y,
@@ -348,6 +342,7 @@ pub fn with_value(entity: &Entity, field: Field, new: f64) -> Option<Entity> {
     match &mut out {
         // Their points and text are edited with grips and the text editor.
         Entity::Leader(_) => return None,
+        Entity::Viewport(v) => **v = viewport::with_value(v, field, new)?,
         Entity::MLeader(m) => **m = mleader::with_value(m, field, new)?,
         Entity::Xline { .. } | Entity::Ray { .. } => {
             return infinite::with_value(entity, field, new)

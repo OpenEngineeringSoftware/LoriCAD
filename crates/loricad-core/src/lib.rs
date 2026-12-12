@@ -43,6 +43,7 @@ pub mod ellipse;
 mod entity_kind;
 mod explode;
 mod extend;
+pub mod extrusion;
 mod fillet;
 mod fillet_ellipse;
 mod fillet_parallel;
@@ -285,6 +286,8 @@ pub enum Entity {
     Leader(Box<Leader>),
     /// A grid of cells with text (TABLE). See [`table`].
     Table(Box<Table>),
+    /// A layout viewport (VIEWPORT) on its sheet; see [`layout`].
+    Viewport(Box<Viewport>),
     /// A single location (POINT). How it is drawn is the drawing's
     /// [`PointStyle`].
     Point {
@@ -391,6 +394,7 @@ impl Entity {
                 .bounds()
                 .unwrap_or_else(|| Bounds::from_points(Point::default(), Point::default())),
             Entity::Image(i) => i.bounds(),
+            Entity::Viewport(v) => v.paper_bounds(),
         }
     }
 }

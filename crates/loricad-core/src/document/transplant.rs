@@ -158,9 +158,11 @@ impl Document {
         out.blocks.retain(|b| self.xref(b.id).is_none());
         out.current_layer = self.current_layer;
         out.units = self.units;
+        // A layout viewport belongs to its sheet and is never carried off.
         let objects = ids
             .iter()
             .filter_map(|id| self.object(*id))
+            .filter(|o| !matches!(o.entity, Entity::Viewport(_)))
             .map(|o| Object::new(o.id, o.entity.clone(), o.attrs.clone(), None))
             .collect();
         out.push_many(objects);
@@ -333,6 +335,22 @@ mod tests {
         });
         doc.push_block(def.clone());
         def
+    }
+
+    #[test]
+    fn a_layout_viewport_stays_on_its_sheet() {
+        let mut src = Document::default();
+        let (layout, viewport) = src.add_new_layout("A", 297.0, 210.0);
+        src.set_active_layout(Some(layout));
+        let round = src.add(circle());
+        let extract = src.extract(&[viewport, round]);
+        assert_eq!(extract.len(), 1, "the circle only");
+        let objects = src
+            .objects()
+            .iter()
+            .filter(|o| [viewport, round].contains(&o.id));
+        let block = BlockDef::from_objects(crate::BlockId(1), "B", Point::default(), objects);
+        assert_eq!(block.entities.len(), 1);
     }
 
     #[test]

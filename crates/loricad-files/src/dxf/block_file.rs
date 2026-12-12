@@ -153,7 +153,7 @@ mod tests {
         let encoded = export_block(&doc, id, "{}").expect("export");
         let read = crate::DxfFormat.read(&encoded.bytes).expect("read back");
         assert_eq!(
-            read.document.objects().len(),
+            read.document.model_objects().count(),
             2,
             "the symbol is in model space"
         );

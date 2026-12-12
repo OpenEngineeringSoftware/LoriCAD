@@ -83,7 +83,7 @@ impl Action for SetModelPlot {
 
 #[cfg(test)]
 mod tests {
-    use loricad_core::{LayoutId, Point, Viewport};
+    use loricad_core::LayoutId;
 
     use super::*;
 
@@ -106,20 +106,12 @@ mod tests {
     #[test]
     fn layouts_change_and_come_back() {
         let mut doc = Document::default();
-        let vp = doc.allocate_viewport_id();
         let layout = Layout {
             id: doc.allocate_layout_id(),
             name: "Sheet".into(),
             width: 297.0,
             height: 210.0,
             plot: loricad_core::PlotSettings::for_layout(297.0, 210.0),
-            viewports: vec![Viewport::framing(
-                vp,
-                Point::new(1.0, 1.0),
-                10.0,
-                10.0,
-                None,
-            )],
             paper_frozen: Vec::new(),
         };
         let id: LayoutId = layout.id;

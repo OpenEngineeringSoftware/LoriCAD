@@ -6,13 +6,16 @@ use super::{hex, true_color, weight_code, Handles, Ids};
 use crate::dxf::write::{aci_for, dxf_layer_name, finite, Out};
 use crate::FileError;
 
-/// The sheet-wide viewport AutoCAD keeps first in a layout, then each viewport.
+/// The sheet-wide viewport AutoCAD keeps first in a layout, and `made_up`,
+/// the viewport of a sheet the drawing does not have (see `sheets`). The
+/// drawing's own viewports are objects of the sheet (`write_viewport`).
 pub(super) fn write_viewports(
     out: &mut Out,
     h: &mut Handles,
     ids: &Ids,
-    (document, layout): (&Document, &Layout),
+    layout: &Layout,
     index: usize,
+    made_up: Option<&Viewport>,
 ) -> Result<(), FileError> {
     let owner = ids.records[index];
     // The paper on the sheet: the page as it is read, its printable corner
@@ -20,67 +23,15 @@ pub(super) fn write_viewports(
     let (w, hgt) = layout.page_size();
     let corner = layout.printable_corner();
     let middle = loricad_core::Point::new(w / 2.0 - corner.x, hgt / 2.0 - corner.y);
-    let viewport = |out: &mut Out,
-                    handle: u32,
-                    v: &Viewport,
-                    status: i32,
-                    id: i32,
-                    (flags, outline): (i32, Option<u32>)|
-     -> Result<(), FileError> {
+    let head = |out: &mut Out, handle: u32| {
         out.pair(0, "VIEWPORT");
         out.pair(5, hex(handle));
         out.pair(330, hex(owner));
         out.pair(100, "AcDbEntity");
         out.pair(67, 1);
         out.pair(8, 0);
-        out.pair(100, "AcDbViewport");
-        out.point3(10, finite(v.center.x)?, finite(v.center.y)?, 0.0);
-        out.pair(40, finite(v.width)?);
-        out.pair(41, finite(v.height)?);
-        out.pair(68, status);
-        out.pair(69, id);
-        // The view centre in the view's own axes, which the twist turns.
-        let (s, c) = v.twist.sin_cos();
-        let (x, y) = (v.view_center.x, v.view_center.y);
-        out.pair(12, finite(x * c - y * s)?);
-        out.pair(22, finite(x * s + y * c)?);
-        out.pair(13, 0.0);
-        out.pair(23, 0.0);
-        out.pair(14, 10.0);
-        out.pair(24, 10.0);
-        out.pair(15, 10.0);
-        out.pair(25, 10.0);
-        out.point3(16, 0.0, 0.0, 1.0);
-        out.point3(17, 0.0, 0.0, 0.0);
-        out.pair(42, 50.0);
-        out.pair(43, 0.0);
-        out.pair(44, 0.0);
-        out.pair(45, finite(v.height / v.scale)?);
-        out.pair(50, 0.0);
-        out.pair(51, finite(v.twist.to_degrees())?);
-        out.pair(72, 100);
-        for layer in &v.frozen {
-            if let Some(handle) = ids.layers.get(layer) {
-                out.pair(331, hex(*handle));
-            }
-        }
-        // A non-rectangular viewport's outline object.
-        if let Some(outline) = outline {
-            out.pair(340, hex(outline));
-        }
-        out.pair(90, flags | if outline.is_some() { 0x1_0000 } else { 0 });
-        out.pair(1, "");
-        out.pair(281, 0);
-        // The viewport keeps its own coordinate system (UCSVP) when it has one.
-        out.pair(71, i32::from(!v.ccs.is_world()));
-        out.pair(74, 0);
-        crate::dxf::ccs::write_axes(out, 110, v.ccs);
-        out.pair(79, 0);
-        out.pair(146, 0.0);
-        Ok(())
     };
     let sheet = Viewport {
-        id: loricad_core::ViewportId(0),
         center: middle,
         width: w * 1.1,
         height: hgt * 1.1,
@@ -94,24 +45,95 @@ pub(super) fn write_viewports(
         twist: 0.0,
         clip: None,
     };
-    viewport(out, ids.overall[index], &sheet, 1, 1, (557_088, None))?;
-    for (i, v) in layout.viewports.iter().enumerate() {
-        let status = if v.on {
-            i32::try_from(i + 2).unwrap_or(2)
-        } else {
-            0
-        };
-        let id = i32::try_from(i + 2).unwrap_or(2);
-        let flags = if v.locked { 0x4000 } else { 0 };
-        // A clipped viewport's rectangle is its outline's box, as in AutoCAD.
-        match ids.outlines.viewports.get(&v.id) {
-            Some(&(handle, outline)) => {
-                let (window, _) = document.viewport_window(layout.id, v);
-                viewport(out, handle, &window, status, id, (flags, Some(outline)))?;
-            }
-            None => viewport(out, h.next(), v, status, id, (flags, None))?,
+    head(out, ids.overall[index]);
+    body(out, ids, &sheet, (1, 1), (557_088, None))?;
+    if let Some(v) = made_up {
+        head(out, h.next());
+        body(out, ids, v, (2, 2), (0, None))?;
+    }
+    Ok(())
+}
+
+/// A viewport of the drawing, after its head: numbered from 2 in the order
+/// of its sheet, as AutoCAD does after the sheet-wide one.
+fn write_viewport(
+    out: &mut Out,
+    ids: &Ids,
+    document: &Document,
+    object: &Object,
+    v: &Viewport,
+) -> Result<(), FileError> {
+    let layout = object.layout.unwrap_or(loricad_core::LayoutId(0));
+    let place = document
+        .viewports(layout)
+        .iter()
+        .position(|(id, _)| *id == object.id)
+        .unwrap_or(0);
+    let id = i32::try_from(place + 2).unwrap_or(2);
+    let status = if v.on { id } else { 0 };
+    let flags = if v.locked { 0x4000 } else { 0 };
+    // A clipped viewport's rectangle is its outline's box, as in AutoCAD.
+    match ids.outlines.viewports.get(&object.id) {
+        Some(&(_, outline)) => {
+            let (window, _) = document.viewport_window(layout, v);
+            body(out, ids, &window, (status, id), (flags, Some(outline)))
+        }
+        None => body(out, ids, v, (status, id), (flags, None)),
+    }
+}
+
+/// What follows a `VIEWPORT`'s head: its window, view and settings.
+fn body(
+    out: &mut Out,
+    ids: &Ids,
+    v: &Viewport,
+    (status, id): (i32, i32),
+    (flags, outline): (i32, Option<u32>),
+) -> Result<(), FileError> {
+    out.pair(100, "AcDbViewport");
+    out.point3(10, finite(v.center.x)?, finite(v.center.y)?, 0.0);
+    out.pair(40, finite(v.width)?);
+    out.pair(41, finite(v.height)?);
+    out.pair(68, status);
+    out.pair(69, id);
+    // The view centre in the view's own axes, which the twist turns.
+    let (s, c) = v.twist.sin_cos();
+    let (x, y) = (v.view_center.x, v.view_center.y);
+    out.pair(12, finite(x * c - y * s)?);
+    out.pair(22, finite(x * s + y * c)?);
+    out.pair(13, 0.0);
+    out.pair(23, 0.0);
+    out.pair(14, 10.0);
+    out.pair(24, 10.0);
+    out.pair(15, 10.0);
+    out.pair(25, 10.0);
+    out.point3(16, 0.0, 0.0, 1.0);
+    out.point3(17, 0.0, 0.0, 0.0);
+    out.pair(42, 50.0);
+    out.pair(43, 0.0);
+    out.pair(44, 0.0);
+    out.pair(45, finite(v.height / v.scale)?);
+    out.pair(50, 0.0);
+    out.pair(51, finite(v.twist.to_degrees())?);
+    out.pair(72, 100);
+    for layer in &v.frozen {
+        if let Some(handle) = ids.layers.get(layer) {
+            out.pair(331, hex(*handle));
         }
     }
+    // A non-rectangular viewport's outline object.
+    if let Some(outline) = outline {
+        out.pair(340, hex(outline));
+    }
+    out.pair(90, flags | if outline.is_some() { 0x1_0000 } else { 0 });
+    out.pair(1, "");
+    out.pair(281, 0);
+    // The viewport keeps its own coordinate system (UCSVP) when it has one.
+    out.pair(71, i32::from(!v.ccs.is_world()));
+    out.pair(74, 0);
+    crate::dxf::ccs::write_axes(out, 110, v.ccs);
+    out.pair(79, 0);
+    out.pair(146, 0.0);
     Ok(())
 }
 
@@ -146,6 +168,7 @@ pub(super) fn entity_head(
                         .copied()
                         .or_else(|| ids.clip_handles(id).map(|handles| handles.insert))
                         .or_else(|| ids.outlines.objects.get(&id).map(|o| o.0))
+                        .or_else(|| ids.outlines.viewports.get(&id).map(|v| v.0))
                 })
                 .flatten()
         })
@@ -339,6 +362,10 @@ pub(super) fn write_object(
                 *closed,
                 object.attrs.continuous_generation,
             )?;
+        }
+        Entity::Viewport(v) => {
+            head(out, h, "VIEWPORT");
+            write_viewport(out, ids, document, object, v)?;
         }
         Entity::Image(_) => {
             // DXF image writing is a later milestone; refuse rather than drop

@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use loricad_core::{Document, EntityId, LayerId, Layout, LayoutId, ModifySettings, ViewportId};
+use loricad_core::{Document, EntityId, LayerId, LayoutId, ModifySettings, ViewportId};
 
 use crate::transaction::Batch;
 use crate::{Action, Changes, History, ModifyEntities, Provenance, Step, StepInfo, Transaction};
@@ -150,8 +150,13 @@ impl Session {
     /// Store layouts changed by panning or zooming a viewport. The drawing
     /// differs afterwards (the revision moves) but, like AutoCAD's zoom, it is
     /// not an undo step.
-    pub fn store_view_layouts(&mut self, layouts: Vec<Layout>) {
-        self.document_mut().set_layouts(layouts);
+    pub fn store_viewport_view(
+        &mut self,
+        id: loricad_core::ViewportId,
+        viewport: loricad_core::Viewport,
+    ) {
+        let entity = loricad_core::Entity::Viewport(Box::new(viewport));
+        self.document_mut().replace(id, entity);
         self.revision += 1;
     }
 

@@ -9,7 +9,7 @@ use std::sync::atomic::AtomicBool;
 use crate::anonymous;
 use crate::attrib;
 use crate::database::{Database, Visit};
-use crate::entities::{self, InsertData, Vertex2dData};
+use crate::entities::{self, InsertData, Point3, Vertex2dData};
 use crate::error::{DwgError, DwgErrorKind, DwgStage};
 use crate::handles::DwgHandle;
 use crate::header::DwgHeader;
@@ -168,6 +168,8 @@ fn decode(
         FixedType::Lwpolyline => Stored::LwPolyline(entities::read_lwpolyline(s, limits)?),
         FixedType::Polyline2d => Stored::Polyline(entities::read_polyline2d(s, limits)?),
         FixedType::Vertex2d => Stored::Vertex(entities::read_vertex2d(s)?),
+        FixedType::Polyline3d => Stored::Polyline3d(entities::read_polyline3d(s, limits)?),
+        FixedType::Vertex3d => Stored::Vertex3d(entities::read_vertex3d(s)?),
         FixedType::Insert => Stored::Insert(entities::read_insert(s, v.handle, limits)?),
         FixedType::Block | FixedType::Endblk | FixedType::Seqend => return Ok(()),
         other => {
@@ -228,7 +230,18 @@ fn shape_of(record: &Record, pass: &Pass, report: &mut ImportReport) -> Result<S
                 .collect();
             shapes::polyline2d(header, &vertices, report)
         }
-        Stored::Vertex(_) => Err(Skipped::InvalidGeometry),
+        Stored::Polyline3d(header) => {
+            let points: Vec<Point3> = header
+                .vertices
+                .iter()
+                .filter_map(|h| match pass.records.get(h).map(|r| &r.stored) {
+                    Some(Stored::Vertex3d(v)) => Some(v.point),
+                    _ => None,
+                })
+                .collect();
+            shapes::polyline3d(&points, header.closed, report)
+        }
+        Stored::Vertex(_) | Stored::Vertex3d(_) => Err(Skipped::InvalidGeometry),
         Stored::Text(d) => text::text(d, report),
         // An attribute belongs to the reference that owns it (see `insert`).
         Stored::Attrib(_) => Err(Skipped::Unsupported("ATTRIB".into())),

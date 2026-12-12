@@ -1,5 +1,5 @@
-//! A kind's part of the tree, under the blocks': My ... with its folders,
-//! Built-in, Favourites, Recent and Trash.
+//! A kind's part of the tree, in its own tab: My ... with its folders,
+//! This drawing, Built-in, Favourites, Recent and Trash.
 
 use std::marker::PhantomData;
 
@@ -32,10 +32,14 @@ pub fn show<K: ShelfKind>(
 ) {
     let words = &K::WORDS;
     let here = K::unwrap(place);
-    ui.add_space(4.0);
-    ui.weak(tr(words.heading));
     folder_node::<K>(ui, theme, here, snap, "", actions);
     let rows = [
+        (
+            ShelfPlace::Drawing,
+            icons::CONTENT_DRAWING,
+            key!("This drawing"),
+            None,
+        ),
         (ShelfPlace::BuiltIn, words.icon, key!("Built-in"), None),
         (
             ShelfPlace::Favourites,

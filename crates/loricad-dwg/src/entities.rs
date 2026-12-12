@@ -285,6 +285,23 @@ pub(crate) fn read_polyline2d(
     d.thickness()?;
     let elevation = d.bd()?;
     let extrusion = d.extrusion()?;
+    let vertices = owned_vertices(s, limits)?;
+    Ok(Polyline2dData {
+        flags,
+        curve_type,
+        elevation,
+        extrusion,
+        vertices,
+    })
+}
+
+/// The handles of the vertices a polyline owns: a count from the data, then
+/// the handles (the SEQEND handle after them is not needed).
+fn owned_vertices(
+    s: &mut ObjectStreams<'_>,
+    limits: &DwgLimits,
+) -> Result<Vec<DwgHandle>, DwgError> {
+    let d = &mut s.data;
     let owned = d.bl()?;
     check(
         d.stage(),
@@ -304,13 +321,38 @@ pub(crate) fn read_polyline2d(
             .map_err(|e| e.at(h.position()))?;
         vertices.push(handle.ok_or_else(|| h.error(DwgErrorKind::InvalidHandle))?);
     }
-    Ok(Polyline2dData {
-        flags,
-        curve_type,
-        elevation,
-        extrusion,
-        vertices,
-    })
+    Ok(vertices)
+}
+
+/// The header of a 3D polyline; its vertices are separate objects.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Polyline3dData {
+    pub closed: bool,
+    pub vertices: Vec<DwgHandle>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Vertex3dData {
+    pub point: Point3,
+}
+
+/// 3D POLYLINE (§20.4.19): a curve-type byte, a closed-flags byte, then the
+/// vertices as for the 2D one.
+pub(crate) fn read_polyline3d(
+    s: &mut ObjectStreams<'_>,
+    limits: &DwgLimits,
+) -> Result<Polyline3dData, DwgError> {
+    s.data.rc()?; // spline fit flags
+    let closed = s.data.rc()? & 1 != 0;
+    let vertices = owned_vertices(s, limits)?;
+    Ok(Polyline3dData { closed, vertices })
+}
+
+/// VERTEX (3D) (§20.4.12): a flags byte and the point.
+pub(crate) fn read_vertex3d(s: &mut ObjectStreams<'_>) -> Result<Vertex3dData, DwgError> {
+    let d = &mut s.data;
+    d.rc()?;
+    Ok(Vertex3dData { point: point3(d)? })
 }
 
 /// INSERT (§20.4.9, R2004 and later). The scale is stored by a two-bit

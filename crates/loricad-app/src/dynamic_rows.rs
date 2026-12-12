@@ -17,7 +17,7 @@ use loricad_ui::Theme;
 
 use crate::attr_rows::{cell_combo, VARIES};
 use crate::properties::{self, Unit};
-use crate::properties_ui::{row_frame, text_cell};
+use crate::properties_ui::{flag_cell, row_frame, text_cell};
 use crate::state::AppState;
 
 /// One row: a parameter's label and its value in drawing units.
@@ -161,9 +161,7 @@ pub fn with_display_value(
 }
 
 fn unit_of(row: &Row) -> Unit {
-    if row.flag {
-        Unit::Flag
-    } else if row.angle {
+    if row.angle {
         Unit::Angle
     } else {
         Unit::Length
@@ -198,6 +196,13 @@ pub fn show(
             let id = egui::Id::unique(("property_dynamic_states", row.parameter.0));
             if let Some(picked) = cell_combo(ui, theme, id, cell, text, &row.states, current) {
                 edit = Some((row.parameter, 0, picked as f64));
+            }
+            continue;
+        }
+        if row.flag {
+            let id = egui::Id::unique(("property_dynamic_flag", row.parameter.0, row.part));
+            if let Some(on) = flag_cell(ui, theme, cell, id, row.value.map(|v| v != 0.0), true) {
+                edit = Some((row.parameter, row.part, if on { 1.0 } else { 0.0 }));
             }
             continue;
         }

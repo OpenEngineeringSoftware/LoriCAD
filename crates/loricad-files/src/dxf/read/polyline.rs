@@ -1,7 +1,7 @@
 //! Polylines from DXF: lightweight (`LWPOLYLINE`) and old-style (`POLYLINE`
 //! with `VERTEX` records), with their arc bulges and segment widths.
 
-use loricad_core::{bulge, width, Entity, Point};
+use loricad_core::{bulge, extrusion, width, Entity, Point};
 
 use super::{Importer, Record};
 
@@ -113,6 +113,41 @@ impl Importer {
         }
         if !width::has_widths(&widths) {
             widths.clear();
+        }
+        // The vertices are in the polyline's own plane (its extrusion, 210/220/230).
+        let Some(normal) = Self::extrusion(record) else {
+            self.damaged += 1;
+            return;
+        };
+        let (points, flipped) = match extrusion::mirrored(normal) {
+            Some(false) => (points, false),
+            Some(true) => (points.iter().map(|p| Point::new(-p.x, p.y)).collect(), true),
+            None if bulges.is_empty() => {
+                // Straight segments in a tilted plane are their plan view's
+                // vertices; an arc would need an elliptical one.
+                let height = record.number(38).or(record.number(30)).unwrap_or(0.0);
+                let seen: Option<Vec<Point>> = points
+                    .iter()
+                    .map(|p| extrusion::plan_point(normal, [p.x, p.y, height]))
+                    .collect();
+                widths.clear();
+                self.flattened += 1;
+                match seen {
+                    Some(seen) => (seen, false),
+                    None => {
+                        self.damaged += 1;
+                        return;
+                    }
+                }
+            }
+            None => {
+                self.skip("POLYLINE (arcs in a tilted plane)");
+                return;
+            }
+        };
+        if flipped {
+            // Mirroring in X turns each arc the other way.
+            bulges.iter_mut().for_each(|b| *b = -*b);
         }
         let entity = if points.len() == 2 && !closed && bulges.is_empty() && widths.is_empty() {
             Entity::Line {

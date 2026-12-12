@@ -14,7 +14,7 @@ use super::{Extra, Tab};
 use crate::theme::Colors;
 use crate::Theme;
 
-const TAB_H: f32 = 25.0;
+const TAB_H: f32 = 22.0;
 /// Thickness of the accent line along a contextual tab's top.
 const CONTEXT_LINE: f32 = 2.0;
 const TOP_ROUNDED: CornerRadius = CornerRadius {
@@ -57,12 +57,14 @@ impl TabLook {
     }
 }
 
-/// Draw the tabs and make the clicked one `selected`. `lead` is drawn before
+/// Draw the tabs and make the clicked one `selected`, centred in the strip or
+/// from its left. `lead` is drawn before
 /// the tabs and `trail` at the right end of the strip.
 pub(super) fn show(
     ui: &mut Ui,
     theme: &Theme,
     selected: &mut usize,
+    centered: bool,
     tabs: &[Tab],
     (lead, trail): (Extra, Extra),
 ) {
@@ -72,29 +74,42 @@ pub(super) fn show(
         .inner_margin(Margin {
             left: 8,
             right: 8,
-            top: 3,
+            top: 0,
             bottom: 0,
         })
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
+            ui.spacing_mut().interact_size.y = TAB_H;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let strip = ui.max_rect();
                 lead(ui);
-                // The tabs are centred in the strip, as far as the lead allows.
-                let widths: Vec<f32> = tabs
+                // Centred tabs sit in the middle of the strip, as far as the lead allows.
+                let natural: Vec<f32> = tabs
                     .iter()
                     .map(|t| text_width(ui, &super::tr(t.title), theme.font_size_tab) + 24.0)
                     .collect();
-                let block =
-                    widths.iter().sum::<f32>() + 2.0 * widths.len().saturating_sub(1) as f32;
+                let spacing = 2.0 * natural.len().saturating_sub(1) as f32;
+                // Narrower than all the titles need: every tab gives up the same share.
+                let room = strip.right() - ui.next_widget_position().x - spacing;
+                let factor = (room / natural.iter().sum::<f32>().max(1.0)).clamp(0.0, 1.0);
+                let widths: Vec<f32> = natural.iter().map(|w| w * factor).collect();
+                let block = widths.iter().sum::<f32>() + spacing;
                 let left = strip.center().x - block / 2.0;
-                ui.add_space((left - ui.next_widget_position().x).max(0.0));
+                if centered {
+                    ui.add_space((left - ui.next_widget_position().x).max(0.0));
+                }
                 for (i, tab) in tabs.iter().enumerate() {
                     let title = super::tr(tab.title);
                     let width = widths[i];
                     let (rect, response) =
                         ui.allocate_exact_size(vec2(width, TAB_H), Sense::click());
+                    // Cut short: the whole name on hover.
+                    let response = if factor < 1.0 {
+                        response.on_hover_text(&*title)
+                    } else {
+                        response
+                    };
                     let look = TabLook::of(c, *selected == i, response.hovered(), tab.contextual);
                     let painter = ui.painter();
                     if let Some(fill) = look.fill {
@@ -104,13 +119,15 @@ pub(super) fn show(
                         let top = Rect::from_min_size(rect.min, vec2(rect.width(), CONTEXT_LINE));
                         painter.rect_filled(top, TOP_ROUNDED, line);
                     }
-                    painter.text(
-                        rect.center(),
-                        Align2::CENTER_CENTER,
-                        title,
-                        FontId::proportional(theme.font_size_tab),
-                        look.label,
-                    );
+                    painter
+                        .with_clip_rect(painter.clip_rect().intersect(rect.shrink2(vec2(2.0, 0.0))))
+                        .text(
+                            rect.center(),
+                            Align2::CENTER_CENTER,
+                            title,
+                            FontId::proportional(theme.font_size_tab),
+                            look.label,
+                        );
                     crate::widgets::focus_ring(ui, theme, &response, rect);
                     if response.clicked() {
                         *selected = i;

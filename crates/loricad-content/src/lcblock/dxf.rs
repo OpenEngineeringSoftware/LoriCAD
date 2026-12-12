@@ -137,7 +137,8 @@ pub(super) fn name_from_file(stem: &str) -> String {
         .chars()
         .take(255)
         .map(|c| {
-            if block_name_problem(&c.to_string()).is_some() {
+            // A space alone is an empty name, but a name may hold one.
+            if c != ' ' && block_name_problem(&c.to_string()).is_some() {
                 '_'
             } else {
                 c

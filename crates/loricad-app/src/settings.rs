@@ -102,6 +102,13 @@ pub struct Settings {
     /// windows, which can be moved to another monitor, instead of inside the
     /// main window. On unless turned off.
     pub popout_windows: bool,
+    /// Windows and Linux: keep the system's title bar instead of the header of
+    /// our own, which holds the menu, quick access and window buttons.
+    pub system_title_bar: bool,
+    /// The ribbon tabs are centred in their strip; otherwise left aligned.
+    pub ribbon_tabs_centered: bool,
+    /// The quick access toolbar (the icons beside the menu button).
+    pub show_quick_access: bool,
     /// Grid spacing in drawing units.
     pub grid_spacing: f64,
     /// Interface scale in percent; one of [`UI_SCALES`].
@@ -194,6 +201,9 @@ impl Default for Settings {
             show_group_frames: true,
             show_nav_gizmo: true,
             popout_windows: true,
+            system_title_bar: false,
+            ribbon_tabs_centered: false,
+            show_quick_access: true,
             grid_spacing: 10.0,
             ui_scale_percent: 100,
             snap: SnapModes::default(),
@@ -510,6 +520,9 @@ mod tests {
             show_group_frames: false,
             show_nav_gizmo: false,
             popout_windows: false,
+            system_title_bar: true,
+            ribbon_tabs_centered: true,
+            show_quick_access: false,
             grid_spacing: 2.5,
             ui_scale_percent: 125,
             snap: SnapModes {

@@ -58,7 +58,6 @@ impl LoriCADApp {
             pick_shift: false,
             grips: Vec::new(),
             schema_handle: None,
-            viewport_grip: None,
             prompt_enter: false,
             snap_menu: None,
             context_menu: None,
@@ -102,7 +101,6 @@ impl LoriCADApp {
             pick_shift,
             grips,
             schema_handle,
-            viewport_grip,
             prompt_enter,
             snap_menu,
             context_menu,
@@ -178,9 +176,6 @@ impl LoriCADApp {
         if let Some((item, handle)) = schema_handle {
             self.state.start_schema_move(item, handle);
         }
-        if let Some(grip) = viewport_grip {
-            self.state.start_viewport_grip(grip);
-        }
         if let Some(found) = region {
             self.state.apply_region(found);
         }
@@ -220,7 +215,6 @@ pub(super) struct PanelViewer<'a> {
     pub(super) pick_shift: bool,
     pub(super) grips: Vec<loricad_canvas::GripHit>,
     pub(super) schema_handle: Option<loricad_canvas::SchemaHandle>,
-    pub(super) viewport_grip: Option<loricad_canvas::ViewportGrip>,
     pub(super) prompt_enter: bool,
     pub(super) snap_menu: Option<egui::Pos2>,
     pub(super) context_menu: Option<egui::Pos2>,
@@ -397,7 +391,6 @@ impl PanelViewer<'_> {
         self.pick_shift = output.pick_shift;
         self.grips = output.grips;
         self.schema_handle = output.schema_handle;
-        self.viewport_grip = output.viewport_grip;
         self.prompt_enter = output.prompt_enter;
         self.snap_menu = output.snap_menu;
         self.context_menu = output.context_menu;

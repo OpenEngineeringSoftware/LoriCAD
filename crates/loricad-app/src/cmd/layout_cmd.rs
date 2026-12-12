@@ -1,12 +1,13 @@
 //! LAYOUT, MVIEW and VPSCALE. The sheet maths is in `loricad_core::layout`; these
-//! only ask and record one undo step (`SetLayouts`).
+//! only ask and record one undo step (`SetLayouts`, and the viewports as
+//! objects of their sheet).
 
 use loricad_commands::{
     AddCopies, Answer, Cancelled, Editor, Options, PointOptions, RemoveEntities, SetLayouts,
 };
 use loricad_core::{
-    format_scale, parse_scale, EntityId, LayerId, Layout, LayoutId, Point, Viewport, ViewportId,
-    PAPER_SIZES,
+    format_scale, parse_scale, Entity, EntityId, LayerId, Layout, LayoutId, Point, Viewport,
+    ViewportId, PAPER_SIZES,
 };
 
 use crate::defaults::EditorDefaults;
@@ -32,10 +33,13 @@ pub fn layout_command(ed: &mut Editor, current: Option<LayoutId>) -> Result<(), 
             let name = checked_name(doc, &name, None)?;
             let (_, width, height) = PAPER_SIZES[0];
             let mut layouts = doc.layouts().to_vec();
-            let mut layout = doc.new_layout(name, width, height);
-            layout.set_margins_keeping_paper([margin; 4]);
+            let (layout, viewport) = new_sheet(doc, name, (width, height), margin);
+            let id = layout.id;
             layouts.push(layout);
-            Ok(Edit::layouts(layouts))
+            Ok(Edit {
+                new_viewports: vec![(id, viewport)],
+                ..Edit::layouts(layouts)
+            })
         });
     }
     let target = ed.get_string(named_layout(&option, current, ed)?)?;
@@ -126,22 +130,56 @@ fn checked_name(
     }
 }
 
+/// A new layout with `margin` all round, and its viewport.
+pub(crate) fn new_sheet(
+    doc: &loricad_core::Document,
+    name: String,
+    (width, height): (f64, f64),
+    margin: f64,
+) -> (Layout, Viewport) {
+    let (mut layout, viewport) = doc.new_layout(name, width, height);
+    let shift = layout.set_margins_keeping_paper([margin; 4]);
+    (layout, viewport.moved_by(shift.x, shift.y))
+}
+
 /// What a layout command changes: the list of layouts, the sheet objects to
-/// remove (a deleted layout's), and sheet objects to add to a layout (a copy's).
+/// remove (a deleted layout's), sheet objects to add to a layout (a copy's),
+/// viewports changed and viewports added.
+#[derive(Default)]
 struct Edit {
-    layouts: Vec<Layout>,
+    layouts: Option<Vec<Layout>>,
     remove: Vec<EntityId>,
     add: Option<(LayoutId, LayoutId)>,
+    viewports: Vec<(EntityId, Entity)>,
+    new_viewports: Vec<(LayoutId, Viewport)>,
 }
 
 impl Edit {
     fn layouts(layouts: Vec<Layout>) -> Self {
         Self {
-            layouts,
-            remove: Vec::new(),
-            add: None,
+            layouts: Some(layouts),
+            ..Self::default()
         }
     }
+
+    fn viewports(viewports: Vec<(EntityId, Entity)>) -> Self {
+        Self {
+            viewports,
+            ..Self::default()
+        }
+    }
+}
+
+/// Record `viewport` as a new object of sheet `layout`, on the current layer.
+pub(crate) fn add_viewport(
+    tx: &mut loricad_commands::Transaction<'_>,
+    name: &str,
+    layout: LayoutId,
+    viewport: Viewport,
+) {
+    let attrs = tx.document().new_object_attributes();
+    let entity = Entity::Viewport(Box::new(viewport));
+    tx.perform(AddCopies::new(name, vec![(entity, attrs)]).in_layout(Some(layout)));
 }
 
 /// Run `build` on the drawing, then record what it asks for as one undo step;
@@ -156,9 +194,17 @@ fn edit_layouts(
             if !edit.remove.is_empty() {
                 tx.perform(RemoveEntities::new(edit.remove));
             }
-            tx.perform(SetLayouts::new(name, edit.layouts));
+            if let Some(layouts) = edit.layouts {
+                tx.perform(SetLayouts::new(name, layouts));
+            }
             if let Some((source, target)) = edit.add {
                 copy_sheet_into(tx, source, target);
+            }
+            for (id, entity) in edit.viewports {
+                tx.modify(id, move |_| entity);
+            }
+            for (layout, viewport) in edit.new_viewports {
+                add_viewport(tx, name, layout, viewport);
             }
             Ok(None)
         }
@@ -187,19 +233,8 @@ pub(crate) fn copy_sheet_into(
             .with_sources(originals.clone())
             .in_layout(Some(target)),
     );
-    let doc = tx.document();
-    let pairs: Vec<_> = originals
-        .into_iter()
-        .zip(doc.objects_of_layout(target))
-        .collect();
-    let mut layouts = doc.layouts().to_vec();
-    let relinked = layouts
-        .iter_mut()
-        .find(|l| l.id == target)
-        .is_some_and(|l| l.relink_outlines(&pairs));
-    if relinked {
-        tx.perform(SetLayouts::new("Copy layout", layouts));
-    }
+    let copies = tx.document().objects_of_layout(target);
+    crate::viewport_frames::relink(tx, &originals, &copies);
 }
 
 /// VPLAYER: freeze or thaw layers in one viewport (the active or picked one)
@@ -244,23 +279,21 @@ pub fn vplayer(
         } else {
             resolve_layers(doc, &names)?
         };
-        let mut layouts = doc.layouts().to_vec();
-        let sheet = layouts
-            .iter_mut()
-            .find(|l| l.id == layout)
-            .ok_or(key!("The layout is gone."))?;
-        for vp in sheet
-            .viewports
-            .iter_mut()
-            .filter(|v| all || Some(v.id) == current)
-        {
+        doc.layout(layout).ok_or(key!("The layout is gone."))?;
+        let mut changes = Vec::new();
+        for (id, vp) in doc.viewports(layout) {
+            if !(all || Some(id) == current) {
+                continue;
+            }
+            let mut vp = vp.clone();
             match option.as_str() {
                 "Reset" => vp.frozen.clear(),
                 "Freeze" => vp.set_frozen(&layers, true),
                 _ => vp.set_frozen(&layers, false),
             }
+            changes.push((id, Entity::Viewport(Box::new(vp))));
         }
-        Ok(Edit::layouts(layouts))
+        Ok(Edit::viewports(changes))
     })
 }
 
@@ -304,16 +337,12 @@ pub fn mview(ed: &mut Editor, layout: LayoutId) -> Result<(), Cancelled> {
     }
     let center = Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
     edit_layouts(ed, "MVIEW", move |doc| {
-        let (_, next) = doc.next_layout_ids();
-        let mut layouts = doc.layouts().to_vec();
-        let sheet = layouts
-            .iter_mut()
-            .find(|l| l.id == layout)
-            .ok_or(key!("The layout is gone."))?;
-        let viewport =
-            Viewport::framing(ViewportId(next), center, width, height, doc.model_bounds());
-        sheet.viewports.push(viewport);
-        Ok(Edit::layouts(layouts))
+        doc.layout(layout).ok_or(key!("The layout is gone."))?;
+        let viewport = Viewport::framing(center, width, height, doc.model_bounds());
+        Ok(Edit {
+            new_viewports: vec![(layout, viewport)],
+            ..Edit::default()
+        })
     })
 }
 
@@ -321,7 +350,7 @@ pub fn mview(ed: &mut Editor, layout: LayoutId) -> Result<(), Cancelled> {
 /// model point at its middle.
 pub fn vpscale(ed: &mut Editor, layout: LayoutId, viewport: ViewportId) -> Result<(), Cancelled> {
     let state = ed.read(move |doc| {
-        let vp = doc.layout(layout)?.viewport(viewport)?;
+        let vp = doc.viewport_on(layout, viewport)?;
         Some((vp.scale, vp.locked))
     })?;
     let Some((scale, locked)) = state else {
@@ -348,8 +377,8 @@ pub fn vpscale(ed: &mut Editor, layout: LayoutId, viewport: ViewportId) -> Resul
         return Ok(());
     };
     edit_layouts(ed, "VPSCALE", move |doc| {
-        with_viewport(doc.layouts(), layout, viewport, |v| v.scale = new_scale)
-            .map(Edit::layouts)
+        with_viewport(doc, viewport, |v| v.scale = new_scale)
+            .map(|e| Edit::viewports(vec![(viewport, e)]))
             .ok_or_else(|| key!("The viewport is gone.").to_owned())
     })
 }
@@ -378,6 +407,14 @@ mod tests {
         state.session().document().layouts()
     }
 
+    /// The first sheet's viewports, bottom first.
+    fn viewports(state: &AppState) -> Vec<Viewport> {
+        let doc = state.session().document();
+        (doc.viewports(doc.layouts()[0].id).into_iter())
+            .map(|(_, v)| v.clone())
+            .collect()
+    }
+
     #[test]
     fn mview_adds_a_viewport_in_one_undo_step() {
         let (mut state, id) = new_layout_state();
@@ -386,15 +423,15 @@ mod tests {
         state.answer_point(Point::new(20.0, 20.0));
         state.answer_point(Point::new(100.0, 80.0));
         state.settle_command();
-        let sheet = &layouts(&state)[0];
-        assert_eq!(sheet.viewports.len(), 2);
-        let made = &sheet.viewports[1];
+        let all = viewports(&state);
+        assert_eq!(all.len(), 2);
+        let made = &all[1];
         assert_eq!(
             (made.center, made.width, made.height),
             (Point::new(60.0, 50.0), 80.0, 60.0)
         );
         state.undo();
-        assert_eq!(layouts(&state)[0].viewports.len(), 1);
+        assert_eq!(viewports(&state).len(), 1);
     }
 
     #[test]
@@ -402,12 +439,12 @@ mod tests {
         let (mut state, id) = new_layout_state();
         state.mspace();
         let (layout, viewport) = state.target_viewport().unwrap();
-        let before = layouts(&state)[0].viewports[0].clone();
+        let before = viewports(&state)[0].clone();
         state.start_command("VPSCALE", move |ed| vpscale(ed, layout, viewport));
         state.settle_command();
         assert!(state.answer_typed("1:100"));
         state.settle_command();
-        let after = &layouts(&state)[0].viewports[0];
+        let after = viewports(&state)[0].clone();
         assert!((after.scale - 0.01).abs() < 1e-12);
         assert_eq!(after.view_center, before.view_center);
         assert_eq!(layouts(&state)[0].id, id);
@@ -418,12 +455,12 @@ mod tests {
         let (mut state, _) = new_layout_state();
         state.mspace();
         let (layout, viewport) = state.target_viewport().unwrap();
-        let scale = layouts(&state)[0].viewports[0].scale;
+        let scale = viewports(&state)[0].scale;
         state.start_command("VPSCALE", move |ed| vpscale(ed, layout, viewport));
         state.settle_command();
         assert!(state.answer_typed("fast"));
         state.settle_command();
-        assert_eq!(layouts(&state)[0].viewports[0].scale, scale);
+        assert_eq!(viewports(&state)[0].scale, scale);
         state.toggle_viewport_lock();
         state.start_command("VPSCALE", move |ed| vpscale(ed, layout, viewport));
         state.settle_command();
@@ -442,11 +479,12 @@ mod tests {
             end: Point::new(2.0, 2.0),
         });
         state.enter_layout(id);
-        let mut sheet = layouts(&state)[0].clone();
-        let mut second = sheet.viewports[0].clone();
-        second.id = ViewportId(second.id.0 + 100);
-        sheet.viewports.push(second);
-        state.perform(SetLayouts::new("test", vec![sheet]));
+        let second = viewports(&state)[0].clone();
+        let session = &mut state.docs[state.active].session;
+        let _ = session.transaction("test", |tx| {
+            add_viewport(tx, "test", id, second);
+            Ok::<(), ()>(())
+        });
         (state, id)
     }
 
@@ -463,11 +501,14 @@ mod tests {
         state.settle_command();
         state.answer_keyword("Current");
         state.settle_command();
-        let sheet = &layouts(&state)[0];
         let walls = state.session().document().layers()[1].id;
-        let frozen: Vec<_> = sheet.viewports.iter().map(|v| v.is_frozen(walls)).collect();
+        let frozen: Vec<_> = viewports(&state)
+            .iter()
+            .map(|v| v.is_frozen(walls))
+            .collect();
         assert_eq!(frozen.iter().filter(|f| **f).count(), 1, "{frozen:?}");
-        assert!(sheet.viewport(current).unwrap().is_frozen(walls));
+        let doc = state.session().document();
+        assert!(doc.viewport(current).unwrap().is_frozen(walls));
 
         state.docs[state.active].keep_space_valid();
         let document = &state.session().document();
@@ -496,13 +537,8 @@ mod tests {
             }
         };
         run(&mut state, &[("k", "Freeze"), ("t", "Walls, 0")]);
-        let counts = |s: &AppState| -> Vec<usize> {
-            layouts(s)[0]
-                .viewports
-                .iter()
-                .map(|v| v.frozen.len())
-                .collect()
-        };
+        let counts =
+            |s: &AppState| -> Vec<usize> { viewports(s).iter().map(|v| v.frozen.len()).collect() };
         assert_eq!(counts(&state), [2, 2], "no viewport picked: all of them");
         run(&mut state, &[("k", "Thaw"), ("t", "walls")]);
         assert_eq!(counts(&state), [1, 1]);

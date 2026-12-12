@@ -1,6 +1,7 @@
 //! The Content Manager window: the user's block library beside the drawing.
-//! A tree on the left (My blocks and its folders, This drawing, Favourites,
-//! Recent, Trash) and the parts for hatch patterns and linetypes, the blocks of the chosen place as thumbnails or a list, and
+//! Tabs for blocks, hatch patterns and linetypes (`tabs.rs`); a tree on the
+//! left with the chosen tab's places (for blocks: My blocks and its folders,
+//! This drawing, Favourites, Recent, Trash), the blocks of the chosen place as thumbnails or a list, and
 //! the chosen block's details below. It is modeless: it stays open while the
 //! user draws. The state of the library is `loricad_content::library`; this
 //! module only shows it and turns clicks into actions on it.
@@ -24,12 +25,15 @@ mod details;
 mod drawing;
 mod filter;
 mod import;
+mod import_window;
+mod linetype_drawing;
 mod linetypes;
 mod list;
 mod name_edit;
 pub(crate) mod patterns;
 pub(crate) mod shelf;
 mod snapshot;
+mod tabs;
 pub(crate) mod thumbnails;
 mod toolbar;
 mod tree;
@@ -154,6 +158,8 @@ pub struct Window {
     unit_menu: bool,
     patterns: patterns::PatternState,
     linetypes: shelf::ShelfState<loricad_core::linetype::LinetypeDef>,
+    /// The place last shown in each tab.
+    visited: tabs::Visited,
 }
 
 impl Window {
@@ -305,6 +311,7 @@ impl Window {
             return Vec::new();
         }
         let snapshot = Snapshot::take(self, env);
+        self.visited.note(&self.place);
         self.unit_menu = false;
         self.thumbs.keep_current(env);
         let mut actions = Vec::new();
@@ -325,6 +332,8 @@ impl Window {
             .collapsible(false)
             .show(ctx, |ui| self.ui(ui, theme, env, &snapshot, &mut actions));
         self.open = open;
+        let asked = self.show_block_import(ctx, theme, env);
+        actions.extend(asked);
         let asked = self.show_pattern_import(ctx, theme, env);
         actions.extend(asked.into_iter().map(Action::Pattern));
         let asked = self.show_shelf_import::<Linetypes>(ctx, theme, env);
@@ -354,19 +363,11 @@ impl Window {
         egui::Panel::top("cm_toolbar").show(ui, |ui| {
             self.toolbar(ui, theme, &snap.units, actions);
         });
+        egui::Panel::top("cm_tabs").show(ui, |ui| self.tab_row(ui, theme, actions));
         egui::Panel::bottom("cm_status").show(ui, |ui| {
             self.status_bar(ui, snap, &patterns, &lines, actions);
         });
-        egui::Panel::left("cm_tree")
-            .default_size(190.0)
-            .size_range(130.0..=360.0)
-            .show(ui, |ui| {
-                egui::ScrollArea::both().show(ui, |ui| {
-                    tree::show(ui, theme, &self.place, snap, actions);
-                    patterns::tree::show(ui, theme, &self.place, &patterns, actions);
-                    shelf::tree::show::<Linetypes>(ui, theme, &self.place, &lines, actions);
-                });
-            });
+        self.tree_panel(ui, theme, snap, &patterns, &lines, actions);
         egui::Panel::bottom("cm_details")
             .exact_size(150.0)
             .resizable(false)

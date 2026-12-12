@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 
-use loricad_core::{Document, Layout, LayoutId, Point, Viewport, MIN_SHEET};
+use loricad_core::{Document, Entity, EntityId, Layout, LayoutId, Point, Viewport, MIN_SHEET};
 
 use super::{decode, Importer, Record};
 
@@ -47,12 +47,12 @@ pub(super) struct Spaces {
     /// Layer names by the handle of their table record (for frozen layers).
     layer_names: HashMap<String, String>,
     /// Frozen layer names to resolve once every layer is known, by viewport
-    /// index (`None`: the sheet-wide viewport, so the layout's paper space).
-    frozen: Vec<(LayoutId, Option<usize>, Vec<String>)>,
+    /// (`None`: the sheet-wide viewport, so the layout's paper space).
+    frozen: Vec<(LayoutId, Option<EntityId>, Vec<String>)>,
     unsupported_views: usize,
     /// The outline object's handle of each clipped viewport, by layout and
-    /// viewport index, resolved once every entity is read.
-    clips: Vec<(LayoutId, usize, String)>,
+    /// viewport, resolved once every entity is read.
+    clips: Vec<(LayoutId, EntityId, String)>,
     /// Clipped viewports whose outline could not be used.
     clipped: usize,
     unsupported_plot_settings: usize,
@@ -201,7 +201,6 @@ impl Spaces {
                 width,
                 height,
                 plot,
-                viewports: Vec::new(),
                 paper_frozen: Vec::new(),
             });
         }
@@ -236,10 +235,11 @@ impl Spaces {
             .map_or(Space::Skip, |id| Space::Sheet(*id))
     }
 
-    /// Add a `VIEWPORT` entity to its layout. The sheet-wide viewport (id 1) is
-    /// not a window: only its frozen layers are kept, as the paper space's.
-    /// Views that are not plan views cannot be shown.
-    pub(super) fn viewport(&mut self, record: &Record, layout: LayoutId, document: &mut Document) {
+    /// Add a `VIEWPORT` entity to its layout's sheet, with its layer, colour
+    /// and linetype. The sheet-wide viewport (id 1) is not a window: only its
+    /// frozen layers are kept, as the paper space's. Views that are not plan
+    /// views cannot be shown.
+    pub(super) fn viewport(&mut self, record: &Record, layout: LayoutId, importer: &mut Importer) {
         let frozen: Vec<String> = record
             .groups
             .iter()
@@ -269,7 +269,6 @@ impl Spaces {
         // A non-rectangular viewport names its outline object (340).
         let clip = (flags & 0x1_0000 != 0).then(|| record.text(340).unwrap_or("").to_uppercase());
         let viewport = Viewport {
-            id: document.allocate_viewport_id(),
             center: Point::new(number(10, 0.0), number(20, 0.0)),
             width,
             height,
@@ -299,13 +298,15 @@ impl Spaces {
             twist,
             clip: None,
         };
-        if let Some(sheet) = self.layouts.iter_mut().find(|l| l.id == layout) {
-            let index = sheet.viewports.len();
-            self.frozen.push((layout, Some(index), frozen));
-            if let Some(handle) = clip {
-                self.clips.push((layout, index, handle));
-            }
-            sheet.viewports.push(viewport);
+        let count = importer.document.objects().len();
+        importer.add(record, Entity::Viewport(Box::new(viewport)));
+        let added = importer.document.objects();
+        let Some(id) = added.last().filter(|_| added.len() > count).map(|o| o.id) else {
+            return;
+        };
+        self.frozen.push((layout, Some(id), frozen));
+        if let Some(handle) = clip {
+            self.clips.push((layout, id, handle));
         }
     }
 
@@ -313,21 +314,21 @@ impl Spaces {
     /// coordinates are kept as they are: as in AutoCAD, its origin is the
     /// printable corner. Returns what could not be read faithfully.
     pub(super) fn finish(mut self, importer: &mut Importer) -> Vec<String> {
-        for (layout, index, names) in std::mem::take(&mut self.frozen) {
+        for (layout, viewport, names) in std::mem::take(&mut self.frozen) {
             let layers: Vec<_> = names.iter().map(|n| importer.layer_named(n)).collect();
-            let Some(sheet) = self.layouts.iter_mut().find(|l| l.id == layout) else {
-                continue;
-            };
-            match index {
-                None => sheet.set_paper_frozen(&layers, true),
-                Some(i) => {
-                    if let Some(vp) = sheet.viewports.get_mut(i) {
-                        vp.set_frozen(&layers, true);
+            match viewport {
+                None => {
+                    if let Some(sheet) = self.layouts.iter_mut().find(|l| l.id == layout) {
+                        sheet.set_paper_frozen(&layers, true);
                     }
                 }
+                Some(id) if !layers.is_empty() => {
+                    change_viewport(importer, id, |vp| vp.set_frozen(&layers, true));
+                }
+                Some(_) => {}
             }
         }
-        for (layout, index, handle) in std::mem::take(&mut self.clips) {
+        for (layout, viewport, handle) in std::mem::take(&mut self.clips) {
             let found = importer.handles.get(&handle).copied();
             let usable = found.filter(|id| {
                 importer.document.object(*id).is_some_and(|o| {
@@ -335,14 +336,9 @@ impl Spaces {
                         && loricad_core::layout::clip::closed_outline(&o.entity, 0.01).is_some()
                 })
             });
-            let viewport = self
-                .layouts
-                .iter_mut()
-                .find(|l| l.id == layout)
-                .and_then(|l| l.viewports.get_mut(index));
-            match (usable, viewport) {
-                (Some(id), Some(vp)) => vp.clip = Some(id),
-                _ => self.clipped += 1,
+            match usable {
+                Some(outline) => change_viewport(importer, viewport, |vp| vp.clip = Some(outline)),
+                None => self.clipped += 1,
             }
         }
         let warnings = self.warnings();
@@ -380,5 +376,16 @@ impl Spaces {
             ));
         }
         warnings
+    }
+}
+
+/// Change the viewport object `id` that was read.
+fn change_viewport(importer: &mut Importer, id: EntityId, change: impl FnOnce(&mut Viewport)) {
+    if let Some(vp) = importer.document.viewport(id) {
+        let mut vp = vp.clone();
+        change(&mut vp);
+        importer
+            .document
+            .replace(id, Entity::Viewport(Box::new(vp)));
     }
 }

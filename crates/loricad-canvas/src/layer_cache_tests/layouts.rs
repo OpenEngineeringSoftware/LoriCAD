@@ -21,10 +21,11 @@ pub(super) fn sheet_drawing() -> (Document, LayoutId) {
         };
         doc.add_with(line, Attributes::on_layer(hidden));
     }
-    let mut layout = doc.new_layout("Sheet", 297.0, 210.0);
-    layout.viewports[0].set_frozen(&[hidden], true);
+    let (layout, mut viewport) = doc.new_layout("Sheet", 297.0, 210.0);
+    viewport.set_frozen(&[hidden], true);
     let id = layout.id;
     doc.set_layouts(vec![layout]);
+    doc.push_viewport(id, viewport);
     doc.set_active_layout(Some(id));
     for i in 0..40 {
         let at = f64::from(i) * 6.0;

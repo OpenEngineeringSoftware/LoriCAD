@@ -1,5 +1,6 @@
 //! A drawing block's unit in its details, with a pencil beside it that
-//! opens the list of units: choosing one puts the block in that unit.
+//! opens the list of units: choosing one puts the block in that unit. And
+//! the unit an import puts the blocks in.
 
 use eframe::egui;
 use loricad_core::InsertUnits;
@@ -7,6 +8,7 @@ use loricad_ui::{icons, Theme};
 
 use super::chrome::icon_button;
 use loricad_ui::key;
+use rust_i18n::t;
 
 /// What the unit shows as, beside a block's name.
 pub(super) fn unit_text(unit: InsertUnits) -> String {
@@ -51,4 +53,23 @@ pub(super) fn unit_with_pencil(
             });
     });
     (chosen, egui::Popup::is_id_open(ui.ctx(), id))
+}
+
+/// The unit the blocks are put in: the file's, or one chosen for a file
+/// whose unit is missing or wrong.
+pub(super) fn unit_choice(ui: &mut egui::Ui, draft: &mut super::import::ImportDraft) {
+    let kept = match draft.file_unit() {
+        Some(unit) => t!("As in the file (%{unit})", unit = unit_text(unit)),
+        None => t!("As in the file (each block its own)"),
+    };
+    let shown = draft.unit.map_or_else(|| kept.to_string(), unit_text);
+    egui::ComboBox::from_id_salt("cm_block_import_unit")
+        .selected_text(shown)
+        .height(260.0)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut draft.unit, None, kept);
+            for choice in InsertUnits::all() {
+                ui.selectable_value(&mut draft.unit, Some(choice), unit_text(choice));
+            }
+        });
 }

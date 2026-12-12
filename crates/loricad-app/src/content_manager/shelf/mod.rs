@@ -1,6 +1,6 @@
 //! A kind of definition in the Content Manager, other than blocks (issue
 //! #324), written once for every kind: its own part of the tree (My ... with
-//! its folders, Built-in, Favourites, Recent, Trash), its pictures or list in
+//! its folders, This drawing, Built-in, Favourites, Recent, Trash), its pictures or list in
 //! the contents pane, its details, and the import of its file. A kind says
 //! what is particular to it through [`ShelfKind`]; linetypes are one
 //! (`linetypes.rs`). Hatch patterns have their own copy (`patterns/`) until
@@ -13,20 +13,27 @@
 use eframe::egui;
 use loricad_content::blocks_payload::folder;
 use loricad_content::library::{fold, Library, Shelved, Stored};
+use loricad_core::Document;
 use loricad_ui::i18n::tr;
 
 use super::actions::Action;
 use super::{Env, Place, Request, Window};
 
 mod details;
+mod drawing;
 pub(super) mod import;
 mod import_window;
 mod pane;
 mod run;
 pub(super) mod tree;
+mod words;
 
+pub use drawing::Drawn;
+#[cfg(test)]
+pub use drawing::{items as drawing_items, Kin};
 pub use import::Draft;
 pub use run::ShelfAction;
+pub use words::{fill, Words};
 
 /// What a kind of definition has of its own.
 pub trait ShelfKind: 'static {
@@ -62,51 +69,13 @@ pub trait ShelfKind: 'static {
     fn use_it(name: String, replace: bool) -> Request;
     /// Ask the app for a file to import.
     fn pick_file() -> Request;
-}
-
-/// The words that name a kind, as English keys (`key!`), translated where
-/// they are shown. `%{...}` parts are filled in by [`fill`].
-pub struct Words {
-    /// Above the kind's part of the tree.
-    pub heading: &'static str,
-    pub mine: &'static str,
-    pub built_in: &'static str,
-    pub favourites: &'static str,
-    pub recent: &'static str,
-    pub trash: &'static str,
-    pub empty_mine: &'static str,
-    pub empty_favourites: &'static str,
-    pub empty_recent: &'static str,
-    pub delete_folder: &'static str,
-    pub details_hint: &'static str,
-    /// The button and menu item that does what a double-click does.
-    pub use_it: &'static str,
-    pub search: &'static str,
-    pub import_tip: &'static str,
-    pub import_title: &'static str,
-    /// With `%{file}`.
-    pub import_from: &'static str,
-    /// With `%{file}`.
-    pub none_in_file: &'static str,
-    pub no_match: &'static str,
-    pub point_at: &'static str,
-    pub tick: &'static str,
-    /// With `%{count}` and `%{into}`.
-    pub imported: &'static str,
-    pub moved_to_mine: &'static str,
-    /// The icon of the Built-in row.
-    pub icon: char,
-    /// Keeps the kind's egui ids apart from another kind's.
-    pub id: &'static str,
-}
-
-/// The translation of `key` with each `%{name}` replaced.
-pub fn fill(key: &str, values: &[(&str, &str)]) -> String {
-    let mut text = tr(key).into_owned();
-    for (name, value) in values {
-        text = text.replace(&format!("%{{{name}}}"), value);
-    }
-    text
+    /// The open drawing's own definitions, by name, each with a line on
+    /// what uses it (translated).
+    fn of_drawing(doc: &Document) -> Vec<(Self::Def, String)>;
+    /// Whether two definitions draw the same, whatever their units.
+    fn same(a: &Self::Def, b: &Self::Def) -> bool;
+    /// Why the library cannot keep `def`, if it cannot (translated).
+    fn not_storable(def: &Self::Def) -> Option<String>;
 }
 
 /// Where in a kind's part of the tree the window is.
@@ -114,6 +83,8 @@ pub fn fill(key: &str, values: &[(&str, &str)]) -> String {
 pub enum ShelfPlace {
     /// My ..., in this folder (`""` for the top).
     Mine(String),
+    /// The open drawing's own.
+    Drawing,
     BuiltIn,
     Favourites,
     /// The ones last used.
@@ -127,6 +98,7 @@ impl ShelfPlace {
         match self {
             Self::Mine(path) if path.is_empty() => tr(words.mine).into_owned(),
             Self::Mine(path) => format!("{} / {}", tr(words.mine), path.replace('/', " / ")),
+            Self::Drawing => tr(words.drawing).into_owned(),
             Self::BuiltIn => tr(words.built_in).into_owned(),
             Self::Favourites => tr(words.favourites).into_owned(),
             Self::Recent => tr(words.recent).into_owned(),
@@ -139,6 +111,7 @@ impl ShelfPlace {
         match self {
             Self::Favourites => words.empty_favourites,
             Self::Recent => words.empty_recent,
+            Self::Drawing => words.empty_drawing,
             Self::Trash => loricad_ui::key!("The Trash is empty."),
             _ => words.empty_mine,
         }
@@ -152,6 +125,8 @@ pub enum Chosen {
     /// A built-in one, by name.
     BuiltIn(String),
     Trashed(i64),
+    /// One of the open drawing's, by name.
+    Drawing(String),
 }
 
 /// A name being typed.
@@ -174,6 +149,9 @@ pub struct ShelfState<D> {
     /// A definition the drawing has under the same name but another
     /// pattern, waiting for the user to say whether to replace it.
     pub offer: Option<String>,
+    /// Definitions of the drawing to add whose name is taken (built in when
+    /// `true`), waiting for the user's answer.
+    pub waiting: Vec<(String, bool)>,
 }
 
 impl<D> Default for ShelfState<D> {
@@ -185,6 +163,7 @@ impl<D> Default for ShelfState<D> {
             description: None,
             true_size: false,
             offer: None,
+            waiting: Vec::new(),
         }
     }
 }
@@ -195,6 +174,9 @@ pub struct Item<D> {
     pub chosen: Chosen,
     pub def: D,
     pub favourite: bool,
+    /// One of the drawing's: what uses it and how it stands against the
+    /// library and the built-in ones.
+    pub drawn: Option<Drawn>,
 }
 
 /// What a kind's part of the window shows in one frame.
@@ -233,6 +215,7 @@ fn library_item<D: Stored>(p: &Shelved<D>, lib: &Library) -> Item<D> {
         chosen,
         def: p.definition.clone(),
         favourite: p.deleted == 0 && lib.is_favourite::<D>(p.name()),
+        drawn: None,
     }
 }
 
@@ -241,6 +224,7 @@ fn built_in_item<D: Stored>(def: &D, lib: Option<&Library>) -> Item<D> {
         chosen: Chosen::BuiltIn(def.name().to_owned()),
         def: def.clone(),
         favourite: lib.is_some_and(|l| l.is_favourite::<D>(def.name())),
+        drawn: None,
     }
 }
 
@@ -303,6 +287,7 @@ pub fn take<K: ShelfKind>(
                 let here = lib.shelved_in::<K::Def>(path);
                 here.iter().map(|p| library_item(p, lib)).collect()
             }
+            ShelfPlace::Drawing => drawing::items::<K>(env.document, Some(lib)),
             ShelfPlace::BuiltIn => K::built_in()
                 .iter()
                 .map(|d| built_in_item(d, Some(lib)))
@@ -322,6 +307,7 @@ pub fn take<K: ShelfKind>(
             Some(Chosen::BuiltIn(name)) => {
                 find_built_in::<K>(name).map(|d| built_in_item(&d, Some(lib)))
             }
+            Some(Chosen::Drawing(name)) => drawing::item::<K>(env.document, Some(lib), name),
             None => None,
         };
         snap
@@ -338,9 +324,16 @@ pub fn take<K: ShelfKind>(
                 .map(|d| built_in_item(d, None))
                 .collect();
         }
-        if let Some(Chosen::BuiltIn(name)) = &state.chosen {
-            snap.chosen = find_built_in::<K>(name).map(|d| built_in_item(&d, None));
+        if *place == ShelfPlace::Drawing {
+            snap.items = drawing::items::<K>(env.document, None);
         }
+        snap.chosen = match &state.chosen {
+            Some(Chosen::BuiltIn(name)) => {
+                find_built_in::<K>(name).map(|d| built_in_item(&d, None))
+            }
+            Some(Chosen::Drawing(name)) => drawing::item::<K>(env.document, None, name),
+            _ => None,
+        };
         snap
     });
     snap.items.retain(|i| matches(&i.def, &words));

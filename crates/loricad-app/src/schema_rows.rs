@@ -14,7 +14,7 @@ use rust_i18n::t;
 
 use crate::attr_rows::cell_combo;
 use crate::properties::{self, Unit};
-use crate::properties_ui::{row_frame, section, text_cell, type_bar, Edit};
+use crate::properties_ui::{flag_cell, row_frame, section, text_cell, type_bar, Edit};
 use crate::schema_pick::SchemaEdit;
 
 /// How a row's value is entered.
@@ -24,15 +24,13 @@ enum Cell {
     Text(String),
     /// One of a few, by position.
     Choice(Vec<String>, usize),
+    /// Yes or no, as a check box; its edit is the choice 0 (no) or 1 (yes).
+    Flag(bool),
 }
 
 struct Row {
     label: &'static str,
     cell: Cell,
-}
-
-fn yes_no() -> Vec<String> {
-    vec![tr(key!("No")).into_owned(), tr(key!("Yes")).into_owned()]
 }
 
 fn kind_name(kind: &DynamicParameterKind) -> &'static str {
@@ -82,7 +80,7 @@ fn rows(
                 },
                 Row {
                     label: key!("Show in Properties"),
-                    cell: Cell::Choice(yes_no(), usize::from(p.show)),
+                    cell: Cell::Flag(p.show),
                 },
                 Row {
                     label: key!("Number of grips"),
@@ -356,6 +354,12 @@ pub fn show(
                     entries,
                     Some(*current),
                 ) {
+                    edit = edit_of(schema, item, row.label, "", i, units).or(edit);
+                }
+            }
+            Cell::Flag(on) => {
+                if let Some(on) = flag_cell(ui, theme, cell, id, Some(*on), true) {
+                    let i = usize::from(on);
                     edit = edit_of(schema, item, row.label, "", i, units).or(edit);
                 }
             }

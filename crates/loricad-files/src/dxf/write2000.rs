@@ -12,7 +12,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 
-use loricad_core::{Attr, Color, Document, Entity, LayerId, Layout, Lineweight};
+use loricad_core::{Attr, Color, Document, Entity, LayerId, Layout, Lineweight, Viewport};
 
 mod blocks;
 mod classes;
@@ -95,12 +95,13 @@ struct Ids {
 
 /// The sheets to write. AutoCAD requires `*Paper_Space` and a layout besides
 /// Model, so a drawing with none gets an empty `Layout1` with one viewport,
-/// as a new drawing in AutoCAD has.
-fn sheets(document: &Document) -> Cow<'_, [Layout]> {
+/// as a new drawing in AutoCAD has: that viewport is returned too.
+fn sheets(document: &Document) -> (Cow<'_, [Layout]>, Option<Viewport>) {
     if document.layouts().is_empty() {
-        Cow::Owned(vec![document.new_layout("Layout1", 420.0, 297.0)])
+        let (layout, viewport) = document.new_layout("Layout1", 420.0, 297.0);
+        (Cow::Owned(vec![layout]), Some(viewport))
     } else {
-        Cow::Borrowed(document.layouts())
+        (Cow::Borrowed(document.layouts()), None)
     }
 }
 
@@ -132,7 +133,7 @@ pub fn write(document: &Document) -> Result<Encoded, FileError> {
 }
 
 pub fn write_with(document: &Document, extras: Option<&BlockExtras>) -> Result<Encoded, FileError> {
-    let layouts = sheets(document);
+    let (layouts, made_up) = sheets(document);
     let mut h = Handles(0x0F);
     let has_tables = table::count(document) > 0;
     let mut ids = Ids {
@@ -238,7 +239,7 @@ pub fn write_with(document: &Document, extras: Option<&BlockExtras>) -> Result<E
     for (i, layout) in layouts.iter().enumerate() {
         let owner = ids.records[i];
         let mut sheet = |out: &mut Out, h: &mut Handles| -> Result<(), FileError> {
-            write_viewports(out, h, &ids, (document, layout), i)?;
+            write_viewports(out, h, &ids, layout, i, made_up.as_ref())?;
             for object in document
                 .objects()
                 .iter()
@@ -433,9 +434,7 @@ fn block_at(
 mod tests {
     use std::collections::HashSet;
 
-    use loricad_core::{
-        Attributes, Ellipse, Entity, Layer, Layout, LayoutId, Point, Spline, ViewportId,
-    };
+    use loricad_core::{Attributes, Ellipse, Entity, Layer, Layout, LayoutId, Point, Spline};
 
     use super::*;
 
@@ -454,16 +453,15 @@ mod tests {
             },
             Attributes::on_layer(walls),
         );
-        let mut plan = doc.new_layout("Plan", 420.0, 297.0);
-        plan.viewports[0].scale = 0.02;
-        plan.viewports[0].locked = true;
-        plan.viewports[0].set_frozen(&[walls], true);
-        plan.viewports.push(loricad_core::Viewport {
-            id: ViewportId(plan.viewports[0].id.0 + 1),
+        let (plan, mut main) = doc.new_layout("Plan", 420.0, 297.0);
+        main.scale = 0.02;
+        main.locked = true;
+        main.set_frozen(&[walls], true);
+        let off = loricad_core::Viewport {
             on: false,
             frozen: Vec::new(),
-            ..plan.viewports[0].clone()
-        });
+            ..main.clone()
+        };
         let plan_id = plan.id;
         let detail = Layout {
             id: LayoutId(plan_id.0 + 1),
@@ -471,11 +469,22 @@ mod tests {
             width: 200.0,
             height: 150.0,
             plot: loricad_core::PlotSettings::for_layout(200.0, 150.0),
-            viewports: Vec::new(),
             paper_frozen: Vec::new(),
         };
         let detail_id = detail.id;
         doc.set_layouts(vec![plan, detail]);
+        doc.push_viewport(plan_id, main);
+        // The off viewport is on a layer of its own, with its own colour.
+        let frames = doc.allocate_layer_id();
+        doc.push_layer(Layer::new(frames, "Viewports"));
+        doc.set_active_layout(Some(plan_id));
+        doc.add_with(
+            Entity::Viewport(Box::new(off)),
+            Attributes {
+                color: Attr::Set(Color::Rgb(0, 255, 0)),
+                ..Attributes::on_layer(frames)
+            },
+        );
         doc.set_active_layout(Some(plan_id));
         doc.add(Entity::Line {
             start: p(5.0, 5.0),
@@ -1027,12 +1036,8 @@ mod tests {
         let bytes = super::super::write::write(&original).unwrap().bytes;
         assert!(String::from_utf8_lossy(&bytes).contains("AC1015"));
         let back = crate::dxf::read::read(&bytes).unwrap().document;
-        let kinds: Vec<_> = back.objects().iter().map(|o| o.entity.clone()).collect();
-        let want: Vec<_> = original
-            .objects()
-            .iter()
-            .map(|o| o.entity.clone())
-            .collect();
+        let kinds: Vec<_> = back.model_objects().map(|o| o.entity.clone()).collect();
+        let want: Vec<_> = original.model_objects().map(|o| o.entity.clone()).collect();
         assert_eq!(kinds, want);
         assert!(back.bounds().is_none(), "they have no extents");
     }
@@ -1074,7 +1079,8 @@ mod tests {
         };
         assert_eq!(names(&sheet("Detail").paper_frozen), ["Walls"]);
         assert!(sheet("Plan").paper_frozen.is_empty());
-        assert_eq!(names(&sheet("Plan").viewports[0].frozen), ["Walls"]);
+        let plan = sheet("Plan").id;
+        assert_eq!(names(&back.viewports(plan)[0].1.frozen), ["Walls"]);
     }
 
     #[test]
@@ -1089,10 +1095,11 @@ mod tests {
         assert_eq!((plan.width, plan.height), (420.0, 297.0));
         assert_eq!((detail.width, detail.height), (200.0, 150.0));
         // The viewports: scale, place, lock, visibility and the frozen layer.
-        let before = &original.layouts()[0].viewports;
-        assert_eq!(plan.viewports.len(), 2);
+        let before = original.viewports(original.layouts()[0].id);
+        let after = back.viewports(plan.id);
+        assert_eq!(after.len(), 2);
         let walls = back.layers().iter().find(|l| l.name == "Walls").unwrap().id;
-        for (a, b) in before.iter().zip(&plan.viewports) {
+        for ((_, a), (_, b)) in before.iter().zip(&after) {
             assert_eq!((a.center, a.width, a.height), (b.center, b.width, b.height));
             assert!((a.scale - b.scale).abs() < 1e-9);
             assert_eq!(
@@ -1100,13 +1107,18 @@ mod tests {
                 (b.view_center, b.locked, b.on)
             );
         }
-        assert_eq!(plan.viewports[0].frozen, [walls]);
-        assert!(plan.viewports[1].frozen.is_empty());
-        // What was drawn on each sheet, and in the model.
+        assert_eq!(after[0].1.frozen, [walls]);
+        assert!(after[1].1.frozen.is_empty());
+        // The off viewport keeps its layer and colour.
+        let off = back.object(after[1].0).unwrap();
+        assert_eq!(back.layer(off.attrs.layer).unwrap().name, "Viewports");
+        assert_eq!(off.attrs.color, Attr::Set(Color::Rgb(0, 255, 0)));
+        // What was drawn on each sheet besides its viewports, and in the model.
         let sheet = |layout: &Layout| -> Vec<Entity> {
             back.objects_of_layout(layout.id)
                 .into_iter()
                 .filter_map(|id| back.get(id).cloned())
+                .filter(|e| !matches!(e, Entity::Viewport(_)))
                 .collect()
         };
         assert_eq!(

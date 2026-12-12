@@ -65,6 +65,7 @@ fn app() -> LoriCADApp {
         places: Default::default(),
         detached: Default::default(),
         window_title: String::new(),
+        window_decorated: false,
         last_autosave: std::time::Instant::now(),
         io_waker_set: false,
         f12_pressed_at: None,

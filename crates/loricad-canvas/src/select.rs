@@ -155,7 +155,7 @@ fn outline(entity: &Entity) -> Vec<Edge> {
         // The visible frame: the clip when one is on, else the picture.
         Entity::Image(i) => closed_edges(&i.outline()),
         Entity::Line { start, end } => vec![(*start, *end)],
-        Entity::Point { .. } | Entity::Circle { .. } => Vec::new(),
+        Entity::Point { .. } | Entity::Circle { .. } | Entity::Viewport(_) => Vec::new(),
         // A long stretch of the line stands in for all of it.
         Entity::Xline { .. } | Entity::Ray { .. } => entity
             .infinite_line()
@@ -250,7 +250,7 @@ fn sample_points(entity: &Entity) -> Vec<Point> {
         Entity::Point { at } => vec![*at],
         // No window holds the far end of a line, so a window never takes one;
         // a crossing window takes a ray whose base point it holds.
-        Entity::Xline { .. } | Entity::Ray { .. } => entity
+        Entity::Xline { .. } | Entity::Ray { .. } | Entity::Viewport(_) => entity
             .infinite_line()
             .map(|(o, d, ray)| {
                 let (near, far) = loricad_core::infinite::segment(o, d, ray);
@@ -322,6 +322,9 @@ fn touches(entity: &Entity, edges: &[Edge]) -> bool {
 }
 
 pub(crate) fn selected(entity: &Entity, region: &Region) -> bool {
+    if let Entity::Viewport(v) = entity {
+        return v.border().is_some_and(|b| selected(&b, region)); // A clipped one: by its outline.
+    }
     selected_by(region, &sample_points(entity), |edges| {
         touches(entity, edges)
     })

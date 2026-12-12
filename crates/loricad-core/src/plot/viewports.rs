@@ -1,26 +1,25 @@
 //! Each viewport of a layout as it plots: its rectangle, or its outline.
 
-use super::{add_viewed, clipped, PlotError, PlotPath, PlotSheet, TOLERANCE_MM};
-use crate::plot_settings::flags;
+use super::{add_viewed, clipped, PlotError, PlotSheet, TOLERANCE_MM};
 use crate::{Document, Point};
 
-/// What each viewport shows of model space, and its border when the plot
-/// settings ask for borders.
+/// What each viewport shows of model space. Its border is a sheet object
+/// (`add_paper`).
 pub(super) fn add_viewports(
     sheet: &mut PlotSheet,
     document: &Document,
     layout: &crate::Layout,
 ) -> Result<(), PlotError> {
-    let borders = layout.plot.flags & flags::PLOT_VIEWPORT_BORDERS != 0;
-    for vp in layout.viewports.iter().filter(|v| v.on && v.is_valid()) {
+    let viewports = document.viewports(layout.id);
+    for (_, vp) in viewports.into_iter().filter(|(_, v)| v.on && v.is_valid()) {
         match document.viewport_window(layout.id, vp) {
             (window, Some(outline)) => {
                 // Its border is the outline's object, a sheet object.
                 let mut part = sheet.empty_like();
-                add_viewport(&mut part, document, &window, false)?;
+                add_viewport(&mut part, document, &window)?;
                 clipped::append_cut(sheet, part, &outline);
             }
-            (_, None) => add_viewport(sheet, document, vp, borders)?,
+            (_, None) => add_viewport(sheet, document, vp)?,
         }
     }
     Ok(())
@@ -31,7 +30,6 @@ fn add_viewport(
     sheet: &mut PlotSheet,
     document: &Document,
     vp: &crate::Viewport,
-    border: bool,
 ) -> Result<(), PlotError> {
     let (frame, shown, tolerance) = (
         vp.paper_bounds(),
@@ -52,15 +50,6 @@ fn add_viewport(
             tolerance,
             (&to_paper, &frame, &shown),
         )?;
-    }
-    if border {
-        let (a, b) = (frame.min, frame.max);
-        sheet.paths.push(PlotPath {
-            points: vec![a, Point::new(b.x, a.y), b, Point::new(a.x, b.y)],
-            closed: true,
-            rgb: [0, 0, 0],
-            width: 0.0,
-        });
     }
     Ok(())
 }

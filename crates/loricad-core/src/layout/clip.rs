@@ -13,7 +13,7 @@ use std::f64::consts::TAU;
 mod edit;
 pub use edit::OutlineProblem;
 
-use crate::layout::{Layout, LayoutId, Viewport, ViewportId};
+use crate::layout::{LayoutId, Viewport, ViewportId};
 use crate::xref_clip::inside;
 use crate::{arc, bulge, Bounds, Document, Entity, Point};
 
@@ -102,36 +102,16 @@ impl Document {
 
     /// The top viewport of `layout` that is on and whose window (its outline
     /// when it has one) holds the sheet point.
-    pub fn viewport_at(&self, layout: &Layout, p: Point) -> Option<ViewportId> {
-        layout
-            .viewports
-            .iter()
+    pub fn viewport_at(&self, layout: LayoutId, p: Point) -> Option<ViewportId> {
+        self.viewports(layout)
+            .into_iter()
             .rev()
-            .filter(|v| v.on && v.is_valid())
-            .find(|v| match self.viewport_outline(layout.id, v) {
+            .filter(|(_, v)| v.on && v.is_valid())
+            .find(|(_, v)| match self.viewport_outline(layout, v) {
                 Some(outline) => inside(p, &outline),
                 None => v.contains_paper(p),
             })
-            .map(|v| v.id)
-    }
-}
-
-impl Layout {
-    /// Point the viewports at the copies of their outline objects, `pairs`
-    /// being (original, copy), as after copying a sheet. Whether any changed.
-    pub fn relink_outlines(&mut self, pairs: &[(crate::EntityId, crate::EntityId)]) -> bool {
-        let mut changed = false;
-        for vp in &mut self.viewports {
-            let copy = vp
-                .clip
-                .and_then(|id| pairs.iter().find(|(from, _)| *from == id))
-                .map(|(_, to)| *to);
-            if let Some(copy) = copy {
-                vp.clip = Some(copy);
-                changed = true;
-            }
-        }
-        changed
+            .map(|(id, _)| id)
     }
 }
 
@@ -212,6 +192,14 @@ mod tests {
     fn sheet() -> (Document, LayoutId, crate::EntityId) {
         let mut doc = Document::default();
         let layout = doc.allocate_layout_id();
+        doc.set_layouts(vec![crate::Layout {
+            id: layout,
+            name: "A".into(),
+            width: 297.0,
+            height: 210.0,
+            plot: PlotSettings::for_layout(297.0, 210.0),
+            paper_frozen: Vec::new(),
+        }]);
         let border = doc.allocate_id();
         doc.push(crate::Object::new(
             border,
@@ -219,50 +207,38 @@ mod tests {
             Attributes::on_layer(LayerId(0)),
             Some(layout),
         ));
-        let mut vp = Viewport::framing(
-            doc.allocate_viewport_id(),
-            p(50.0, 50.0),
-            100.0,
-            100.0,
-            None,
-        );
+        let mut vp = Viewport::framing(p(50.0, 50.0), 100.0, 100.0, None);
         vp.clip = Some(border);
-        doc.set_layouts(vec![Layout {
-            id: layout,
-            name: "A".into(),
-            width: 297.0,
-            height: 210.0,
-            plot: PlotSettings::for_layout(297.0, 210.0),
-            viewports: vec![vp],
-            paper_frozen: Vec::new(),
-        }]);
+        doc.push_viewport(layout, vp);
         (doc, layout, border)
+    }
+
+    fn first(doc: &Document, layout: LayoutId) -> Viewport {
+        doc.viewports(layout)[0].1.clone()
     }
 
     #[test]
     fn a_clipped_viewport_is_found_only_inside_its_outline() {
         let (doc, id, _) = sheet();
-        let layout = doc.layout(id).unwrap();
-        assert!(doc.viewport_at(layout, p(25.0, 75.0)).is_some());
-        assert_eq!(doc.viewport_at(layout, p(75.0, 75.0)), None);
+        assert!(doc.viewport_at(id, p(25.0, 75.0)).is_some());
+        assert_eq!(doc.viewport_at(id, p(75.0, 75.0)), None);
     }
 
     #[test]
     fn a_missing_or_foreign_outline_leaves_the_rectangle() {
         let (mut doc, id, border) = sheet();
-        let vp = doc.layout(id).unwrap().viewports[0].clone();
+        let vp = first(&doc, id);
         assert!(doc.viewport_outline(id, &vp).is_some());
         assert_eq!(doc.viewport_outline(LayoutId(99), &vp), None);
         doc.remove(border);
         assert_eq!(doc.viewport_outline(id, &vp), None);
-        let layout = doc.layout(id).unwrap();
-        assert!(doc.viewport_at(layout, p(75.0, 75.0)).is_some());
+        assert!(doc.viewport_at(id, p(75.0, 75.0)).is_some());
     }
 
     #[test]
     fn the_window_is_the_outline_box_and_the_view_does_not_move() {
         let (doc, id, _) = sheet();
-        let mut vp = doc.layout(id).unwrap().viewports[0].clone();
+        let mut vp = first(&doc, id);
         vp.width = 40.0;
         vp.scale = 0.5;
         vp.twist = 0.3;

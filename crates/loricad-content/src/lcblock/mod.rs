@@ -21,14 +21,17 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use loricad_core::{BlockDef, BlockId, Document};
+use loricad_core::{BlockDef, BlockId, Document, InsertUnits};
 use serde_json::{json, Value};
 
 use crate::blocks_payload::{BlockUuid, BlocksPackage, Entry, PayloadError};
 use crate::envelope::strict_json::{self, JsonError};
 
 pub use dxf::DxfBlock;
-pub use from_file::{read_file_block, FileBlock, FILE_EXTENSIONS};
+pub use from_file::{
+    in_unit, read_file_block, read_for_import, FileBlock, FileImport, FILE_EXTENSIONS,
+    IMPORT_EXTENSIONS,
+};
 
 pub const FORMAT: &str = "lcblock";
 /// 0 is the development phase: see the module notes.
@@ -218,6 +221,14 @@ impl BlockFile {
     /// and the new name may not be one of them.
     pub fn set_name(&mut self, name: &str) -> Result<(), LcblockError> {
         self.redefine(|d| d.name = name.trim().to_owned())
+    }
+
+    /// Puts the block and the blocks it nests in `unit`.
+    pub fn set_unit(&mut self, unit: InsertUnits) -> Result<(), LcblockError> {
+        let mut package = self.package.clone();
+        package.drawing = in_unit(&package.drawing, unit)?;
+        *self = BlockFile::from_package(package)?;
+        Ok(())
     }
 
     pub fn set_description(&mut self, text: &str) -> Result<(), LcblockError> {

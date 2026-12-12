@@ -1,4 +1,4 @@
-//! The patterns' part of the tree, under the blocks': My patterns with its
+//! The patterns' part of the tree, in its own tab: My patterns with its
 //! folders, Built-in, Favourites, Recent and Trash.
 
 use eframe::egui;
@@ -27,8 +27,6 @@ pub fn show(
         Place::Patterns(p) => Some(p),
         _ => None,
     };
-    ui.add_space(4.0);
-    ui.weak(t!("Hatch patterns"));
     folder_node(ui, theme, here, snap, "", actions);
     let rows = [
         (

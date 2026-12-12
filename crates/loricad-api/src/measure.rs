@@ -211,7 +211,8 @@ pub fn measure(id: WireId, entity: &Entity) -> Measurement {
         | Entity::Leader(_)
         | Entity::Table(_)
         | Entity::Hatch(_)
-        | Entity::Image(_) => {
+        | Entity::Image(_)
+        | Entity::Viewport(_) => {
             m.exactness = Exactness::Unsupported;
             m.notes
                 .push("Only the bounds are defined for this kind.".to_owned());

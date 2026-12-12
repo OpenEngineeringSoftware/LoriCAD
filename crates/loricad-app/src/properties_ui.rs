@@ -15,8 +15,10 @@ use crate::state::AppState;
 use crate::style_rows;
 
 pub use crate::property_edit::Edit;
+pub(crate) use flag_cell::flag_cell;
 pub(crate) use text_cell::text_cell;
 
+mod flag_cell;
 mod text_cell;
 
 const ROW_HEIGHT: f32 = 22.0;
@@ -320,7 +322,7 @@ pub(crate) fn row_frame(ui: &mut Ui, theme: &Theme, label: &str) -> (Rect, Rect)
 
 /// One property row. Returns the new value when an edit is committed (Enter
 /// or clicking away); Esc discards it. Entities that disagree show "Varies"
-/// and typing a value sets all of them.
+/// and typing a value sets all of them. A yes-or-no row is a check box.
 fn value_row(
     ui: &mut Ui,
     theme: &Theme,
@@ -343,6 +345,11 @@ fn value_row(
         suffix if suffix.is_empty() => label.into_owned(),
         suffix => format!("{label} ({suffix})"),
     });
+    if row.unit == properties::Unit::Flag {
+        let id = ui.scope_id().with(("property_flag", row.field));
+        let on = flag_cell(ui, theme, cell, id, shared.map(|v| v != 0.0), row.editable)?;
+        return Some(if on { 1.0 } else { 0.0 });
+    }
     if !row.editable {
         let varies = tr(attr_rows::VARIES);
         let text = if shared.is_some() {

@@ -1,9 +1,11 @@
 //! SPLINE records, in ENTITIES and in BLOCKS alike.
 //!
 //! Control points (10/20/30) and fit points (11/21/31) are world coordinates
-//! whatever the normal (210/220/230), so a normal along +Z or -Z changes
-//! nothing; a tilted one, or points at different heights, is skipped as
-//! non-planar (a common height is dropped, as for every other DXF object).
+//! whatever the normal (210/220/230), so the normal changes nothing. The
+//! height of each point is dropped: seen from above, the control polygon of a
+//! spline in any plane is the projection of its own, and projecting is exact
+//! for a B-spline, rational or not. A spline with any point off the drawing
+//! plane is counted, so the user is told it was flattened.
 //! Repeated codes are gathered by code, so their order does not matter, and
 //! the declared counts (72, 73, 74) must match what is there. Weights (41)
 //! go with the rational flag (4). Periodic splines are read in the full form
@@ -18,8 +20,8 @@ use loricad_core::{Entity, KnotParameterization, Point, Spline, SplineFitData};
 use super::{Importer, Record};
 use crate::native::spline::MAX_FILE_SPLINE_POINTS;
 
-/// How much a normal may lean off the Z axis, or points differ in height,
-/// and still count as flat.
+/// How far from zero a height may be, against the size of the coordinates,
+/// and still count as in the drawing plane.
 const FLAT_TOLERANCE: f64 = 1e-9;
 /// Most numbers all the splines of one file may bring in.
 pub(super) const MAX_FILE_SPLINE_SCALARS: usize = 2_000_000;
@@ -29,8 +31,8 @@ const ONCE: [i32; 17] = [
 ];
 
 enum Reading {
-    Spline(Box<Spline>),
-    NonPlanar,
+    /// The spline, and whether it had points off the drawing plane.
+    Spline(Box<Spline>, bool),
     PeriodicShortForm,
     FitOnly,
     TooLarge,
@@ -52,8 +54,9 @@ fn count(record: &Record, code: i32) -> usize {
 }
 
 /// Points from codes `x`, `x + 10` and (optionally) `x + 20`, which must
-/// come `expected` times each, all at the same height.
-fn points(record: &Record, x: i32, expected: usize) -> Result<(Vec<Point>, Option<f64>), Reading> {
+/// come `expected` times each, seen from above, and whether any was off the
+/// drawing plane.
+fn points(record: &Record, x: i32, expected: usize) -> Result<(Vec<Point>, bool), Reading> {
     let (Some(xs), Some(ys), Some(zs)) = (
         numbers(record, x),
         numbers(record, x + 10),
@@ -64,42 +67,26 @@ fn points(record: &Record, x: i32, expected: usize) -> Result<(Vec<Point>, Optio
     if xs.len() != expected || ys.len() != expected || !(zs.is_empty() || zs.len() == expected) {
         return Err(Reading::Damaged);
     }
-    let height = zs.first().copied();
-    if let Some(h) = height {
-        let size = xs
-            .iter()
-            .chain(&ys)
-            .chain(&zs)
-            .fold(1.0f64, |m, v| m.max(v.abs()));
-        if zs.iter().any(|z| (z - h).abs() > FLAT_TOLERANCE * size) {
-            return Err(Reading::NonPlanar);
-        }
-    }
+    let size = xs
+        .iter()
+        .chain(&ys)
+        .chain(&zs)
+        .fold(1.0f64, |m, v| m.max(v.abs()));
+    let lifted = zs.iter().any(|z| z.abs() > FLAT_TOLERANCE * size);
     let found = xs
         .iter()
         .zip(&ys)
         .map(|(x, y)| Point::new(*x, *y))
         .collect();
-    Ok((found, height))
+    Ok((found, lifted))
 }
 
-/// An optional end tangent (codes `x`, `x + 10`, `x + 20`), which must lie
-/// in the drawing plane.
+/// An optional end tangent (codes `x`, `x + 10`, `x + 20`), seen from above.
 fn tangent(record: &Record, x: i32) -> Result<Option<Point>, Reading> {
     let values = [x, x + 10, x + 20].map(|c| record.text(c).map(|_| record.number(c)));
     match values {
         [None, None, None] => Ok(None),
-        [Some(Some(tx)), Some(Some(ty)), z] => {
-            let tz = match z {
-                None => 0.0,
-                Some(Some(tz)) => tz,
-                Some(None) => return Err(Reading::Damaged),
-            };
-            if tz.abs() > FLAT_TOLERANCE * tx.hypot(ty).max(1.0) {
-                return Err(Reading::NonPlanar);
-            }
-            Ok(Some(Point::new(tx, ty)))
-        }
+        [Some(Some(tx)), Some(Some(ty)), None | Some(Some(_))] => Ok(Some(Point::new(tx, ty))),
         _ => Err(Reading::Damaged),
     }
 }
@@ -113,11 +100,11 @@ fn declared(record: &Record, code: i32) -> Option<usize> {
 
 /// A spline given by fit points alone, fitted as AutoCAD does with no end
 /// tangents (a cubic with natural ends, knots by chord length).
-fn fit_only(record: &Record, fit_count: usize, closed: bool) -> Result<Spline, Reading> {
+fn fit_only(record: &Record, fit_count: usize, closed: bool) -> Result<(Spline, bool), Reading> {
     if tangent(record, 12)?.is_some() || tangent(record, 13)?.is_some() {
         return Err(Reading::FitOnly);
     }
-    let (points, _) = points(record, 11, fit_count)?;
+    let (points, lifted) = points(record, 11, fit_count)?;
     let how = KnotParameterization::Chord;
     let mut spline = if closed {
         Spline::from_closed_fit_points(points, how)
@@ -137,10 +124,10 @@ fn fit_only(record: &Record, fit_count: usize, closed: bool) -> Result<Spline, R
         // As for every DXF spline, the file does not say how it was fitted.
         fit.parameterization = None;
     }
-    Ok(spline)
+    Ok((spline, lifted))
 }
 
-fn read(record: &Record, budget: &mut usize) -> Result<Spline, Reading> {
+fn read(record: &Record, budget: &mut usize) -> Result<(Spline, bool), Reading> {
     if ONCE.iter().any(|c| count(record, *c) > 1) {
         return Err(Reading::Damaged);
     }
@@ -176,20 +163,6 @@ fn read(record: &Record, budget: &mut usize) -> Result<Spline, Reading> {
     if control_count == 0 && (degree != 3 || rational) {
         return Err(Reading::FitOnly);
     }
-    let normal = [210, 220, 230].map(|c| match record.text(c) {
-        None => Some(if c == 230 { 1.0 } else { 0.0 }),
-        Some(_) => record.number(c),
-    });
-    let [Some(nx), Some(ny), Some(nz)] = normal else {
-        return Err(Reading::Damaged);
-    };
-    let length = (nx * nx + ny * ny + nz * nz).sqrt();
-    if !(length.is_finite() && length > 0.0) {
-        return Err(Reading::Damaged);
-    }
-    if nx.abs() > FLAT_TOLERANCE * length || ny.abs() > FLAT_TOLERANCE * length {
-        return Err(Reading::NonPlanar);
-    }
     if control_count == 0 {
         return fit_only(record, fit_count, closed || periodic);
     }
@@ -200,13 +173,8 @@ fn read(record: &Record, budget: &mut usize) -> Result<Spline, Reading> {
     if periodic && knot_count != control_count + usize::from(degree) + 1 {
         return Err(Reading::PeriodicShortForm);
     }
-    let (control_points, height) = points(record, 10, control_count)?;
-    let (fit_points, fit_height) = points(record, 11, fit_count)?;
-    if let (Some(a), Some(b)) = (height, fit_height) {
-        if (a - b).abs() > FLAT_TOLERANCE * a.abs().max(b.abs()).max(1.0) {
-            return Err(Reading::NonPlanar);
-        }
-    }
+    let (control_points, control_lifted) = points(record, 10, control_count)?;
+    let (fit_points, fit_lifted) = points(record, 11, fit_count)?;
     let weights = numbers(record, 41).ok_or(Reading::Damaged)?;
     let weights = match (rational, weights.is_empty()) {
         (false, true) => None,
@@ -253,16 +221,20 @@ fn read(record: &Record, budget: &mut usize) -> Result<Spline, Reading> {
         fit,
     };
     spline.validate().map_err(|_| Reading::Damaged)?;
-    Ok(spline)
+    Ok((spline, control_lifted || fit_lifted))
 }
 
 impl Importer {
     pub(super) fn spline(&mut self, record: &Record) {
-        let reading = read(record, &mut self.spline_budget)
-            .map_or_else(|why| why, |s| Reading::Spline(Box::new(s)));
+        let reading = read(record, &mut self.spline_budget).map_or_else(
+            |why| why,
+            |(s, lifted)| Reading::Spline(Box::new(s), lifted),
+        );
         match reading {
-            Reading::Spline(s) => self.add(record, Entity::Spline(s)),
-            Reading::NonPlanar => self.skip("SPLINE (not flat in the drawing plane)"),
+            Reading::Spline(s, lifted) => {
+                self.flattened += usize::from(lifted);
+                self.add(record, Entity::Spline(s));
+            }
             Reading::PeriodicShortForm => self.skip("SPLINE (periodic, short knot form)"),
             Reading::FitOnly => self.skip("SPLINE (fit points without control points)"),
             Reading::TooLarge => self.skip("SPLINE (too large)"),
@@ -422,23 +394,22 @@ mod tests {
     }
 
     #[test]
-    fn a_tilted_or_uneven_spline_is_skipped_and_one_seen_from_below_is_kept() {
-        for (added, dropped) in [
-            (vec![(210, "0.5"), (230, "0.8")], vec![210, 230]),
-            (vec![(30, "5")], vec![30]),
-        ] {
-            let mut groups = with(&added, &dropped);
-            if dropped == [30] {
-                // Heights 5, 0, 0: not one plane.
-                groups.extend([(30, "0".to_owned()), (30, "0".to_owned())]);
-            }
-            let (found, warnings) = read(&groups);
-            assert!(found.is_empty());
-            assert_eq!(
-                warnings,
-                ["Skipped 1 unsupported object: 1 SPLINE (not flat in the drawing plane)."]
-            );
-        }
+    fn a_spline_off_the_plane_is_kept_seen_from_above_and_counted() {
+        let flat = read(&with(&[], &[])).0[0].clone();
+        let mut uneven = with(&[(30, "5")], &[30]);
+        // Heights 5, 0, 0: not one plane.
+        uneven.extend([(30, "0".to_owned()), (30, "0".to_owned())]);
+        let (found, warnings) = read(&uneven);
+        // The same curve as the flat one: only the heights went.
+        assert_eq!(found[0], flat);
+        assert_eq!(
+            warnings,
+            ["Flattened 1 object that sat above, below or tilted off the drawing plane."]
+        );
+        // Points are world coordinates, so the normal changes nothing.
+        let (found, warnings) = read(&with(&[(210, "0.5"), (230, "0.8")], &[210, 230]));
+        assert!(warnings.is_empty());
+        assert_eq!(found[0], flat);
         // Points are world coordinates, so -Z changes nothing.
         let (found, warnings) = read(&with(&[(230, "-1")], &[230]));
         assert!(warnings.is_empty());

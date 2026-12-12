@@ -192,9 +192,6 @@ fn the_table_survives_r12_and_r2000() {
             "not stock 12.7"
         );
         // The objects still draw dashed: the custom one and DOT.
-        assert!(back
-            .objects()
-            .iter()
-            .all(|o| back.dash_pattern(o).is_some()));
+        assert!(back.model_objects().all(|o| back.dash_pattern(o).is_some()));
     }
 }

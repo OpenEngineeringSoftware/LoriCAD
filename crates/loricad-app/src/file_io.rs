@@ -12,7 +12,7 @@ use std::time::Duration;
 use loricad_core::plot::PlotSpace;
 
 use crate::drawing_access::{self, Access, DrawingLock};
-use crate::files::display_name;
+use crate::files::{display_name, same_file};
 use crate::io::Done;
 use crate::state::AppState;
 use loricad_commands::Wording;
@@ -246,6 +246,41 @@ impl AppState {
         if asked {
             self.next_pending();
         }
+    }
+
+    /// Write a copy of the active drawing as DXF, for other CAD programs.
+    /// The drawing itself stays as it is: still unsaved if it was, and still
+    /// tied to its own file.
+    pub fn export_dxf(&mut self) -> bool {
+        if self.docs[self.active].lcblock.is_some() {
+            return self.export_lcblock_dxf();
+        }
+        let doc = &self.docs[self.active];
+        let suggested = format!("{}.dxf", doc.title);
+        let directory = self.folder_for_dialogs(doc.path.as_deref());
+        let Some(chosen) = self.picker.save(
+            "Export DXF",
+            &suggested,
+            directory.as_deref(),
+            loricad_files::dxf_filter(),
+        ) else {
+            return false;
+        };
+        let path = if loricad_files::format_for(&chosen).is_some_and(|f| f.extensions() == ["dxf"])
+        {
+            chosen
+        } else {
+            chosen.with_extension("dxf")
+        };
+        // A drawing shown from above has lost its heights: exporting over the
+        // file it came from would lose them there too.
+        let doc = &self.docs[self.active];
+        if doc.flattened_on_open > 0 && doc.source_path().is_some_and(|p| same_file(p, &path)) {
+            self.opens.export_over = Some((doc.uid, path));
+            return false;
+        }
+        self.begin_export(&path);
+        true
     }
 
     // ---- export ----

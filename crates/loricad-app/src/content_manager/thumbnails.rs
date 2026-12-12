@@ -74,6 +74,9 @@ pub struct Thumbnails {
     drawing: HashMap<String, Made>,
     library_stamp: u64,
     drawing_revision: u64,
+    /// Pictures of the file being imported: its blocks, and (`None`) the
+    /// whole file as one block.
+    import: HashMap<Option<BlockId>, Slot>,
     made: usize,
 }
 
@@ -193,6 +196,34 @@ impl Thumbnails {
             self.drawing.insert(name.to_owned(), (made, slot));
         }
         Ok(self.drawing.get(name).and_then(|(_, slot)| slot.as_ref()))
+    }
+}
+
+impl Thumbnails {
+    /// Lets go of the pictures of the last file imported.
+    pub fn forget_import(&mut self) {
+        self.import.clear();
+    }
+
+    /// As `library_block`, for block `block` of `doc`, a file being imported;
+    /// `key` is the block offered (`None` for the whole file).
+    pub fn import_block(
+        &mut self,
+        ctx: &egui::Context,
+        doc: &Document,
+        key: Option<BlockId>,
+        block: BlockId,
+    ) -> Result<Option<&egui::TextureHandle>, ()> {
+        if !self.import.contains_key(&key) {
+            if self.made >= PER_FRAME {
+                ctx.request_repaint();
+                return Err(());
+            }
+            self.made += 1;
+            let slot = upload(ctx, "cm_import", picture_of(doc, block));
+            self.import.insert(key, slot);
+        }
+        Ok(self.import.get(&key).and_then(Option::as_ref))
     }
 }
 

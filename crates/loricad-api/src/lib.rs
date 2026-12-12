@@ -14,6 +14,7 @@ mod entity_dimensions;
 mod entity_images;
 mod entity_insert;
 mod entity_leaders;
+mod entity_sheet;
 mod entity_text;
 pub mod envelope;
 pub mod error;

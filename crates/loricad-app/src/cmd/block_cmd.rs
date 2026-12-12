@@ -135,6 +135,11 @@ pub(crate) fn make_block(ed: &Editor, made: Made) -> Result<Option<BlockId>, Can
         description,
         unit,
     } = made;
+    // A layout viewport stays on its sheet, out of the block and untouched.
+    let chosen: Vec<EntityId> = ed.read(move |doc| {
+        let kept = chosen.into_iter().filter(|id| doc.viewport(*id).is_none());
+        kept.collect()
+    })?;
     if let Some(id) = existing {
         if ed.read(move |doc| doc.block(id).is_some_and(|b| b.is_dynamic()))? {
             ed.say(Wording::new(

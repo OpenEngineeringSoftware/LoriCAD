@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use crate::attrib::AttribData;
 use crate::entities::{
     ArcData, CircleData, EllipseData, InsertData, LineData, LwPolylineData, PointData,
-    Polyline2dData, Vertex2dData,
+    Polyline2dData, Polyline3dData, Vertex2dData, Vertex3dData,
 };
 use crate::handles::DwgHandle;
 use crate::spline::SplineData;
@@ -25,6 +25,8 @@ pub(crate) enum Stored {
     LwPolyline(LwPolylineData),
     Polyline(Polyline2dData),
     Vertex(Vertex2dData),
+    Polyline3d(Polyline3dData),
+    Vertex3d(Vertex3dData),
     Insert(InsertData),
     Text(TextData),
     Attrib(AttribData),

@@ -86,8 +86,8 @@ impl LoriCADApp {
     /// something is selected.
     fn context_rows(&self) -> Vec<Row> {
         let selected = !self.state.selection().is_empty();
-        // Viewports picked on the sheet with no object: what applies to them.
-        let framed = !selected && self.state.viewport_picked();
+        // Only viewports selected on the sheet: what applies to them.
+        let framed = selected && self.state.only_viewports_selected();
         let locale = rust_i18n::locale();
         let label_of = |id: &str| {
             self.registry
@@ -138,7 +138,7 @@ impl LoriCADApp {
         ];
         // Reset Block, Block Editor and the rest, below the first rule.
         rows.splice(3..3, self.block_rows());
-        if selected {
+        if selected && !framed {
             rows.extend([
                 Row::rule(),
                 Row::sub(
@@ -279,7 +279,6 @@ impl LoriCADApp {
                 Action::DeselectAll => {
                     let doc = &mut self.state.docs[self.state.active];
                     doc.selection.clear();
-                    doc.view.clear_selected_viewport();
                 }
             }
         }

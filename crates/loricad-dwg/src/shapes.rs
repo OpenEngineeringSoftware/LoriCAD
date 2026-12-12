@@ -4,17 +4,16 @@
 //! numerical validation).
 
 use crate::drawing::DwgColor;
-use crate::entities::{
-    ArcData, CircleData, EllipseData, InsertData, LineData, LwPolylineData, Point3, PointData,
-    Polyline2dData, Vertex2dData,
-};
+use crate::entities::{ArcData, CircleData, EllipseData, InsertData, LineData, Point3, PointData};
 use crate::geometry::{elevation_matters, NotFlat, Orientation};
 use crate::handles::DwgHandle;
-use crate::report::{Degradation, ImportReport, Normalization, Skipped};
+use crate::report::{Degradation, ImportReport, Skipped};
 
 /// The largest coordinate, radius or width accepted. Anything beyond it would
 /// only poison bounds and rendering.
 pub const MAX_ABS_COORDINATE: f64 = 1e12;
+
+pub(crate) use crate::polylines::{lwpolyline, polyline2d, polyline3d};
 
 /// A flat shape, in the drawing plane. Angles are counter-clockwise radians
 /// as stored (not normalised); a bulge is the tangent of a quarter of the
@@ -57,6 +56,27 @@ pub enum Shape {
     Ellipse {
         center: [f64; 2],
         major_axis: [f64; 2],
+        ratio: f64,
+        start: f64,
+        end: f64,
+    },
+    /// A circle (`sweep` is `None`) or counter-clockwise arc (start and end
+    /// angles in its own plane) in a plane tilted off the drawing plane, as
+    /// stored: the extrusion, and the centre in the plane's own coordinates.
+    /// The application decides how to show it from above.
+    TiltedArc {
+        normal: [f64; 3],
+        center: [f64; 3],
+        radius: f64,
+        sweep: Option<[f64; 2]>,
+    },
+    /// An ellipse or elliptical arc in a tilted plane, as stored: the extrusion,
+    /// the centre and the vector to the end of the major axis in world
+    /// coordinates, the radius ratio and the parameters.
+    TiltedEllipse {
+        normal: [f64; 3],
+        center: [f64; 3],
+        major_axis: [f64; 3],
         ratio: f64,
         start: f64,
         end: f64,
@@ -154,7 +174,7 @@ pub enum Shape {
     },
 }
 
-fn sane(v: f64) -> bool {
+pub(crate) fn sane(v: f64) -> bool {
     v.is_finite() && v.abs() <= MAX_ABS_COORDINATE
 }
 
@@ -162,7 +182,17 @@ pub(crate) fn all_sane(values: &[f64]) -> bool {
     values.iter().all(|&v| sane(v))
 }
 
-fn orientation(extrusion: Point3) -> Result<Orientation, Skipped> {
+/// The orientation for an extrusion, or `Err(())` inside the `Ok` when the
+/// plane is tilted (which the application shows from above).
+fn tilted_or(extrusion: Point3) -> Result<Result<Orientation, ()>, Skipped> {
+    match Orientation::from_extrusion(extrusion) {
+        Ok(o) => Ok(Ok(o)),
+        Err(NotFlat::Tilted) => Ok(Err(())),
+        Err(NotFlat::Invalid) => Err(Skipped::InvalidGeometry),
+    }
+}
+
+pub(crate) fn orientation(extrusion: Point3) -> Result<Orientation, Skipped> {
     Orientation::from_extrusion(extrusion).map_err(|e| match e {
         NotFlat::Invalid => Skipped::InvalidGeometry,
         NotFlat::Tilted => Skipped::NonPlanar,
@@ -184,11 +214,11 @@ pub(crate) fn line(d: &LineData, report: &mut ImportReport) -> Result<Shape, Ski
         return Err(Skipped::InvalidGeometry);
     }
     let scale = coords.iter().fold(0.0f64, |m, v| m.max(v.abs()));
-    // Both ends must be at one height to be flattened without bending the line.
-    if elevation_matters(d.end[2] - d.start[2], scale) {
-        return Err(Skipped::NonPlanar);
+    // Seen from above, a line whose ends are at different heights is still
+    // the line between their positions.
+    if elevation_matters(d.start[2], scale) || elevation_matters(d.end[2], scale) {
+        report.degrade(Degradation::ElevationFlattened);
     }
-    flatten(d.start[2], scale, report);
     Ok(Shape::Line {
         start: [d.start[0], d.start[1]],
         end: [d.end[0], d.end[1]],
@@ -210,7 +240,18 @@ pub(crate) fn circle(d: &CircleData, report: &mut ImportReport) -> Result<Shape,
     if !all_sane(&d.center) || !sane(d.radius) || d.radius <= 0.0 {
         return Err(Skipped::InvalidGeometry);
     }
-    let o = orientation(d.extrusion)?;
+    let o = match tilted_or(d.extrusion)? {
+        Ok(o) => o,
+        Err(()) => {
+            report.degrade(Degradation::ElevationFlattened);
+            return Ok(Shape::TiltedArc {
+                normal: d.extrusion,
+                center: d.center,
+                radius: d.radius,
+                sweep: None,
+            });
+        }
+    };
     flatten(
         d.center[2],
         d.center[0].abs().max(d.center[1].abs()).max(d.radius),
@@ -229,7 +270,18 @@ pub(crate) fn arc(d: &ArcData, report: &mut ImportReport) -> Result<Shape, Skipp
     if !d.start.is_finite() || !d.end.is_finite() {
         return Err(Skipped::InvalidGeometry);
     }
-    let o = orientation(d.extrusion)?;
+    let o = match tilted_or(d.extrusion)? {
+        Ok(o) => o,
+        Err(()) => {
+            report.degrade(Degradation::ElevationFlattened);
+            return Ok(Shape::TiltedArc {
+                normal: d.extrusion,
+                center: d.center,
+                radius: d.radius,
+                sweep: Some([d.start, d.end]),
+            });
+        }
+    };
     flatten(
         d.center[2],
         d.center[0].abs().max(d.center[1].abs()).max(d.radius),
@@ -263,10 +315,21 @@ pub(crate) fn ellipse(d: &EllipseData, report: &mut ImportReport) -> Result<Shap
     if a == 0.0 || (d.end - d.start).abs() < MIN_RATIO {
         return Err(Skipped::InvalidGeometry);
     }
-    let o = orientation(d.extrusion)?;
-    if elevation_matters(d.major_axis[2], a) {
-        return Err(Skipped::NonPlanar);
-    }
+    let tilted = Shape::TiltedEllipse {
+        normal: d.extrusion,
+        center: d.center,
+        major_axis: d.major_axis,
+        ratio: d.ratio.min(1.0),
+        start: d.start,
+        end: d.end,
+    };
+    let o = match tilted_or(d.extrusion)? {
+        Ok(o) if !elevation_matters(d.major_axis[2], a) => o,
+        _ => {
+            report.degrade(Degradation::ElevationFlattened);
+            return Ok(tilted);
+        }
+    };
     flatten(
         d.center[2],
         d.center[0].abs().max(d.center[1].abs()).max(a),
@@ -319,109 +382,11 @@ pub(crate) fn insert(
     })
 }
 
-/// Turns vertices into the shape's arrays: bulges and widths are left empty
-/// when they are all zero.
-fn polyline(
-    o: Orientation,
-    vertices: Vec<([f64; 2], f64, [f64; 2])>,
-    closed: bool,
-) -> Result<Shape, Skipped> {
-    if vertices.len() < 2 {
-        return Err(Skipped::DegeneratePolyline);
-    }
-    let mut points = Vec::with_capacity(vertices.len());
-    let mut bulges = Vec::with_capacity(vertices.len());
-    let mut widths = Vec::with_capacity(vertices.len());
-    for (point, bulge, width) in vertices {
-        if !all_sane(&point) || !sane(bulge) || !all_sane(&width) || width.iter().any(|&w| w < 0.0)
-        {
-            return Err(Skipped::InvalidGeometry);
-        }
-        points.push(o.point(point));
-        bulges.push(o.bulge(bulge));
-        widths.push(width);
-    }
-    if bulges.iter().all(|&b| b == 0.0) {
-        bulges.clear();
-    }
-    if widths.iter().all(|w| w[0] == 0.0 && w[1] == 0.0) {
-        widths.clear();
-    }
-    Ok(Shape::Polyline {
-        points,
-        closed,
-        bulges,
-        widths,
-    })
-}
-
-pub(crate) fn lwpolyline(d: &LwPolylineData, report: &mut ImportReport) -> Result<Shape, Skipped> {
-    if !sane(d.elevation) {
-        return Err(Skipped::InvalidGeometry);
-    }
-    let o = orientation(d.extrusion)?;
-    let scale = d
-        .points
-        .iter()
-        .flatten()
-        .fold(0.0f64, |m, v| m.max(v.abs()));
-    flatten(d.elevation, scale, report);
-    let constant = d.constant_width.unwrap_or(0.0);
-    let vertices = d
-        .points
-        .iter()
-        .enumerate()
-        .map(|(i, &p)| {
-            let bulge = d.bulges.get(i).copied().unwrap_or(0.0);
-            let width = d.widths.get(i).copied().unwrap_or([constant, constant]);
-            (p, bulge, width)
-        })
-        .collect();
-    polyline(o, vertices, d.closed)
-}
-
-/// Joins an old-style polyline and its vertices. Spline-frame control points
-/// (vertex flag 16) are not on the curve and are dropped, as the vertices the
-/// spline fit generated stand for it.
-pub(crate) fn polyline2d(
-    header: &Polyline2dData,
-    vertices: &[&Vertex2dData],
-    report: &mut ImportReport,
-) -> Result<Shape, Skipped> {
-    if !sane(header.elevation) {
-        return Err(Skipped::InvalidGeometry);
-    }
-    let o = orientation(header.extrusion)?;
-    let scale = vertices
-        .iter()
-        .fold(0.0f64, |m, v| m.max(v.point[0].abs()).max(v.point[1].abs()));
-    flatten(header.elevation, scale, report);
-    let on_curve: Vec<&Vertex2dData> = vertices
-        .iter()
-        .copied()
-        .filter(|v| v.flags & 16 == 0)
-        .collect();
-    if on_curve.len() != vertices.len() {
-        report.degrade(Degradation::SplineFrameVertices);
-    }
-    let vertices = on_curve
-        .iter()
-        .map(|v| {
-            (
-                [v.point[0], v.point[1]],
-                v.bulge,
-                [v.start_width, v.end_width],
-            )
-        })
-        .collect();
-    let shape = polyline(o, vertices, header.flags & 1 != 0)?;
-    report.normalize(Normalization::OldPolylineJoined);
-    Ok(shape)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entities::{LwPolylineData, Polyline2dData, Vertex2dData};
+    use crate::report::Normalization;
     use crate::version::DwgVersion;
     use std::f64::consts::PI;
 
@@ -486,13 +451,21 @@ mod tests {
     }
 
     #[test]
-    fn a_sloping_line_is_not_flattened() {
+    fn a_sloping_line_is_seen_from_above_and_counted() {
         let d = LineData {
             start: [0.0, 0.0, 0.0],
             end: [3.0, 4.0, 2.0],
             extrusion: UP,
         };
-        assert_eq!(line(&d, &mut report()), Err(Skipped::NonPlanar));
+        let mut r = report();
+        assert_eq!(
+            line(&d, &mut r),
+            Ok(Shape::Line {
+                start: [0.0, 0.0],
+                end: [3.0, 4.0]
+            })
+        );
+        assert_eq!(r.degraded.get(&Degradation::ElevationFlattened), Some(&1));
     }
 
     #[test]
@@ -532,7 +505,17 @@ mod tests {
             radius: 1.0,
             extrusion: [0.0, 0.6, 0.8],
         };
-        assert_eq!(circle(&tilted, &mut report()), Err(Skipped::NonPlanar));
+        let mut r = report();
+        assert_eq!(
+            circle(&tilted, &mut r),
+            Ok(Shape::TiltedArc {
+                normal: [0.0, 0.6, 0.8],
+                center: [0.0; 3],
+                radius: 1.0,
+                sweep: None
+            })
+        );
+        assert_eq!(r.degraded.get(&Degradation::ElevationFlattened), Some(&1));
     }
 
     fn ellipse_data(extrusion: Point3) -> EllipseData {
@@ -570,14 +553,20 @@ mod tests {
     }
 
     #[test]
-    fn a_bad_or_tilted_ellipse_is_skipped() {
+    fn a_tilted_ellipse_is_handed_over_and_a_bad_one_is_skipped() {
         let tilted = ellipse_data([0.0, 1.0, 1.0]);
-        assert_eq!(ellipse(&tilted, &mut report()), Err(Skipped::NonPlanar));
+        assert!(matches!(
+            ellipse(&tilted, &mut report()),
+            Ok(Shape::TiltedEllipse { .. })
+        ));
         let rising = EllipseData {
             major_axis: [2.0, 0.0, 1.0],
             ..ellipse_data(UP)
         };
-        assert_eq!(ellipse(&rising, &mut report()), Err(Skipped::NonPlanar));
+        assert!(matches!(
+            ellipse(&rising, &mut report()),
+            Ok(Shape::TiltedEllipse { .. })
+        ));
         for bad in [
             EllipseData {
                 ratio: 0.0,

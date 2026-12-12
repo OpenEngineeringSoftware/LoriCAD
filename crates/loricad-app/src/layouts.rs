@@ -8,10 +8,10 @@
 //! here, whenever the view's space changes.
 
 use loricad_canvas::Space;
-use loricad_commands::{RemoveEntities, SetLayouts, SetModelPlot};
+use loricad_commands::{ModifyEntities, RemoveEntities, SetLayouts, SetModelPlot};
 use loricad_core::plot::PlotSpace;
 use loricad_core::{
-    Document, LayerId, Layout, LayoutId, PlotSettings, Viewport, ViewportId, MIN_SHEET, PAPER_SIZES,
+    Document, Entity, LayerId, LayoutId, PlotSettings, Viewport, ViewportId, MIN_SHEET, PAPER_SIZES,
 };
 
 use crate::state::{AppState, Doc};
@@ -56,22 +56,16 @@ impl PageDraft {
     }
 }
 
-/// The layouts with one viewport changed, or `None` when it is not there.
+/// Viewport `viewport` changed by `change`, as the object's new entity, or
+/// `None` when it is not there.
 pub fn with_viewport(
-    layouts: &[Layout],
-    layout: LayoutId,
+    doc: &Document,
     viewport: ViewportId,
     change: impl FnOnce(&mut Viewport),
-) -> Option<Vec<Layout>> {
-    let mut layouts = layouts.to_vec();
-    let vp = layouts
-        .iter_mut()
-        .find(|l| l.id == layout)?
-        .viewports
-        .iter_mut()
-        .find(|v| v.id == viewport)?;
-    change(vp);
-    Some(layouts)
+) -> Option<Entity> {
+    let mut vp = doc.viewport(viewport)?.clone();
+    change(&mut vp);
+    Some(Entity::Viewport(Box::new(vp)))
 }
 
 /// The Page Setup dialog's working copy. It is committed atomically with the layout.
@@ -128,7 +122,7 @@ impl Doc {
             Space::Paper(l) => Space::Paper(l),
             Space::Viewport(l, v) => match document.layout(l) {
                 None => Space::Model,
-                Some(layout) if layout.viewport(v).is_none() => Space::Paper(l),
+                Some(_) if document.viewport_on(l, v).is_none() => Space::Paper(l),
                 Some(_) => current,
             },
         };
@@ -146,13 +140,37 @@ impl AppState {
     }
 
     /// The viewport VPSCALE and VPLOCK act on: the active one, or the one
-    /// picked on the sheet.
+    /// selected on the sheet.
     pub fn target_viewport(&self) -> Option<(LayoutId, ViewportId)> {
         match self.space() {
             Space::Viewport(l, v) => Some((l, v)),
-            Space::Paper(l) => Some((l, self.docs[self.active].view.selected_viewport()?)),
+            Space::Paper(l) => Some((l, self.selected_viewport(l)?)),
             Space::Model => None,
         }
+    }
+
+    /// Whether what is selected is viewports of the sheet being worked on
+    /// (a clipped one by its outline), and nothing else.
+    pub fn only_viewports_selected(&self) -> bool {
+        let Space::Paper(layout) = self.space() else {
+            return false;
+        };
+        let viewports = self.session().document().viewports(layout);
+        let picked = self.selection();
+        !picked.is_empty()
+            && picked
+                .iter()
+                .all(|id| (viewports.iter()).any(|(v, vp)| v == id || vp.clip == Some(*id)))
+    }
+
+    /// The top viewport of sheet `layout` among the objects selected, a
+    /// clipped one being selected by its outline.
+    fn selected_viewport(&self, layout: LayoutId) -> Option<ViewportId> {
+        let picked = self.selection();
+        let viewports = self.session().document().viewports(layout);
+        (viewports.into_iter().rev())
+            .find(|(id, v)| picked.contains(id) || v.clip.is_some_and(|c| picked.contains(&c)))
+            .map(|(id, _)| id)
     }
 
     /// Whether the viewport VPLOCK acts on is locked (its ribbon button shows
@@ -160,15 +178,9 @@ impl AppState {
     pub fn target_viewport_locked(&self) -> bool {
         self.target_viewport().is_some_and(|(layout, viewport)| {
             let document = self.session().document();
-            let vp = document.layout(layout).and_then(|l| l.viewport(viewport));
+            let vp = document.viewport_on(layout, viewport);
             vp.is_some_and(|v| v.locked)
         })
-    }
-
-    /// A viewport is picked on the sheet (Erase would remove it).
-    pub fn viewport_picked(&self) -> bool {
-        matches!(self.space(), Space::Paper(_))
-            && self.docs[self.active].view.selected_viewport().is_some()
     }
 
     fn switch_space(&mut self, space: Space) {
@@ -192,16 +204,13 @@ impl AppState {
             self.message = key!("MSPACE works from a layout's paper space").to_owned();
             return;
         };
-        let picked = self.docs[self.active].view.selected_viewport();
-        let layout = self.session().document().layout(id);
-        let usable = |v: &ViewportId| {
-            layout
-                .and_then(|l| l.viewport(*v))
-                .is_some_and(|v| v.on && v.is_valid())
-        };
+        let picked = self.selected_viewport(id);
+        let document = self.session().document();
+        let usable =
+            |v: &ViewportId| (document.viewport_on(id, *v)).is_some_and(|v| v.on && v.is_valid());
         let target = picked
             .filter(usable)
-            .or_else(|| layout.and_then(Layout::default_viewport));
+            .or_else(|| document.default_viewport(id));
         match target {
             Some(v) => self.switch_space(Space::Viewport(id, v)),
             None => self.message = NO_VIEWPORT.to_owned(),
@@ -321,10 +330,21 @@ impl AppState {
         }
         let document = &self.session().document();
         let (_, width, height) = PAPER_SIZES[0];
-        let mut layout = document.new_layout(document.unused_layout_name(), width, height);
-        layout.set_margins_keeping_paper([self.settings.plot_margins_mm; 4]);
+        let name = document.unused_layout_name();
+        let margin = self.settings.plot_margins_mm;
+        let (layout, viewport) =
+            crate::layout_cmd::new_sheet(document, name, (width, height), margin);
         let id = layout.id;
-        self.add_layout(layout, "New layout");
+        self.interrupt_command();
+        let session = &mut self.docs[self.active].session;
+        let _ = session.transaction("New layout", |tx| {
+            let mut layouts = tx.document().layouts().to_vec();
+            layouts.push(layout);
+            tx.perform(SetLayouts::new("New layout", layouts));
+            crate::layout_cmd::add_viewport(tx, "New layout", id, viewport);
+            Ok::<(), ()>(())
+        });
+        self.docs[self.active].prune_selection();
         self.enter_layout(id);
     }
 
@@ -346,12 +366,6 @@ impl AppState {
         }
     }
 
-    fn add_layout(&mut self, layout: Layout, name: &str) {
-        let mut layouts = self.session().document().layouts().to_vec();
-        layouts.push(layout);
-        self.perform(SetLayouts::new(name, layouts));
-    }
-
     pub fn delete_layout(&mut self, id: LayoutId) {
         self.interrupt_command();
         let session = &mut self.docs[self.active].session;
@@ -369,23 +383,19 @@ impl AppState {
     /// Store a viewport's view after panning or zooming it. Like AutoCAD's
     /// zoom this is not an undo step.
     pub fn apply_viewport_edit(&mut self, viewport: Viewport) {
-        let Space::Viewport(layout, _) = self.space() else {
+        let Space::Viewport(layout, id) = self.space() else {
             return;
         };
         let session = &mut self.docs[self.active].session;
-        if let Some(layouts) =
-            with_viewport(session.document().layouts(), layout, viewport.id, |v| {
-                *v = viewport.clone();
-            })
-        {
-            session.store_view_layouts(layouts);
+        if session.document().viewport_on(layout, id).is_some() {
+            session.store_viewport_view(id, viewport);
         }
     }
 
     /// The viewport the Layers panel's VP Freeze column acts on, if any.
     pub fn target_viewport_ref(&self) -> Option<&Viewport> {
         let (layout, viewport) = self.target_viewport()?;
-        self.session().document().layout(layout)?.viewport(viewport)
+        self.session().document().viewport_on(layout, viewport)
     }
 
     /// Freeze (`freeze`) or thaw layers in the target viewport, one undo step.
@@ -394,16 +404,17 @@ impl AppState {
             self.message = key!("Pick a viewport, or enter one with MSPACE").to_owned();
             return;
         };
-        let layouts = self.session().document().layouts();
-        let changed = with_viewport(layouts, layout, viewport, |v| v.set_frozen(layers, freeze))
-            .filter(|new| new.as_slice() != layouts);
-        if let Some(layouts) = changed {
+        let document = self.session().document();
+        let changed = with_viewport(document, viewport, |v| v.set_frozen(layers, freeze))
+            .filter(|_| document.viewport_on(layout, viewport).is_some())
+            .filter(|new| document.object(viewport).map(|o| &o.entity) != Some(new));
+        if let Some(entity) = changed {
             let name = if freeze {
                 "Freeze layer in viewport"
             } else {
                 "Thaw layer in viewport"
             };
-            self.perform(SetLayouts::new(name, layouts));
+            self.perform(ModifyEntities::new(name, vec![(viewport, entity)]));
         }
     }
 
@@ -414,16 +425,16 @@ impl AppState {
             return;
         };
         let locked = self.target_viewport_locked();
-        let layouts = self.session().document().layouts();
-        if let Some(layouts) = with_viewport(layouts, layout, viewport, |v| v.locked = !locked) {
-            self.perform(SetLayouts::new(
-                if locked {
-                    "Unlock viewport"
-                } else {
-                    "Lock viewport"
-                },
-                layouts,
-            ));
+        let document = self.session().document();
+        let changed = (document.viewport_on(layout, viewport))
+            .and_then(|_| with_viewport(document, viewport, |v| v.locked = !locked));
+        if let Some(entity) = changed {
+            let name = if locked {
+                "Unlock viewport"
+            } else {
+                "Lock viewport"
+            };
+            self.perform(ModifyEntities::new(name, vec![(viewport, entity)]));
             self.message = LOCK_SAID[usize::from(locked)].to_owned();
         }
     }
@@ -452,7 +463,7 @@ mod tests {
         let (state, id) = state_with_layout();
         let layout = state.session().document().layout(id).unwrap();
         assert_eq!(layout.name, "Layout1");
-        let vp = &layout.viewports[0];
+        let vp = &first_vp(&state, id);
         let shown = vp.model_bounds();
         assert!(shown.min.x <= 0.0 && shown.max.x >= 10000.0, "{shown:?}");
         // The default margins (5 mm), the viewport still in the middle of
@@ -495,8 +506,8 @@ mod tests {
         };
         state.add_entity(line.clone());
         let document = &state.session().document();
-        assert_eq!(document.objects_of_layout(id).len(), 1);
-        assert_eq!(document.visible_objects().count(), 1, "the sheet's own");
+        assert_eq!(document.objects_of_layout(id).len(), 2, "with the viewport");
+        assert_eq!(document.visible_objects().count(), 2, "the sheet's own");
         assert_eq!(document.visible_in(None).count(), 1, "only the model line");
         state.mspace();
         assert_eq!(state.session().document().visible_objects().count(), 1);
@@ -506,7 +517,7 @@ mod tests {
         );
         state.enter_model();
         state.undo();
-        assert!(state.session().document().objects_of_layout(id).is_empty());
+        assert_eq!(state.session().document().objects_of_layout(id).len(), 1);
     }
 
     #[test]
@@ -520,7 +531,7 @@ mod tests {
         assert_eq!(state.session().document().len(), 1, "only the model line");
         assert_eq!(state.session().document().validate(), Ok(()));
         state.undo();
-        assert_eq!(state.session().document().objects_of_layout(id).len(), 1);
+        assert_eq!(state.session().document().objects_of_layout(id).len(), 2);
     }
 
     #[test]
@@ -536,8 +547,12 @@ mod tests {
         };
         assert_ne!(copy, id);
         let document = &state.session().document();
-        assert_eq!(document.objects_of_layout(copy).len(), 1);
-        assert_eq!(document.objects_of_layout(id).len(), 1);
+        assert_eq!(
+            document.objects_of_layout(copy).len(),
+            2,
+            "the line and the viewport"
+        );
+        assert_eq!(document.objects_of_layout(id).len(), 2);
         assert_eq!(document.validate(), Ok(()));
     }
 
@@ -548,12 +563,18 @@ mod tests {
             center: Point::new(100.0, 100.0),
             radius: 40.0,
         });
-        let outline = state.session().document().objects_of_layout(id)[0];
-        let mut layouts = state.session().document().layouts().to_vec();
-        layouts[0].viewports[0].clip = Some(outline);
+        let document = state.session().document();
+        let (viewport, outline) = (
+            document.viewports(id)[0].0,
+            document.objects_of_layout(id)[1],
+        );
+        let clipped = Viewport {
+            clip: Some(outline),
+            ..first_vp(&state, id)
+        };
         let session = &mut state.docs[state.active].session;
         let _ = session.transaction("Clip", |tx| {
-            tx.perform(SetLayouts::new("Clip", layouts));
+            tx.modify(viewport, move |_| Entity::Viewport(Box::new(clipped)));
             Ok::<(), ()>(())
         });
         state.duplicate_layout(id);
@@ -562,10 +583,10 @@ mod tests {
         };
         let document = &state.session().document();
         let copied = document.objects_of_layout(copy);
-        let vp = &document.layout(copy).unwrap().viewports[0];
-        assert_eq!(vp.clip, Some(copied[0]));
+        let vp = &first_vp(&state, copy);
+        assert_eq!(vp.clip, Some(copied[1]));
         assert!(document.viewport_outline(copy, vp).is_some());
-        let original = &document.layout(id).unwrap().viewports[0];
+        let original = &first_vp(&state, id);
         assert_eq!(original.clip, Some(outline));
     }
 
@@ -608,7 +629,8 @@ mod tests {
         assert_eq!((layout.name.as_str(), layout.width), ("Plan", 420.0));
         assert_eq!(layout.plot.device_name, "LoriCAD PDF/SVG");
         assert_eq!(layout.plot.area, loricad_core::PlotArea::Extents);
-        assert_eq!(layout.viewports.len(), 1, "viewports stay where they were");
+        let viewports = state.session().document().viewports(id).len();
+        assert_eq!(viewports, 1, "viewports stay where they were");
         for bad in [
             PageDraft {
                 name: "  ".into(),
@@ -711,10 +733,12 @@ mod tests {
         assert!(layouts_frozen(&state, id).is_empty());
     }
 
+    fn first_vp(state: &AppState, id: LayoutId) -> Viewport {
+        state.session().document().viewports(id)[0].1.clone()
+    }
+
     fn layouts_frozen(state: &AppState, id: LayoutId) -> Vec<LayerId> {
-        state.session().document().layout(id).unwrap().viewports[0]
-            .frozen
-            .clone()
+        first_vp(state, id).frozen.clone()
     }
 
     #[test]
@@ -722,7 +746,7 @@ mod tests {
         let (mut state, id) = state_with_layout();
         state.mspace();
         state.toggle_viewport_lock();
-        let locked = |s: &AppState| s.session().document().layout(id).unwrap().viewports[0].locked;
+        let locked = |s: &AppState| first_vp(s, id).locked;
         assert!(locked(&state));
         state.undo();
         assert!(!locked(&state));
@@ -733,13 +757,10 @@ mod tests {
         let (mut state, id) = state_with_layout();
         state.mspace();
         let steps = state.session().history().can_undo();
-        let mut vp = state.session().document().layout(id).unwrap().viewports[0].clone();
+        let mut vp = first_vp(&state, id);
         vp.scale *= 2.0;
         state.apply_viewport_edit(vp.clone());
-        assert_eq!(
-            state.session().document().layout(id).unwrap().viewports[0],
-            vp
-        );
+        assert_eq!(first_vp(&state, id), vp);
         assert_eq!(state.session().history().can_undo(), steps);
     }
 }

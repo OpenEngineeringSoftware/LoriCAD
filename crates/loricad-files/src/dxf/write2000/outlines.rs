@@ -24,7 +24,7 @@ impl OutlineHandles {
     pub fn new(document: &Document, layouts: &[Layout], h: &mut Handles) -> Self {
         let mut result = Self::default();
         for layout in layouts {
-            for vp in &layout.viewports {
+            for (vp_id, vp) in document.viewports(layout.id) {
                 let Some(id) = vp.clip else {
                     continue;
                 };
@@ -35,7 +35,7 @@ impl OutlineHandles {
                 }
                 let (object, viewport) = (h.next(), h.next());
                 result.objects.insert(id, (object, viewport));
-                result.viewports.insert(vp.id, (viewport, object));
+                result.viewports.insert(vp_id, (viewport, object));
             }
         }
         result
@@ -68,9 +68,9 @@ mod tests {
             center: p(0.0, 0.0),
             radius: 50.0,
         });
-        let mut layout = doc.new_layout("Layout1", 420.0, 297.0);
+        let (layout, mut vp) = doc.new_layout("Layout1", 420.0, 297.0);
         let id = layout.id;
-        doc.set_layouts(vec![layout.clone()]);
+        doc.set_layouts(vec![layout]);
         doc.set_active_layout(Some(id));
         let outline = doc.add(Entity::Polyline {
             points: ell(),
@@ -79,8 +79,8 @@ mod tests {
             widths: Vec::new(),
         });
         doc.set_active_layout(None);
-        layout.viewports[0].clip = Some(outline);
-        doc.set_layouts(vec![layout]);
+        vp.clip = Some(outline);
+        doc.push_viewport(id, vp);
         doc
     }
 
@@ -161,9 +161,9 @@ mod tests {
             loaded.warnings
         );
         let doc = loaded.document;
-        let layout = &doc.layouts()[0];
-        let vp = &layout.viewports[0];
-        let outline = doc.viewport_outline(layout.id, vp).expect("an outline");
+        let layout = doc.layouts()[0].id;
+        let vp = doc.viewports(layout)[0].1;
+        let outline = doc.viewport_outline(layout, vp).expect("an outline");
         assert_eq!(outline, ell());
     }
 }

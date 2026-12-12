@@ -17,6 +17,13 @@ pub enum ShelfAction {
     Use(String, bool),
     /// Forget the question about replacing the drawing's own.
     DropOffer,
+    /// A double-click on one of the drawing's: it is there already.
+    InDrawing(String),
+    /// Add the drawing's definition of this name to the top of My ...; with
+    /// what to do if the name is taken, once the user has said.
+    AddFromDrawing(String, Option<super::super::import::ImportTaken>),
+    /// Leave out the first definition waiting to be added.
+    DropWaiting,
     Edit(Option<ShelfEditing>),
     Rename(i64, String),
     Describe(i64, String),
@@ -59,6 +66,17 @@ impl Window {
                 return Some(K::use_it(name, replace));
             }
             ShelfAction::DropOffer => state.offer = None,
+            ShelfAction::InDrawing(name) => {
+                self.status = t!("The drawing already has \"%{name}\".", name = name).into();
+            }
+            ShelfAction::AddFromDrawing(name, how) => {
+                self.add_shelf_from_drawing::<K>(env, &name, how)
+            }
+            ShelfAction::DropWaiting => {
+                if !state.waiting.is_empty() {
+                    state.waiting.remove(0);
+                }
+            }
             ShelfAction::Edit(editing) => state.editing = editing,
             ShelfAction::PickFile => return Some(K::pick_file()),
             ShelfAction::RunImport => self.run_shelf_import::<K>(env),

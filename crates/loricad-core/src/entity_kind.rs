@@ -30,6 +30,7 @@ pub enum EntityKind {
     Spline,
     Table,
     Text,
+    Viewport,
 }
 
 impl crate::Entity {
@@ -52,6 +53,7 @@ impl crate::Entity {
             crate::Entity::MLeader(_) => EntityKind::MLeader,
             crate::Entity::Leader(_) => EntityKind::Leader,
             crate::Entity::Table(_) => EntityKind::Table,
+            crate::Entity::Viewport(_) => EntityKind::Viewport,
             crate::Entity::Point { .. } => EntityKind::Point,
             crate::Entity::Xline { .. } => EntityKind::Xline,
             crate::Entity::Ray { .. } => EntityKind::Ray,
@@ -61,7 +63,7 @@ impl crate::Entity {
 
 impl EntityKind {
     /// Every kind, in order.
-    pub const ALL: [EntityKind; 20] = [
+    pub const ALL: [EntityKind; 21] = [
         EntityKind::Arc,
         EntityKind::AttributeDefinition,
         EntityKind::Insert,
@@ -82,6 +84,7 @@ impl EntityKind {
         EntityKind::Spline,
         EntityKind::Table,
         EntityKind::Text,
+        EntityKind::Viewport,
     ];
 
     /// The kind in running text: "Added line", "Add block reference".
@@ -107,6 +110,7 @@ impl EntityKind {
             EntityKind::Spline => "spline",
             EntityKind::Table => "table",
             EntityKind::Text => "text",
+            EntityKind::Viewport => "viewport",
         }
     }
 
@@ -133,6 +137,7 @@ impl EntityKind {
             EntityKind::Spline => "Spline",
             EntityKind::Table => "Table",
             EntityKind::Text => "Text",
+            EntityKind::Viewport => "Viewport",
         }
     }
 
@@ -160,6 +165,7 @@ impl EntityKind {
             EntityKind::Spline => "spline",
             EntityKind::Table => "table",
             EntityKind::Text => "text",
+            EntityKind::Viewport => "viewport",
         }
     }
 
@@ -239,7 +245,8 @@ mod tests {
                 "rectangle",
                 "spline",
                 "table",
-                "text"
+                "text",
+                "viewport"
             ]
         );
     }

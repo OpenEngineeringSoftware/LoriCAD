@@ -26,23 +26,18 @@ pub fn command() -> Command<AppState> {
 pub fn may_fire(id: &str, s: &AppState) -> bool {
     match id {
         "view.dynamic_input" => false,
-        "modify.erase" => {
-            !s.selection().is_empty() || s.viewport_picked() || s.schema_pick().is_some()
-        }
+        "modify.erase" => !s.selection().is_empty() || s.schema_pick().is_some(),
         _ => true,
     }
 }
 
 fn erase_objects(ed: &mut Editor) -> Result<(), Cancelled> {
-    let picked = crate::viewport_frames::pick_or_select(ed, key!("Select objects"))?;
-    let count = picked.count();
+    // Erasing a clipped viewport's outline erases the viewport
+    // (`loricad_commands`' `viewport_outlines`).
+    let ids = ed.pickset_or_select(key!("Select objects"))?;
+    let count = ids.len();
     ed.transaction("Erase", move |tx| {
-        if !picked.ids.is_empty() {
-            tx.remove(picked.ids);
-        }
-        if let Some(frames) = picked.frames {
-            frames.record_erase(tx, "Erase");
-        }
+        tx.remove(ids);
         Ok(())
     })?;
     ed.say(

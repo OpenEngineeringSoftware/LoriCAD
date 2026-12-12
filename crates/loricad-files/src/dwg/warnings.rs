@@ -53,6 +53,8 @@ pub(super) struct Notes {
     /// Text whose values make none.
     pub bad_text: usize,
     pub bad_hatches: usize,
+    /// Circles, arcs and ellipses whose plane is seen edge-on from above.
+    pub edge_on: usize,
 }
 
 impl Notes {
@@ -63,6 +65,7 @@ impl Notes {
             Refused::FitSpline => self.fit_splines += 1,
             Refused::Text => self.bad_text += 1,
             Refused::Hatch => self.bad_hatches += 1,
+            Refused::EdgeOn => self.edge_on += 1,
         }
     }
 }
@@ -70,7 +73,7 @@ impl Notes {
 fn degraded(how: Degradation, count: u64) -> String {
     match how {
         Degradation::ElevationFlattened => format!(
-            "Flattened {} that sat above or below the drawing plane.",
+            "Flattened {} that sat above, below or tilted off the drawing plane.",
             plural(count, "object")
         ),
         Degradation::HatchAssociationsDetached => format!(
@@ -91,6 +94,16 @@ fn degraded(how: Degradation, count: u64) -> String {
             plural(count, "text")
         ),
     }
+}
+
+/// How many objects the report says were shown from above.
+pub(super) fn flattened(report: &ImportReport) -> usize {
+    let count = report
+        .degraded
+        .get(&Degradation::ElevationFlattened)
+        .copied()
+        .unwrap_or(0);
+    usize::try_from(count).unwrap_or(usize::MAX)
 }
 
 /// The sentences for a report: what was skipped, then what was changed.
@@ -141,6 +154,12 @@ pub(super) fn conversion_words(notes: &Notes) -> Vec<String> {
         out.push(format!(
             "Skipped {} whose values make no ellipse.",
             plural(notes.bad_ellipses as u64, "ellipse")
+        ));
+    }
+    if notes.edge_on > 0 {
+        out.push(format!(
+            "Skipped {} whose plane is seen edge-on, so it has no shape from above.",
+            plural(notes.edge_on as u64, "object")
         ));
     }
     if notes.bad_splines > 0 {
@@ -194,7 +213,7 @@ mod tests {
                 "Skipped 4 objects that this version cannot import yet: 1 INSERT, 3 TEXT.",
                 "Skipped 1 object lying in a tilted plane or at more than one height.",
                 "Skipped 2 objects in paper space (layouts are not imported yet).",
-                "Flattened 4 objects that sat above or below the drawing plane.",
+                "Flattened 4 objects that sat above, below or tilted off the drawing plane.",
             ]
         );
     }

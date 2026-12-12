@@ -3,10 +3,9 @@
 
 use loricad_canvas::Region;
 use loricad_commands::{Answer, Cancelled, Editor, GhostStyle, PointOptions};
-use loricad_core::{Entity, EntityId, LayoutId, Point, Viewport};
+use loricad_core::{Entity, EntityId, Point};
 use loricad_ui::key;
 
-use crate::viewport_frames::{outline, record_viewport};
 use loricad_commands::Wording;
 
 /// Ask for the region: two corners of a crossing window, or the CPolygon
@@ -74,39 +73,24 @@ fn ask_polygon(ed: &Editor) -> Result<Vec<Point>, Cancelled> {
 /// viewports' corners count too (`Viewport::stretched`). One undo step.
 pub fn stretch_objects(ed: &mut Editor) -> Result<(), Cancelled> {
     let region = Region::Crossing(ask_region(ed)?);
-    let sheet = {
+    // A clipped viewport moves, view and all, when its whole outline is
+    // caught; caught in part, only the outline is stretched and the
+    // viewport reshaped after it (`loricad_commands`' `viewport_outlines`).
+    let carried = {
         let region = region.clone();
-        ed.read(move |doc| -> Option<(LayoutId, Vec<(Viewport, bool)>)> {
-            let layout = doc.layout(doc.active_layout()?)?;
-            let caught = (layout.viewports.iter()).filter(|v| v.is_valid());
-            // With whether it is clipped: a clipped viewport moves, view and
-            // all, when its whole outline is caught; caught in part, only the
-            // outline is stretched and the viewport reshaped after it
-            // (`loricad_commands`' `viewport_outlines`).
-            let caught = caught.filter_map(|v| match doc.viewport_outline(layout.id, v) {
-                Some(outline) => outline
-                    .iter()
-                    .all(|p| region.contains(*p))
-                    .then(|| (v.clone(), true)),
-                None => (v.stretched(|p| region.contains(p), 0.0, 0.0)).map(|_| (v.clone(), false)),
-            });
-            Some((layout.id, caught.collect()))
-        })?
-    };
-    let (layout, frames) = sheet.unwrap_or((LayoutId(0), Vec::new()));
-    let frames_to = {
-        let region = region.clone();
-        move |dx: f64, dy: f64| -> Vec<(Viewport, bool)> {
-            frames
-                .iter()
-                .filter_map(|(v, clipped)| match clipped {
-                    true => Some((v.moved_by(dx, dy), true)),
-                    false => v
-                        .stretched(|p| region.contains(p), dx, dy)
-                        .map(|v| (v, false)),
+        ed.read(move |doc| -> Vec<(EntityId, Entity)> {
+            let Some(layout) = doc.active_layout() else {
+                return Vec::new();
+            };
+            (doc.viewports(layout).into_iter())
+                .filter(|(_, v)| v.is_valid())
+                .filter(|(_, v)| {
+                    doc.viewport_outline(layout, v)
+                        .is_some_and(|o| o.iter().all(|p| region.contains(*p)))
                 })
+                .map(|(id, v)| (id, Entity::Viewport(Box::new(v.clone()))))
                 .collect()
-        }
+        })?
     };
     let found = {
         let region = region.clone();
@@ -124,28 +108,25 @@ pub fn stretch_objects(ed: &mut Editor) -> Result<(), Cancelled> {
                 e.stretched(|p| region.contains(p), dx, dy)
                     .map(|stretched| (*id, stretched))
             })
+            .chain(carried.iter().map(|(id, e)| (*id, e.translated(dx, dy))))
             .collect()
     };
-    if moves(0.0, 0.0).is_empty() && frames_to(0.0, 0.0).is_empty() {
+    if moves(0.0, 0.0).is_empty() {
         ed.say(key!(
             "Nothing to stretch: no object has a point inside the window."
         ));
         return Ok(());
     }
     let base = ed.get_point(key!("Specify base point"))?;
-    let (shown, inside, framed) = (found.clone(), region.clone(), frames_to.clone());
+    let (shown, inside) = (found.clone(), region.clone());
     let options = PointOptions::new(key!("Specify second point"))
         .base(base)
         .ghost_existing(move |at| {
             let (dx, dy) = (at.x - base.x, at.y - base.y);
-            let objects = shown
+            shown
                 .iter()
-                .filter_map(|(_, e)| e.stretched(|p| inside.contains(p), dx, dy));
-            // A clipped viewport's outline shows among the objects.
-            let windows = (framed(dx, dy).into_iter())
-                .filter(|(_, clipped)| !clipped)
-                .map(|(v, _)| outline(&v));
-            objects.chain(windows).collect()
+                .filter_map(|(_, e)| e.stretched(|p| inside.contains(p), dx, dy))
+                .collect()
         });
     // Enter alone takes the base point as the displacement from the origin.
     let (dx, dy) = match ed.ask_point(options)? {
@@ -153,16 +134,11 @@ pub fn stretch_objects(ed: &mut Editor) -> Result<(), Cancelled> {
         _ => (base.x, base.y),
     };
     let changes = moves(dx, dy);
-    let windows = frames_to(dx, dy);
     // A clipped viewport and its outline count as one.
-    let rectangles = windows.iter().filter(|(_, clipped)| !clipped).count();
-    let count = changes.len() + rectangles;
+    let count = changes.len() - carried.len();
     ed.transaction("Stretch", move |tx| {
         for (id, entity) in changes {
             tx.modify(id, move |_| entity);
-        }
-        for (vp, _) in windows {
-            record_viewport(tx, "Stretch", layout, vp);
         }
         Ok(())
     })?;

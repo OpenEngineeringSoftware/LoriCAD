@@ -68,7 +68,7 @@ fn files_stay_within_the_size_rule() {
 /// Most files allowed over 400 production lines, the rule's "about" size.
 /// The hard limit above is 450, so without this the real limit is 450 and 400
 /// is a fiction. Lower it as files are split; it may not rise.
-const OVER_400: usize = 90;
+const OVER_400: usize = 89;
 
 #[test]
 fn files_over_the_soft_limit_do_not_increase() {

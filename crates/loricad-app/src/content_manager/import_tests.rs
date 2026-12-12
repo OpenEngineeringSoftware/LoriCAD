@@ -4,6 +4,8 @@ use super::*;
 use crate::library_cmd_tests::{app_with_library, drawing_with_box};
 use crate::state::AppState;
 
+mod unit;
+
 /// Saves the drawing of `state` as a `.lcad` file in `dir`.
 fn save_drawing(state: &AppState, dir: &std::path::Path, name: &str) -> std::path::PathBuf {
     let path = dir.join(name);
@@ -15,7 +17,7 @@ fn picking(state: &mut AppState, path: Option<std::path::PathBuf>) {
     use crate::picker::{Script, ScriptedPicker};
     let script = Script::default();
     state.picker = Box::new(ScriptedPicker(script.clone()));
-    script.will_open(path);
+    script.will_open_file(path);
     state.pick_blocks_to_import();
 }
 
@@ -79,7 +81,11 @@ fn a_cancelled_picker_a_file_without_blocks_and_a_bad_file_are_each_said_not_fai
     let empty = AppState::new();
     let none = save_drawing(&empty, dir.path(), "empty.lcad");
     picking(&mut state, Some(none));
-    assert!(state.command_dialogs.content.status.contains("no blocks"));
+    assert!(state
+        .command_dialogs
+        .content
+        .status
+        .contains("nothing to import"));
 
     let bad = dir.path().join("broken.lcad");
     std::fs::write(&bad, b"not a drawing").expect("writes");
@@ -237,4 +243,104 @@ fn a_search_narrows_the_place_it_is_typed_in() {
     win.open_on(Place::default());
     win.search = "zz".to_owned();
     assert!(snapshot(&win).searching);
+}
+
+/// A drawing holding a rectangle in model space and no block, saved in `dir`.
+fn plain_drawing(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let mut state = AppState::new();
+    state.add_entity(loricad_core::Entity::Rectangle {
+        min: loricad_core::Point::new(0.0, 0.0),
+        max: loricad_core::Point::new(900.0, 40.0),
+    });
+    save_drawing(&state, dir, name)
+}
+
+#[test]
+fn a_file_without_blocks_is_offered_whole_and_imported_into_the_folder_shown() {
+    use super::import::ImportMode;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut state = app_with_library(&dir.path().join("lib"));
+    state
+        .command_dialogs
+        .content
+        .open_on(Place::Mine("Doors".into()));
+    picking(&mut state, Some(plain_drawing(dir.path(), "Door 90.lcad")));
+    let mut win = std::mem::take(&mut state.command_dialogs.content);
+    let draft = win.import.as_ref().expect("offered");
+    assert_eq!(draft.mode, ImportMode::Whole);
+    assert!(draft.candidates.is_empty());
+    assert_eq!(draft.name, "Door 90");
+    assert!(frame(&mut win, &state).is_empty(), "the window draws");
+    apply(&mut win, &state, vec![Action::RunImport]);
+    assert!(win.import.is_none(), "{}", win.status);
+    assert!(
+        win.status.contains("Imported Door 90 into Doors"),
+        "{}",
+        win.status
+    );
+    assert_eq!(names(&state), ["Door 90"]);
+    assert_eq!(win.place, Place::Mine("Doors".into()));
+}
+
+#[test]
+fn a_file_with_blocks_offers_them_first_and_can_come_whole_with_them_nested() {
+    use super::import::ImportMode;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let lib_dir = dir.path().join("lib");
+    let mut maker = drawing_with_box(&lib_dir, 5.0);
+    maker.add_entity(loricad_core::Entity::Rectangle {
+        min: loricad_core::Point::new(0.0, 0.0),
+        max: loricad_core::Point::new(3.0, 3.0),
+    });
+    let file = save_drawing(&maker, dir.path(), "plant.lcad");
+    let mut state = app_with_library(&lib_dir);
+    picking(&mut state, Some(file));
+    let mut win = std::mem::take(&mut state.command_dialogs.content);
+    let draft = win.import.as_mut().expect("offered");
+    assert_eq!(draft.mode, ImportMode::Blocks);
+    assert!(draft.whole.is_some());
+    draft.mode = ImportMode::Whole;
+    assert!(frame(&mut win, &state).is_empty(), "the window draws");
+    apply(&mut win, &state, vec![Action::RunImport]);
+    assert!(win.import.is_none(), "{}", win.status);
+    assert_eq!(names(&state), ["plant"]);
+    let nested: Vec<String> = state
+        .defaults()
+        .library
+        .with(|l| {
+            let id = l.blocks()[0].id;
+            let (doc, _) = l.source(id).expect("its drawing");
+            doc.blocks().iter().map(|b| b.name.clone()).collect()
+        })
+        .expect("opens");
+    assert!(nested.contains(&"Box".to_owned()), "{nested:?}");
+}
+
+#[test]
+fn a_whole_file_under_a_taken_or_bad_name_stays_open_until_settled() {
+    use super::import::ImportTaken;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut state = app_with_library(&dir.path().join("lib"));
+    let file = plain_drawing(dir.path(), "Door.lcad");
+    picking(&mut state, Some(file.clone()));
+    let mut win = std::mem::take(&mut state.command_dialogs.content);
+    apply(&mut win, &state, vec![Action::RunImport]);
+    state.command_dialogs.content = win;
+
+    picking(&mut state, Some(file));
+    let mut win = std::mem::take(&mut state.command_dialogs.content);
+    apply(&mut win, &state, vec![Action::RunImport]);
+    assert!(win.import.is_some(), "the name is taken: {}", win.status);
+    if let Some(draft) = &mut win.import {
+        draft.name = String::new();
+    }
+    apply(&mut win, &state, vec![Action::RunImport]);
+    assert!(win.import.is_some(), "no name: {}", win.status);
+    if let Some(draft) = &mut win.import {
+        draft.name = "Door".into();
+        draft.taken = ImportTaken::KeepBoth;
+    }
+    apply(&mut win, &state, vec![Action::RunImport]);
+    assert!(win.import.is_none(), "{}", win.status);
+    assert_eq!(names(&state).len(), 2);
 }

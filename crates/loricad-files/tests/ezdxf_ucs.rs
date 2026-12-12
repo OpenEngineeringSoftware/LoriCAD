@@ -47,11 +47,11 @@ fn a_viewport_keeps_its_own_system() {
         .iter()
         .find(|l| l.name == "Layout1")
         .expect("Layout1");
-    let vp = layout
-        .viewports
-        .iter()
-        .find(|v| (v.center.x - 100.0).abs() < 50.0)
+    let (vp, _) = document
+        .viewports(layout.id)
+        .into_iter()
+        .find(|(_, v)| (v.center.x - 100.0).abs() < 50.0)
         .expect("the viewport");
-    let space = CcsSpace::Viewport(layout.id, vp.id);
+    let space = CcsSpace::Viewport(layout.id, vp);
     assert!(close(document.ccs_of(space), (2.0, 3.0), 45.0));
 }

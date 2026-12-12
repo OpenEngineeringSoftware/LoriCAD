@@ -143,6 +143,9 @@ pub(super) fn outlines(
         Entity::MLeader(m) => dimension_outlines(&m.picture(), tolerance)?,
         Entity::Leader(l) => dimension_outlines(&l.picture(), tolerance)?,
         Entity::Table(t) => dimension_outlines(&t.plain_picture(), tolerance)?,
+        // A viewport is its border; a clipped one's is its outline object.
+        Entity::Viewport(v) if v.clip.is_none() => vec![(v.corners().to_vec(), true)],
+        Entity::Viewport(_) => Vec::new(),
         // The curves are shared with the linetype code.
         curve => curve_outlines(curve, tolerance, false)
             .map_err(|_| PlotError::TooDetailed)?

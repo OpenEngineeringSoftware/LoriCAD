@@ -52,6 +52,7 @@ mod lineweight;
 mod mask;
 mod object;
 mod pass;
+mod polylines;
 mod report;
 mod section_map;
 mod sections;

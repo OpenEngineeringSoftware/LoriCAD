@@ -318,10 +318,10 @@ impl AppState {
     /// Properties type filter).
     pub fn set_attrs(&mut self, edit: &AttrEdit, kind: Option<EntityKind>) {
         let doc = &self.docs[self.active];
-        let changes: Vec<_> = doc
-            .selection
-            .iter()
-            .filter_map(|&id| doc.session.document().object(id))
+        let document = doc.session.document();
+        let picked = doc.selection.iter().copied();
+        let changes: Vec<_> = (crate::viewport_frames::as_shown(document, picked).into_iter())
+            .filter_map(|id| document.object(id))
             .filter(|o| kind.is_none_or(|k| o.entity.kind() == k))
             .filter_map(|o| {
                 let mut attrs = o.attrs.clone();

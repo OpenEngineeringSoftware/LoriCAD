@@ -77,7 +77,7 @@ pub fn active_space(document: &Document, space: Space) -> (Option<LayoutId>, Vec
             (Some(l), frozen.unwrap_or_default())
         }
         Space::Viewport(l, v) => {
-            let viewport = document.layout(l).and_then(|layout| layout.viewport(v));
+            let viewport = document.viewport_on(l, v);
             (
                 None,
                 viewport.map(|vp| vp.frozen.clone()).unwrap_or_default(),
@@ -275,9 +275,9 @@ mod tests {
         let target = state.freeze_target().unwrap();
         assert!(matches!(target, FreezeTarget::Paper(_)));
         assert_eq!(target.switch(&layer(&state, id)).place, Place::Paper);
-        assert_eq!(pickable(&state), 1);
+        assert_eq!(pickable(&state), 2, "the line and the viewport");
         freeze(&mut state, &[id], true);
-        assert_eq!(pickable(&state), 0, "hidden on this sheet");
+        assert_eq!(pickable(&state), 1, "the line hidden on this sheet");
         assert!(
             state
                 .freeze_target()
@@ -288,7 +288,7 @@ mod tests {
         let layer_flags = layer(&state, id);
         assert!(!layer_flags.frozen && !layer_flags.frozen_in_model);
         enter(&mut state, second);
-        assert_eq!(pickable(&state), 1, "other layouts still show it");
+        assert_eq!(pickable(&state), 2, "other layouts still show it");
         enter(&mut state, Space::Model);
         assert_eq!(pickable(&state), 1, "and so does the model");
         enter(&mut state, first);
@@ -298,7 +298,7 @@ mod tests {
         state.undo();
         state.pspace();
         state.docs[state.active].keep_space_valid();
-        assert_eq!(pickable(&state), 1, "undone");
+        assert_eq!(pickable(&state), 2, "undone");
     }
 
     #[test]

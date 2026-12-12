@@ -14,9 +14,9 @@ pub mod clip;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LayoutId(pub u64);
 
-/// Permanent identity of a viewport. Never reused within a drawing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ViewportId(pub u64);
+/// A viewport is an object on its layout's sheet: it is known by the id of
+/// that object.
+pub type ViewportId = crate::EntityId;
 
 /// Sheet sizes (width, height in millimetres, landscape) offered for a new layout.
 pub const PAPER_SIZES: &[(&str, f64, f64)] = &[
@@ -50,14 +50,15 @@ pub fn paper_size(name: &str, landscape: bool) -> Option<(f64, f64)> {
 /// The smallest sheet a layout may have, in millimetres each way.
 pub const MIN_SHEET: f64 = 10.0;
 
-/// A window on the sheet showing model space.
+/// A window on the sheet showing model space. It is an object of its
+/// layout's paper space ([`crate::Entity::Viewport`]), with a layer, a colour
+/// and a linetype like any other; its border is drawn with them.
 ///
 /// `scale` is paper millimetres per model unit (a 1:50 viewport of a drawing in
 /// millimetres has `scale` 0.02). The model point `view_center` appears at the
 /// middle of the window.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Viewport {
-    pub id: ViewportId,
     /// Middle of the window on the sheet.
     pub center: Point,
     pub width: f64,
@@ -86,15 +87,8 @@ pub struct Viewport {
 impl Viewport {
     /// A window on the sheet that frames `model` (or the origin) as large as it
     /// fits, at a scale rounded down to a tidy ratio.
-    pub fn framing(
-        id: ViewportId,
-        center: Point,
-        width: f64,
-        height: f64,
-        model: Option<Bounds>,
-    ) -> Self {
+    pub fn framing(center: Point, width: f64, height: f64, model: Option<Bounds>) -> Self {
         let mut vp = Self {
-            id,
             center,
             width,
             height,
@@ -223,7 +217,7 @@ impl Viewport {
             .fold(Bounds::from_points(corners[0], corners[0]), |b, p| {
                 b.union(Bounds::from_points(*p, *p))
             });
-        let framed = Viewport::framing(self.id, self.center, self.width, self.height, Some(along));
+        let framed = Viewport::framing(self.center, self.width, self.height, Some(along));
         Viewport {
             view_center: self.turned(framed.view_center, -1.0),
             scale: framed.scale,
@@ -316,7 +310,8 @@ pub fn format_scale(scale: f64) -> String {
     }
 }
 
-/// A named sheet and the viewports on it.
+/// A named sheet. Its viewports and the rest of what is drawn on it are
+/// objects of its paper space (see `Document::viewports`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
     pub id: LayoutId,
@@ -326,8 +321,6 @@ pub struct Layout {
     pub height: f64,
     /// Device-independent settings used to plot this layout.
     pub plot: PlotSettings,
-    /// Viewports in stacking order, the last on top.
-    pub viewports: Vec<Viewport>,
     /// Layers hidden on this layout's sheet only (VP Freeze in paper space),
     /// kept sorted. Its viewports and other layouts still show them. DXF
     /// keeps the list on the layout's sheet-wide viewport.
@@ -343,10 +336,6 @@ impl Layout {
     /// Freeze or thaw layers on the sheet, keeping the list sorted.
     pub fn set_paper_frozen(&mut self, layers: &[LayerId], freeze: bool) {
         set_in(&mut self.paper_frozen, layers, freeze);
-    }
-
-    pub fn viewport(&self, id: ViewportId) -> Option<&Viewport> {
-        self.viewports.iter().find(|v| v.id == id)
     }
 
     /// The sheet as it is read: `width` by `height` is the paper as it feeds
@@ -390,40 +379,18 @@ impl Layout {
         )
     }
 
-    /// Give a new layout its margins, its viewports staying where they are
-    /// on the paper: the origin moves to the new printable corner.
-    pub fn set_margins_keeping_paper(&mut self, margins: [f64; 4]) {
+    /// Give a new layout its margins, what is on its paper staying where it
+    /// is: the origin moves to the new printable corner. Returns how far the
+    /// sheet's objects (its viewports) move for that.
+    pub fn set_margins_keeping_paper(&mut self, margins: [f64; 4]) -> Point {
         let before = self.printable_corner();
         self.plot.margins_mm = margins;
         let after = self.printable_corner();
-        for vp in &mut self.viewports {
-            vp.center = vp.center.translated(before.x - after.x, before.y - after.y);
-        }
+        Point::new(before.x - after.x, before.y - after.y)
     }
 
-    /// The top viewport that is on and holds the sheet point.
-    pub fn viewport_at(&self, p: Point) -> Option<ViewportId> {
-        self.viewports
-            .iter()
-            .rev()
-            .find(|v| v.on && v.is_valid() && v.contains_paper(p))
-            .map(|v| v.id)
-    }
-
-    /// The viewport `MSPACE` enters when none is named: the topmost one that is on.
-    pub fn default_viewport(&self) -> Option<ViewportId> {
-        self.viewports
-            .iter()
-            .rev()
-            .find(|v| v.on && v.is_valid())
-            .map(|v| v.id)
-    }
-
-    /// The sheet is usable: positive size, and every viewport has a unique id.
+    /// The sheet is usable: positive size and a sound page setup.
     pub fn is_valid(&self) -> bool {
-        let mut ids: Vec<_> = self.viewports.iter().map(|v| v.id).collect();
-        ids.sort_unstable();
-        ids.dedup();
         self.width.is_finite()
             && self.height.is_finite()
             && self.width > 0.0
@@ -431,7 +398,6 @@ impl Layout {
             && self.plot.is_valid()
             && (self.plot.paper_width_mm - self.width).abs() < 1e-9
             && (self.plot.paper_height_mm - self.height).abs() < 1e-9
-            && ids.len() == self.viewports.len()
     }
 }
 
@@ -491,7 +457,6 @@ mod tests {
             width: 210.0,
             height: 297.0,
             plot,
-            viewports: Vec::new(),
             paper_frozen: Vec::new(),
         };
         assert_eq!(layout.page_size(), (297.0, 210.0));
@@ -513,7 +478,6 @@ mod tests {
 
     fn viewport() -> Viewport {
         Viewport {
-            id: ViewportId(1),
             center: Point::new(150.0, 100.0),
             width: 200.0,
             height: 120.0,
@@ -620,18 +584,12 @@ mod tests {
     #[test]
     fn framing_fits_the_model_at_a_tidy_scale() {
         let b = Bounds::from_points(Point::new(0.0, 0.0), Point::new(10000.0, 6000.0));
-        let vp = Viewport::framing(
-            ViewportId(1),
-            Point::new(150.0, 100.0),
-            280.0,
-            190.0,
-            Some(b),
-        );
+        let vp = Viewport::framing(Point::new(150.0, 100.0), 280.0, 190.0, Some(b));
         assert_eq!(vp.view_center, Point::new(5000.0, 3000.0));
         assert!((vp.scale - 0.025).abs() < 1e-12, "1:40, got {}", vp.scale);
         let shown = vp.model_bounds();
         assert!(shown.min.x <= b.min.x && shown.max.x >= b.max.x);
-        let empty = Viewport::framing(ViewportId(2), Point::new(0.0, 0.0), 10.0, 10.0, None);
+        let empty = Viewport::framing(Point::new(0.0, 0.0), 10.0, 10.0, None);
         assert_eq!(empty.scale, 1.0);
     }
 
@@ -691,41 +649,5 @@ mod tests {
             assert!((parse_scale(&format_scale(scale)).unwrap() - scale).abs() < 1e-12);
         }
         assert_eq!(format_scale(0.3), "0.3");
-    }
-
-    #[test]
-    fn the_top_visible_viewport_wins_overlaps() {
-        let under = viewport();
-        let over = Viewport {
-            id: ViewportId(2),
-            width: 40.0,
-            height: 40.0,
-            ..viewport()
-        };
-        let off = Viewport {
-            id: ViewportId(3),
-            on: false,
-            ..viewport()
-        };
-        let layout = Layout {
-            id: LayoutId(1),
-            name: "A".into(),
-            width: 297.0,
-            height: 210.0,
-            plot: PlotSettings::for_layout(297.0, 210.0),
-            viewports: vec![under, over, off],
-            paper_frozen: Vec::new(),
-        };
-        assert_eq!(
-            layout.viewport_at(Point::new(150.0, 100.0)),
-            Some(ViewportId(2))
-        );
-        assert_eq!(
-            layout.viewport_at(Point::new(70.0, 100.0)),
-            Some(ViewportId(1))
-        );
-        assert_eq!(layout.viewport_at(Point::new(5.0, 5.0)), None);
-        assert_eq!(layout.default_viewport(), Some(ViewportId(2)));
-        assert!(layout.is_valid());
     }
 }

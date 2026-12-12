@@ -96,6 +96,7 @@ impl Window {
                 ui.weak(t!("Built in, sizes in %{unit}.", unit = unit_name(metric)));
                 ui.horizontal(|ui| use_and_favourite::<K>(ui, item, actions));
             }
+            Chosen::Drawing(_) => self.shelf_drawn_facts::<K>(ui, theme, item, actions),
             Chosen::Trashed(id) => {
                 ui.strong(&name);
                 ui.label(item.def.description());

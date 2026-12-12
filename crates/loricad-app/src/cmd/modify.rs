@@ -6,21 +6,19 @@ use loricad_core::{Entity, EntityId, Object, Point};
 use loricad_ui::key;
 
 use crate::text::plural;
-use crate::viewport_frames::{outlines, pick_or_select, record_move};
+use crate::viewport_frames::{pick_or_select, record_copy};
 use loricad_commands::Wording;
 
 /// MOVE: shift objects by a base point and a second point, or by a typed
 /// displacement (the Displacement option, or Enter at the base point prompt).
-/// Viewports picked on the sheet move too, taking their views along.
+/// Viewports on the sheet move too, taking their views along.
 pub fn move_objects(ed: &mut Editor) -> Result<(), Cancelled> {
-    let picked = pick_or_select(ed, key!("Select objects"))?;
-    let originals = entities_of(ed, &picked.ids)?;
-    let frames = picked.frames.clone();
+    let (ids, count) = pick_or_select(ed, key!("Select objects"))?;
+    let originals = entities_of(ed, &ids)?;
     let base_options = PointOptions::new(key!("Specify base point")).keyword("Displacement", "DI");
     let (dx, dy) = match ed.ask_point(base_options)? {
         Answer::Value(base) => {
             let ghost_of = originals;
-            let frames = frames.clone();
             let options = PointOptions::new(key!(
                 "Specify second point of move or <use first point as displacement>"
             ))
@@ -28,8 +26,7 @@ pub fn move_objects(ed: &mut Editor) -> Result<(), Cancelled> {
             .base(base)
             .ghost_existing(move |at| {
                 let (dx, dy) = (at.x - base.x, at.y - base.y);
-                let moved = ghost_of.iter().map(|e| e.translated(dx, dy));
-                moved.chain(outlines(&frames, dx, dy)).collect()
+                ghost_of.iter().map(|e| e.translated(dx, dy)).collect()
             });
             // Enter alone takes the base point as the displacement from the origin.
             match ed.ask_point(options)? {
@@ -42,16 +39,16 @@ pub fn move_objects(ed: &mut Editor) -> Result<(), Cancelled> {
             let options = PointOptions::new(key!("Specify displacement"))
                 .default(Point::new(0.0, 0.0))
                 .ghost_existing(move |at| {
-                    let moved = ghost_of.iter().map(|e| e.translated(at.x, at.y));
-                    moved.chain(outlines(&frames, at.x, at.y)).collect()
+                    ghost_of.iter().map(|e| e.translated(at.x, at.y)).collect()
                 });
             let displacement = ed.get_point(options)?;
             (displacement.x, displacement.y)
         }
     };
-    let count = picked.count();
     ed.transaction("Move", move |tx| {
-        record_move(tx, &picked, dx, dy);
+        for id in ids {
+            tx.modify(id, |e| e.translated(dx, dy));
+        }
         Ok(())
     })?;
     ed.say(
@@ -75,42 +72,29 @@ pub(crate) fn entities_of(ed: &Editor, ids: &[EntityId]) -> Result<Vec<Entity>, 
 }
 
 /// COPY: copy objects to as many places as the user picks, until Exit, Enter
-/// or Esc. Each copy is its own undo step. A viewport picked on the sheet is
+/// or Esc. Each copy is its own undo step. A viewport on the sheet is
 /// copied as a viewport with the same view, scale and layers.
 pub fn copy_objects(ed: &mut Editor) -> Result<(), Cancelled> {
-    let picked = pick_or_select(ed, key!("Select objects"))?;
-    let objects = objects_of(ed, &picked.ids)?;
+    let (ids, count) = pick_or_select(ed, key!("Select objects"))?;
+    let objects = objects_of(ed, &ids)?;
     let base = ed.get_point(key!("Specify base point"))?;
     loop {
         let ghosts: Vec<Entity> = objects.iter().map(|o| o.entity.clone()).collect();
-        let frames = picked.frames.clone();
         let options = PointOptions::new(key!("Specify second point"))
             .dimensions(loricad_commands::DynamicDimensions::Polar)
             .base(base)
             .keyword("Exit", "E")
             .ghost_existing(move |at| {
                 let (dx, dy) = (at.x - base.x, at.y - base.y);
-                let moved = ghosts.iter().map(|e| e.translated(dx, dy));
-                moved.chain(outlines(&frames, dx, dy)).collect()
+                ghosts.iter().map(|e| e.translated(dx, dy)).collect()
             });
         let Answer::Value(to) = ed.ask_point(options)? else {
             return Ok(());
         };
         let (dx, dy) = (to.x - base.x, to.y - base.y);
-        let copies: Vec<_> = objects
-            .iter()
-            .map(|o| (o.entity.translated(dx, dy), o.attrs.clone()))
-            .collect();
-        let count = picked.count();
-        let sources = objects.iter().map(|o| o.id).collect();
-        let frames = picked.frames.clone();
+        let objects = objects.clone();
         ed.transaction("Copy", move |tx| {
-            if !copies.is_empty() {
-                tx.perform(AddCopies::new("Copy", copies).with_sources(sources));
-            }
-            if let Some(frames) = frames {
-                frames.record_copy(tx, "Copy", dx, dy);
-            }
+            record_copy(tx, "Copy", &objects, dx, dy);
             Ok(())
         })?;
         ed.say(

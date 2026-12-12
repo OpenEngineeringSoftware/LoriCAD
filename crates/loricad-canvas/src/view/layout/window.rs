@@ -5,7 +5,8 @@
 //! box of its outline and the part of the box outside the outline is then
 //! painted over in the paper's colour. Text, hatches and pictures are so cut
 //! exactly at the outline. A viewport lower in the stack that shows under
-//! that part of the box is covered too.
+//! that part of the box without reaching the outline is drawn after it
+//! (`order.rs`), so it is not covered; one that truly overlaps is.
 
 use egui::epaint::{Mesh, Vertex, WHITE_UV};
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind};
@@ -17,6 +18,12 @@ use lyon_tessellation::{
 };
 
 use super::super::*;
+
+/// The active viewport's border width, in screen points: thick enough to tell
+/// at a glance that work goes on inside it.
+pub(super) const ACTIVE_WIDTH: f32 = 3.5;
+/// The width of the edge in the paper's colour on each side of that border.
+const HALO_WIDTH: f32 = 1.0;
 
 /// The active viewport's window on screen: input outside it is ignored.
 #[derive(Clone, Debug)]
@@ -113,13 +120,20 @@ pub(super) fn cover_outside(painter: &Painter, frame: Rect, outline: &[Pos2], pa
 
 /// A viewport's border: its rectangle (dashed when it is off), or for a
 /// clipped viewport its outline, drawn only when `marked` (selected or
-/// active) since the outline's object draws itself on the sheet.
+/// active) since the outline's object draws itself on the sheet. A `halo`
+/// colour edges the line on both sides, so the active viewport's border stands
+/// out from whatever is drawn under it.
 pub(super) fn paint_border(
     painter: &Painter,
     (frame, outline): (Rect, Option<&[Pos2]>),
     stroke: Stroke,
     (on, marked): (bool, bool),
+    halo: Option<Color32>,
 ) {
+    if let Some(halo) = halo {
+        let edged = Stroke::new(stroke.width + 2.0 * HALO_WIDTH, halo);
+        paint_border(painter, (frame, outline), edged, (on, marked), None);
+    }
     match outline {
         Some(outline) => {
             if marked {

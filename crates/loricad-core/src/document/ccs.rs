@@ -64,7 +64,7 @@ impl Document {
     pub fn ccs_of(&self, space: CcsSpace) -> Option<Ccs> {
         match space {
             CcsSpace::Model => Some(self.model_ccs),
-            CcsSpace::Viewport(l, v) => Some(self.layout(l)?.viewport(v)?.ccs),
+            CcsSpace::Viewport(l, v) => Some(self.viewport_on(l, v)?.ccs),
         }
     }
 
@@ -75,9 +75,10 @@ impl Document {
         match space {
             CcsSpace::Model => Some(std::mem::replace(&mut self.model_ccs, ccs)),
             CcsSpace::Viewport(l, v) => {
-                let layout = self.layouts.iter_mut().find(|x| x.id == l)?;
-                let vp = layout.viewports.iter_mut().find(|x| x.id == v)?;
-                Some(std::mem::replace(&mut vp.ccs, ccs))
+                let mut vp = self.viewport_on(l, v)?.clone();
+                let old = std::mem::replace(&mut vp.ccs, ccs);
+                self.replace(v, crate::Entity::Viewport(Box::new(vp)));
+                Some(old)
             }
         }
     }
@@ -149,11 +150,8 @@ mod tests {
     #[test]
     fn model_and_each_viewport_keep_their_own() {
         let mut doc = Document::default();
-        let mut layout = doc.new_layout("Sheet", 297.0, 210.0);
-        let vp = layout.viewports[0].id;
-        let lid = layout.id;
-        layout.viewports[0].ccs = turned(0.5);
-        doc.set_layouts(vec![layout]);
+        let (lid, vp) = doc.add_new_layout("Sheet", 297.0, 210.0);
+        doc.set_ccs_of(CcsSpace::Viewport(lid, vp), turned(0.5));
         doc.set_ccs_of(CcsSpace::Model, turned(1.0));
         assert_eq!(doc.ccs(), turned(1.0), "the Model tab");
         doc.set_active_layout(Some(lid));
@@ -168,7 +166,7 @@ mod tests {
         assert_eq!(doc.ccs(), turned(0.25));
         doc.set_active_viewport(None);
         assert_eq!(doc.ccs(), turned(1.0));
-        let gone = CcsSpace::Viewport(lid, ViewportId(999));
+        let gone = CcsSpace::Viewport(lid, crate::EntityId(999));
         assert_eq!(doc.set_ccs_of(gone, turned(2.0)), None);
     }
 
@@ -178,7 +176,7 @@ mod tests {
         for k in 0..12 {
             doc.push_previous_ccs(CcsSpace::Model, turned(f64::from(k) * 0.1));
         }
-        let other = CcsSpace::Viewport(crate::LayoutId(1), ViewportId(1));
+        let other = CcsSpace::Viewport(crate::LayoutId(1), crate::EntityId(1));
         doc.push_previous_ccs(other, turned(3.0));
         assert_eq!(doc.previous_ccs(other), Some(turned(3.0)));
         let mut back = 0;

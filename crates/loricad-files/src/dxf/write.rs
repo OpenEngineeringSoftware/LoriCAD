@@ -298,6 +298,11 @@ pub(super) fn write_r12(document: &Document) -> Result<Encoded, FileError> {
                     "R12 DXF cannot hold raster images; this drawing needs R2000".into(),
                 ))
             }
+            Entity::Viewport(_) => {
+                return Err(FileError::Unsupported(
+                    "R12 DXF cannot hold layout viewports; this drawing needs R2000".into(),
+                ))
+            }
             Entity::Xline { .. } | Entity::Ray { .. } => {
                 return Err(FileError::Unsupported(
                     "R12 DXF cannot hold construction lines or rays; this drawing needs R2000"

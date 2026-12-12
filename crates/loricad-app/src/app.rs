@@ -73,10 +73,13 @@ mod table_style_cells;
 pub(crate) mod table_style_manager;
 mod text_style_dialog;
 mod text_style_preview;
+mod title_bar;
 mod unit_status;
 mod units_compass;
 mod units_dialog;
 mod update_notice;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod window_drag;
 mod xref_attach_dialog;
 
 use eframe::egui;
@@ -155,6 +158,8 @@ pub struct LoriCADApp {
     detached: crate::detached::Detached,
     /// The window title last sent, so it is only set when it changes.
     window_title: String,
+    /// Whether the window has the system title bar now (it starts without).
+    window_decorated: bool,
     /// When recovery copies were last written.
     last_autosave: std::time::Instant,
     /// Whether the file worker has been told how to wake the window.
@@ -265,6 +270,7 @@ impl LoriCADApp {
             places,
             detached,
             window_title: String::new(),
+            window_decorated: false,
             last_autosave: std::time::Instant::now(),
             io_waker_set: false,
             f12_pressed_at: None,

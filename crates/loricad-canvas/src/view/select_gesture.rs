@@ -316,14 +316,6 @@ impl View {
             }
         }
     }
-
-    /// Drop an implied window this frame's click started: the click took a
-    /// viewport's border instead.
-    pub(super) fn drop_new_window(&mut self) {
-        if matches!(self.pending, Some(Pending::Window(_))) {
-            self.pending = None;
-        }
-    }
 }
 
 /// A box between two corners, square to the screen (so in a turned view a

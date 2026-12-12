@@ -327,6 +327,18 @@ fn remove_or_straighten(ed: &Editor, hot: &[Hot]) -> Result<(), Cancelled> {
     })
 }
 
+/// Whether `made` is `hot` moved by `d`: every grip of it moved by `d`.
+fn moved_whole(hot: &Hot, made: &Entity, (dx, dy): (f64, f64)) -> bool {
+    let (before, after) = (
+        hot.entity.grips_at(hot.units_per_pixel),
+        made.grips_at(hot.units_per_pixel),
+    );
+    let near = |a: Point, b: Point| (a.x + dx - b.x).abs() < 1e-9 && (a.y + dy - b.y).abs() < 1e-9;
+    before.len() == after.len()
+        && !before.is_empty()
+        && before.iter().zip(&after).all(|(a, b)| near(a.at, b.at))
+}
+
 /// The command: edit the hot grips until the user places the result, or, in
 /// Copy mode, until they exit.
 fn edit_grips(ed: &mut Editor, hits: &[GripHit], units_per_pixel: f64) -> Result<(), Cancelled> {
@@ -390,12 +402,21 @@ fn edit_grips(ed: &mut Editor, hits: &[GripHit], units_per_pixel: f64) -> Result
         }
         let name = mode.name();
         let shift = match (mode, given) {
-            (Mode::Move, Given::At(at)) => Some((at.x - base.x, at.y - base.y)),
+            (Mode::Move | Mode::Stretch, Given::At(at)) => Some((at.x - base.x, at.y - base.y)),
             _ => None,
         };
+        // What the edit moves whole (all of it in Move; in Stretch, an object
+        // whose grip moves it, as a circle's centre does).
+        let moved: Vec<EntityId> = (changes.iter())
+            .filter(|(h, made)| {
+                mode == Mode::Move || shift.is_some_and(|d| moved_whole(h, made, d))
+            })
+            .map(|(h, _)| h.id)
+            .collect();
         ed.transaction(name, move |tx| {
-            // A clipped viewport's outline moves with its viewport and view.
-            let ids: Vec<EntityId> = changes.iter().map(|(h, _)| h.id).collect();
+            // A clipped viewport's outline moved whole takes its viewport
+            // and view along.
+            let ids = moved;
             let frames = crate::viewport_frames::record_shift(tx, name, &ids, shift, copy);
             for (h, made) in changes {
                 if frames.contains(&h.id) {

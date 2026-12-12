@@ -15,6 +15,7 @@ use super::raster::ImageDto;
 use super::spline::SplineDto;
 use super::table::TableDto;
 use super::text::{MTextDto, SingleLineTextDto};
+use super::viewport::ViewportDto;
 use crate::FileError;
 
 pub(super) type PointDto = [f64; 2];
@@ -94,6 +95,8 @@ pub(super) enum EntityDto {
     MLeader(MLeaderDto),
     Leader(LeaderDto),
     Table(TableDto),
+    /// A layout viewport; only a sheet holds one.
+    Viewport(ViewportDto),
     /// A block reference; `block` is the id of a definition in the
     /// drawing's `blocks` list.
     Insert {
@@ -213,6 +216,7 @@ impl EntityDto {
             Entity::MLeader(m) => EntityDto::MLeader(MLeaderDto::from_mleader(m)?),
             Entity::Leader(l) => EntityDto::Leader(LeaderDto::from_leader(l)?),
             Entity::Table(t) => EntityDto::Table(TableDto::from_table(t)?),
+            Entity::Viewport(v) => EntityDto::Viewport(ViewportDto::of(v)),
             Entity::Hatch(h) => EntityDto::Hatch(HatchDto::from_hatch(h)?),
             Entity::Image(i) => EntityDto::Image(ImageDto::from_image(i)),
             Entity::AttributeDefinition(d) => {
@@ -348,6 +352,7 @@ impl EntityDto {
             EntityDto::MLeader(m) => Entity::MLeader(Box::new(m.to_mleader()?)),
             EntityDto::Leader(l) => Entity::Leader(Box::new(l.to_leader()?)),
             EntityDto::Table(t) => Entity::Table(Box::new(t.to_table()?)),
+            EntityDto::Viewport(v) => Entity::Viewport(Box::new(v.to_viewport()?)),
             EntityDto::Hatch(h) => Entity::Hatch(Box::new(h.to_hatch()?)),
             EntityDto::Image(i) => Entity::Image(Box::new(i.to_image()?)),
             EntityDto::Rectangle { min, max } => Entity::Rectangle {

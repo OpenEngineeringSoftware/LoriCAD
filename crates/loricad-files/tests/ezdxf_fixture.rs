@@ -69,8 +69,9 @@ fn layouts_and_viewports_come_in_with_their_sheets() {
     assert_eq!((plan.width, plan.height), (420.0, 297.0));
 
     // One window: the sheet-wide viewport is not one and the side view is skipped.
-    assert_eq!(layout1.viewports.len(), 1);
-    let vp = &layout1.viewports[0];
+    let viewports = doc.viewports(layout1.id);
+    assert_eq!(viewports.len(), 1);
+    let vp = viewports[0].1;
     // As in AutoCAD, paper coordinates start at the printable area: they are
     // kept as they are, and the paper's corner lies at minus the left (8)
     // and bottom (6) margins.
@@ -86,6 +87,7 @@ fn layouts_and_viewports_come_in_with_their_sheets() {
         .objects_of_layout(layout1.id)
         .into_iter()
         .filter_map(|id| doc.get(id).cloned())
+        .filter(|e| !matches!(e, Entity::Viewport(_)))
         .collect();
     assert_eq!(
         on_sheet,
@@ -95,10 +97,14 @@ fn layouts_and_viewports_come_in_with_their_sheets() {
         }]
     );
 
-    let off = &plan.viewports[0];
+    let off = doc.viewports(plan.id)[0].1;
     assert!(!off.on && off.locked);
     assert_eq!(off.center, Point::new(210.0, 148.5));
-    assert_eq!(doc.objects_of_layout(plan.id).len(), 1);
+    assert_eq!(
+        doc.objects_of_layout(plan.id).len(),
+        2,
+        "a circle and the viewport"
+    );
 
     assert_eq!(doc.model_objects().count(), 2);
     assert_eq!(doc.validate(), Ok(()));

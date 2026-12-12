@@ -226,7 +226,7 @@ impl DrawingDto {
             }
             document.set_model_plot(settings);
         }
-        document.reserve_layout_ids(self.next_layout_id, self.next_viewport_id);
+        document.reserve_layout_id(self.next_layout_id);
         document.set_groups(self.groups.into_iter().map(Into::into).collect());
         for entry in self.ext {
             if entry.owner.chars().count() <= loricad_core::EXT_OWNER_MAX

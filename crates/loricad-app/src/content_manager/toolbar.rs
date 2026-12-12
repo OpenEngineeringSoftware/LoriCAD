@@ -122,7 +122,9 @@ impl Window {
         actions: &mut Vec<Action>,
     ) {
         ui.horizontal(|ui| {
-            if self.pattern_taken_bar(ui, actions) {
+            if self.pattern_taken_bar(ui, actions)
+                || self.shelf_waiting::<super::Linetypes>(ui, actions)
+            {
                 return;
             }
             if let Some(name) = self.taken.clone() {

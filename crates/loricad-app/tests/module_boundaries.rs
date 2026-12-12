@@ -108,7 +108,6 @@ const EDITOR_ONLY: &[&str] = &[
     "stretch.rs",
     "text_edit_cmd.rs",
     "viewport_frames.rs",
-    "viewport_grip_cmd.rs",
     "xbind_cmd.rs",
     "vpclip_cmd.rs",
     "xclip_cmd.rs",

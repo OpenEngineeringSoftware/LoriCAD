@@ -35,6 +35,5 @@ impl AppState {
                 selection.insert(*i);
             }
         }
-        self.pick_clipped_viewports(&ids, remove);
     }
 }

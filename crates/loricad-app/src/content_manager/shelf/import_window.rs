@@ -169,7 +169,7 @@ fn shown<K: ShelfKind>(
         let response = if view == View::Grid {
             let r = tile(ui, theme, def.name(), *on, Picture::Painted(&paint));
             if *on {
-                paint_tick(ui.painter(), r.rect.min + egui::vec2(12.0, 12.0), theme);
+                chrome::paint_tick(ui.painter(), r.rect.min + egui::vec2(12.0, 12.0), theme);
             }
             if note.is_empty() {
                 r
@@ -268,19 +268,6 @@ fn settings<K: ShelfKind>(
             actions.push(ShelfAction::RunImport);
         }
     });
-}
-
-/// A tick in a round badge, centred on `at`: the mark of a ticked definition
-/// (the interface font has no tick character).
-fn paint_tick(painter: &egui::Painter, at: egui::Pos2, theme: &Theme) {
-    painter.circle_filled(at, 8.0, theme.colors.accent);
-    let stroke = egui::Stroke::new(2.0_f32, egui::Color32::WHITE);
-    let points = vec![
-        at + egui::vec2(-4.0, 0.0),
-        at + egui::vec2(-1.0, 3.0),
-        at + egui::vec2(4.0, -3.0),
-    ];
-    painter.add(egui::Shape::line(points, stroke));
 }
 
 /// The name and description of the definition last pointed at, so a

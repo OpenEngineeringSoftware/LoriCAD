@@ -219,11 +219,6 @@ impl Binder<'_> {
             if remap_frozen(&mut layout.paper_frozen, map) {
                 changed = true;
             }
-            for viewport in &mut layout.viewports {
-                if remap_frozen(&mut viewport.frozen, map) {
-                    changed = true;
-                }
-            }
         }
         changed.then_some(out)
     }
@@ -271,6 +266,11 @@ fn remap_attrs(attrs: &Attributes, map: &HashMap<LayerId, LayerId>) -> Attribute
 }
 
 fn remap_entity(entity: &Entity, map: &HashMap<LayerId, LayerId>) -> Entity {
+    if let Entity::Viewport(vp) = entity {
+        let mut made = (**vp).clone();
+        remap_frozen(&mut made.frozen, map);
+        return Entity::Viewport(Box::new(made));
+    }
     let Entity::Insert(insert) = entity else {
         return entity.clone();
     };

@@ -12,6 +12,7 @@ use super::super::actions::Action;
 use super::super::contents::{tile, Picture};
 use super::super::list::{empty_state, list_header, list_row, list_widths};
 use super::super::{View, Window};
+use super::drawing::add_button;
 use super::tree::{drop_target, Dragged};
 use super::{Chosen, Item, ShelfAction, ShelfEditing, ShelfKind, ShelfPlace, ShelfSnap};
 
@@ -24,7 +25,8 @@ impl Window {
         snap: &ShelfSnap<K::Def>,
         actions: &mut Vec<Action>,
     ) {
-        if let (Some(problem), false) = (&snap.problem, *place == ShelfPlace::BuiltIn) {
+        let without_library = matches!(place, ShelfPlace::BuiltIn | ShelfPlace::Drawing);
+        if let (Some(problem), false) = (&snap.problem, without_library) {
             ui.add_space(20.0);
             ui.vertical_centered(|ui| {
                 ui.label(problem);
@@ -176,9 +178,12 @@ fn interactions<K: ShelfKind>(
     if response.clicked() {
         actions.push(K::act(ShelfAction::Choose(Some(item.chosen.clone()))));
     }
-    let trashed = matches!(item.chosen, Chosen::Trashed(_));
-    if response.double_clicked() && !trashed {
-        actions.push(K::act(ShelfAction::Use(name.clone(), false)));
+    if response.double_clicked() {
+        match item.chosen {
+            Chosen::Trashed(_) => {}
+            Chosen::Drawing(_) => actions.push(K::act(ShelfAction::InDrawing(name.clone()))),
+            _ => actions.push(K::act(ShelfAction::Use(name.clone(), false))),
+        }
     }
     if let Chosen::Library(id) = item.chosen {
         if response.drag_started() {
@@ -189,6 +194,12 @@ fn interactions<K: ShelfKind>(
         if let Chosen::Trashed(id) = item.chosen {
             if ui.button(t!("Restore")).clicked() {
                 actions.push(K::act(ShelfAction::Restore(id)));
+                ui.close();
+            }
+            return;
+        }
+        if let Chosen::Drawing(_) = item.chosen {
+            if add_button::<K>(ui, item, actions) {
                 ui.close();
             }
             return;

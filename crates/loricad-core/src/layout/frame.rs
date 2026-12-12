@@ -3,7 +3,7 @@
 //! along, so the drawing goes with the window; reshaping keeps the drawing
 //! where it is on the sheet and shows more or less of it.
 
-use super::{Viewport, ViewportId};
+use super::Viewport;
 use crate::{Bounds, Point};
 
 /// A window narrower or lower than this, in sheet units, is refused.
@@ -31,13 +31,15 @@ impl Viewport {
         }
     }
 
-    /// A copy under the id `id`, moved by (`dx`, `dy`), with the same view,
-    /// scale, layers, lock and coordinate system.
-    pub fn copied(&self, id: ViewportId, dx: f64, dy: f64) -> Self {
-        Viewport {
-            id,
-            ..self.moved_by(dx, dy)
-        }
+    /// What is drawn, picked and snapped to for the viewport as an object of
+    /// its sheet: its rectangle, or nothing for a clipped one, whose outline
+    /// object stands for its border.
+    pub fn border(&self) -> Option<crate::Entity> {
+        let b = self.paper_bounds();
+        self.clip.is_none().then_some(crate::Entity::Rectangle {
+            min: b.min,
+            max: b.max,
+        })
     }
 
     /// The window with corner `corner` (see [`Self::corners`]) taken to `to`,
@@ -74,8 +76,22 @@ impl Viewport {
         self.framed_by(Bounds::from_points(min, max))
     }
 
+    /// ROTATE, SCALE and MIRROR: the window becomes the box round its corners
+    /// taken through `map`, the drawing staying where it is on the sheet
+    /// (turning or scaling the view with the window is not built). The
+    /// window as it was when that leaves it flat.
+    pub fn reshaped(&self, map: impl Fn(Point) -> Point) -> Self {
+        let corners = self.corners().map(map);
+        let frame = corners[1..]
+            .iter()
+            .fold(Bounds::from_points(corners[0], corners[0]), |b, p| {
+                b.union(Bounds::from_points(*p, *p))
+            });
+        self.framed_by(frame).unwrap_or_else(|| self.clone())
+    }
+
     /// [`Self::reframed`], refusing a flat or unusable window.
-    fn framed_by(&self, frame: Bounds) -> Option<Self> {
+    pub fn framed_by(&self, frame: Bounds) -> Option<Self> {
         let wide = frame.max.x - frame.min.x > MIN_VIEWPORT_SIDE;
         let high = frame.max.y - frame.min.y > MIN_VIEWPORT_SIDE;
         let framed = self.reframed(frame);
@@ -96,7 +112,7 @@ mod tests {
         Viewport {
             view_center: p(0.0, 0.0),
             scale: 0.1,
-            ..Viewport::framing(ViewportId(1), p(100.0, 100.0), 100.0, 50.0, None)
+            ..Viewport::framing(p(100.0, 100.0), 100.0, 50.0, None)
         }
     }
 
@@ -115,18 +131,6 @@ mod tests {
             before.translated(30.0, -10.0)
         ));
         assert_eq!((moved.width, moved.height, moved.scale), (100.0, 50.0, 0.1));
-    }
-
-    #[test]
-    fn a_copy_has_a_new_id_and_everything_else_the_same() {
-        let vp = Viewport {
-            locked: true,
-            frozen: vec![crate::LayerId(3)],
-            ..window()
-        };
-        let copy = vp.copied(ViewportId(9), 0.0, 60.0);
-        assert_eq!(copy.id, ViewportId(9));
-        assert_eq!(Viewport { id: vp.id, ..copy }, vp.moved_by(0.0, 60.0));
     }
 
     #[test]

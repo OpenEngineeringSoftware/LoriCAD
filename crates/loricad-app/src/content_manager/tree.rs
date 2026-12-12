@@ -25,8 +25,6 @@ pub fn show(
     ui.spacing_mut().item_spacing.y = 2.0;
     reveal(ui, place);
     folder_node(ui, theme, place, snap, "", actions);
-    ui.add_space(2.0);
-    ui.separator();
     let rows = [
         (
             Place::Drawing,

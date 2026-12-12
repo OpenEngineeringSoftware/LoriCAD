@@ -92,7 +92,6 @@ pub(crate) mod table_merge_cmd;
 pub(crate) mod table_shape_cmd;
 pub(crate) mod text_edit_cmd;
 pub(crate) mod viewport_frames;
-pub(crate) mod viewport_grip_cmd;
 pub(crate) mod vpclip_cmd;
 pub(crate) mod xbind_cmd;
 pub(crate) mod xclip_cmd;

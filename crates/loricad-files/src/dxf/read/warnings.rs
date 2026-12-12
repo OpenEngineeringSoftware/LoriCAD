@@ -27,6 +27,12 @@ impl Importer {
             let objects = crate::plural(self.invisible as u64, "object");
             warnings.push(format!("Skipped {objects} marked invisible."));
         }
+        if self.flattened > 0 {
+            warnings.push(format!(
+                "Flattened {} that sat above, below or tilted off the drawing plane.",
+                crate::plural(self.flattened as u64, "object")
+            ));
+        }
         if self.damaged > 0 {
             warnings.push(format!("Skipped {} damaged objects.", self.damaged));
         }

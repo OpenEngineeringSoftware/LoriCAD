@@ -188,24 +188,21 @@ impl crate::state::AppState {
             (None, false) if idle => {
                 let doc = &mut self.docs[self.active];
                 doc.selection.clear();
-                doc.view.clear_selected_viewport();
             }
             (None, _) => {}
         }
     }
 
-    /// Select what a finished region (box, polygon or fence) covers, with
-    /// the viewports it covers on a layout's sheet.
+    /// Select what a finished region (box, polygon or fence) covers.
     pub fn apply_region(&mut self, found: loricad_canvas::RegionSelect) {
         let hits = loricad_canvas::select_in(self.session().document(), &found.region);
         let hits = self.group_selection_hits(hits);
-        let frames = self.pick_viewports_in(&found.region, found.remove);
         let text = if found.remove {
             key!("%{objects} deselected")
         } else {
             key!("%{objects} selected")
         };
-        let count = hits.len() + frames;
+        let count = hits.len();
         self.tell(Wording::new(text, &[]).part("objects", crate::text::objects(count)));
         self.select_ids(hits, found.remove);
     }

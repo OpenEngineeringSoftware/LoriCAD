@@ -4,9 +4,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use loricad_core::aci::aci_rgb;
+use loricad_core::extrusion;
 use loricad_core::{
-    arc, Attr, Attributes, Color, Document, Ellipse, Entity, KnotParameterization, Layer, LayerId,
-    LinetypeId, Lineweight, Point, Spline, StrokeElement,
+    arc, Attr, Attributes, Color, Document, Ellipse, Entity, Layer, LayerId, LinetypeId,
+    Lineweight, Point, StrokeElement,
 };
 use loricad_dwg::{Drawing, DwgColor, DwgEntity, DwgHandle, DwgLinetype, DwgLineweight, Shape};
 
@@ -14,11 +15,13 @@ use super::attribute;
 use super::text::{self, Styles};
 use super::warnings::Notes;
 use crate::block_import::{self, ImportedBlocks, Item, PendingBlock, PendingInsert};
-use crate::native::spline::MAX_FILE_SPLINE_POINTS;
 use crate::FileError;
 
 mod header;
+mod splines;
 mod xrefs;
+
+use splines::{fit_spline, spline};
 
 pub(super) fn color(c: DwgColor) -> Color {
     match c {
@@ -58,75 +61,18 @@ pub(super) enum Refused {
     /// Text whose values make none (a box or height the text model refuses).
     Text,
     Hatch,
+    /// A circle, arc or ellipse in a plane seen edge-on from above, which has
+    /// no shape there.
+    EdgeOn,
 }
 
-/// A spline from its control frame, checked as a file's would be.
-fn spline(
-    degree: u32,
-    control_points: &[[f64; 2]],
-    knots: &[f64],
-    weights: &[f64],
-    (closed, periodic): (bool, bool),
-    (knot_tolerance, control_point_tolerance): (f64, f64),
-) -> Result<Spline, Refused> {
-    if control_points.len() > MAX_FILE_SPLINE_POINTS {
-        return Err(Refused::Spline);
+/// The entity for a plan view, or why a tilted shape has none.
+fn plan(view: extrusion::Plan) -> Result<Entity, Refused> {
+    match view {
+        extrusion::Plan::Shape(entity) => Ok(entity),
+        extrusion::Plan::EdgeOn => Err(Refused::EdgeOn),
+        extrusion::Plan::Invalid => Err(Refused::Ellipse),
     }
-    let spline = Spline {
-        degree: u8::try_from(degree).map_err(|_| Refused::Spline)?,
-        control_points: control_points.iter().map(|&p| point(p)).collect(),
-        knots: knots.to_vec(),
-        // Weights that are all 1 make an ordinary spline.
-        weights: weights.iter().any(|w| *w != 1.0).then(|| weights.to_vec()),
-        closed: closed || periodic,
-        periodic,
-        knot_tolerance,
-        control_point_tolerance,
-        fit: None,
-    };
-    spline.validate().map_err(|_| Refused::Spline)?;
-    Ok(spline)
-}
-
-/// A spline stored by its fit points alone, fitted as AutoCAD does when no
-/// end tangents are given: a cubic, natural at its ends or smooth where it
-/// closes.
-fn fit_spline(shape: &Shape) -> Result<Spline, Refused> {
-    let Shape::FitSpline {
-        degree,
-        points,
-        tolerance,
-        start_tangent,
-        end_tangent,
-        knots,
-        closed,
-    } = shape
-    else {
-        return Err(Refused::FitSpline);
-    };
-    let parameterization = match knots {
-        None | Some(0) => KnotParameterization::Chord,
-        Some(1) => KnotParameterization::SqrtChord,
-        Some(2) => KnotParameterization::Uniform,
-        Some(_) => return Err(Refused::FitSpline),
-    };
-    if *degree != 3 || start_tangent.is_some() || end_tangent.is_some() {
-        return Err(Refused::FitSpline);
-    }
-    if points.len() > MAX_FILE_SPLINE_POINTS {
-        return Err(Refused::Spline);
-    }
-    let through: Vec<Point> = points.iter().map(|&p| point(p)).collect();
-    let made = if *closed {
-        Spline::from_closed_fit_points(through, parameterization)
-    } else {
-        Spline::from_fit_points(through, parameterization)
-    };
-    let mut spline = made.map_err(|_| Refused::Spline)?;
-    if let Some(fit) = spline.fit.as_mut() {
-        fit.tolerance = *tolerance;
-    }
-    Ok(spline)
 }
 
 /// The drawing's object for a shape, or why there is none.
@@ -174,6 +120,31 @@ fn item_with(
             Ellipse::new(point(*center), point(*major_axis), *ratio, *start, *end)
                 .map_err(|_| Refused::Ellipse)?,
         ),
+        Shape::TiltedArc {
+            normal,
+            center,
+            radius,
+            sweep,
+        } => plan(extrusion::plan_of_arc(
+            *normal,
+            *center,
+            *radius,
+            sweep.map(|s| (s[0], s[1])),
+        ))?,
+        Shape::TiltedEllipse {
+            normal,
+            center,
+            major_axis,
+            ratio,
+            start,
+            end,
+        } => plan(extrusion::plan_of_ellipse(
+            *normal,
+            *center,
+            *major_axis,
+            *ratio,
+            Some((*start, *end)),
+        ))?,
         Shape::Spline {
             degree,
             control_points,
@@ -426,6 +397,39 @@ pub(super) fn to_document(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn entity_of(shape: &Shape) -> Result<Entity, Refused> {
+        match item(shape, &Styles::default())? {
+            Item::Entity(entity) => Ok(entity),
+            _ => panic!("an entity"),
+        }
+    }
+
+    #[test]
+    fn a_tilted_circle_becomes_its_plan_view_ellipse() {
+        let tilt = std::f64::consts::FRAC_1_SQRT_2;
+        let shape = Shape::TiltedArc {
+            normal: [0.0, -tilt, tilt],
+            center: [0.0; 3],
+            radius: 10.0,
+            sweep: None,
+        };
+        let Ok(Entity::Ellipse(e)) = entity_of(&shape) else {
+            panic!("an ellipse");
+        };
+        assert!((e.radius_ratio - tilt).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_plane_seen_edge_on_is_refused() {
+        let shape = Shape::TiltedArc {
+            normal: [0.0, 1.0, 0.0],
+            center: [0.0; 3],
+            radius: 1.0,
+            sweep: None,
+        };
+        assert!(matches!(entity_of(&shape), Err(Refused::EdgeOn)));
+    }
 
     fn frame(knots: Vec<f64>, weights: Vec<f64>) -> Shape {
         Shape::Spline {

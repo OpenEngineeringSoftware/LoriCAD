@@ -1,8 +1,9 @@
 //! The drawing's layouts. They are replaced as a list (`set_layouts`), which
-//! is what one undo step swaps; the helpers here only read and allocate.
+//! is what one undo step swaps; the helpers here only read and allocate. A
+//! layout's viewports are objects of its sheet (`viewports.rs`).
 
 use crate::document::after;
-use crate::layout::{Layout, LayoutId, Viewport, ViewportId};
+use crate::layout::{Layout, LayoutId, Viewport};
 use crate::{Document, Point};
 
 /// Gap between the edge of a new sheet and its first viewport, in millimetres.
@@ -18,14 +19,11 @@ impl Document {
         self.layouts.iter().find(|l| l.id == id)
     }
 
-    /// Replace every layout, keeping the id counters ahead of the new ones.
+    /// Replace every layout, keeping the id counter ahead of the new ones.
     /// Returns the old list.
     pub fn set_layouts(&mut self, layouts: Vec<Layout>) -> Vec<Layout> {
         for layout in &layouts {
             self.next_layout_id = self.next_layout_id.max(after(layout.id.0));
-            for vp in &layout.viewports {
-                self.next_viewport_id = self.next_viewport_id.max(after(vp.id.0));
-            }
         }
         std::mem::replace(&mut self.layouts, layouts)
     }
@@ -46,61 +44,73 @@ impl Document {
         id
     }
 
-    pub fn allocate_viewport_id(&mut self) -> ViewportId {
-        let id = ViewportId(self.next_viewport_id);
-        self.next_viewport_id = after(self.next_viewport_id);
-        id
+    /// The next layout id that would be handed out.
+    pub fn next_layout_id(&self) -> u64 {
+        self.next_layout_id
     }
 
-    /// The next layout and viewport ids that would be handed out.
-    pub fn next_layout_ids(&self) -> (u64, u64) {
-        (self.next_layout_id, self.next_viewport_id)
-    }
-
-    /// Raise the layout counters so ids of deleted layouts are never reused.
-    pub fn reserve_layout_ids(&mut self, next_layout: u64, next_viewport: u64) {
+    /// Raise the layout counter so ids of deleted layouts are never reused.
+    pub fn reserve_layout_id(&mut self, next_layout: u64) {
         self.next_layout_id = self.next_layout_id.max(next_layout);
-        self.next_viewport_id = self.next_viewport_id.max(next_viewport);
     }
 
-    /// A new sheet with one viewport framing the drawing, numbered from the
-    /// counters. Nothing is changed until `set_layouts` is given the result.
-    pub fn new_layout(&self, name: impl Into<String>, width: f64, height: f64) -> Layout {
-        let (layout, viewport) = self.next_layout_ids();
+    /// A new sheet, numbered from the counter, and a viewport framing the
+    /// drawing on it. Nothing is changed until `set_layouts` is given the
+    /// sheet and the viewport is added to it as an object.
+    pub fn new_layout(
+        &self,
+        name: impl Into<String>,
+        width: f64,
+        height: f64,
+    ) -> (Layout, Viewport) {
         let (w, h) = (
             (width - 2.0 * SHEET_MARGIN).max(1.0),
             (height - 2.0 * SHEET_MARGIN).max(1.0),
         );
-        Layout {
-            id: LayoutId(layout),
+        let layout = Layout {
+            id: LayoutId(self.next_layout_id),
             name: name.into(),
             width,
             height,
             plot: crate::PlotSettings::for_layout(width, height),
-            viewports: vec![Viewport::framing(
-                ViewportId(viewport),
-                Point::new(width / 2.0, height / 2.0),
-                w,
-                h,
-                self.model_bounds(),
-            )],
             paper_frozen: Vec::new(),
-        }
+        };
+        let viewport = Viewport::framing(
+            Point::new(width / 2.0, height / 2.0),
+            w,
+            h,
+            self.model_bounds(),
+        );
+        (layout, viewport)
     }
 
-    /// A copy of a layout under a new name, with fresh layout and viewport ids.
+    /// A new sheet with a viewport framing the drawing, added at the end of
+    /// the tabs at once (no undo step): for files being built and tests.
+    pub fn add_new_layout(
+        &mut self,
+        name: impl Into<String>,
+        width: f64,
+        height: f64,
+    ) -> (LayoutId, crate::ViewportId) {
+        let (layout, viewport) = self.new_layout(name, width, height);
+        let id = layout.id;
+        let mut layouts = self.layouts.clone();
+        layouts.push(layout);
+        self.set_layouts(layouts);
+        (id, self.push_viewport(id, viewport))
+    }
+
+    /// A copy of a layout's sheet under a new name and a fresh id. What is
+    /// drawn on it, viewports included, is `copied_sheet_objects`.
     pub fn copied_layout(&self, source: LayoutId, name: impl Into<String>) -> Option<Layout> {
-        let (layout, viewport) = self.next_layout_ids();
         let mut copy = self.layout(source)?.clone();
-        copy.id = LayoutId(layout);
+        copy.id = LayoutId(self.next_layout_id);
         copy.name = name.into();
-        for (i, vp) in copy.viewports.iter_mut().enumerate() {
-            vp.id = ViewportId(viewport + i as u64);
-        }
         Some(copy)
     }
 
-    /// What is drawn on a layout's sheet, as copies ready for another sheet.
+    /// What is drawn on a layout's sheet, viewports included, as copies
+    /// ready for another sheet.
     pub fn copied_sheet_objects(
         &self,
         layout: LayoutId,
@@ -131,35 +141,12 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::Viewport;
-    use crate::Point;
-
-    fn layout(doc: &mut Document, name: &str) -> Layout {
-        let vp = doc.allocate_viewport_id();
-        Layout {
-            id: doc.allocate_layout_id(),
-            name: name.into(),
-            width: 297.0,
-            height: 210.0,
-            plot: crate::PlotSettings::for_layout(297.0, 210.0),
-            viewports: vec![Viewport::framing(
-                vp,
-                Point::new(148.0, 105.0),
-                250.0,
-                170.0,
-                None,
-            )],
-            paper_frozen: Vec::new(),
-        }
-    }
 
     #[test]
     fn layout_names_are_unique_ignoring_case() {
         let mut doc = Document::default();
         assert_eq!(doc.unused_layout_name(), "Layout1");
-        let a = layout(&mut doc, "Layout1");
-        let id = a.id;
-        doc.set_layouts(vec![a]);
+        let (id, _) = doc.add_new_layout("Layout1", 297.0, 210.0);
         assert!(doc.layout_name_taken("LAYOUT1", None));
         assert!(!doc.layout_name_taken("layout1", Some(id)));
         assert_eq!(doc.unused_layout_name(), "Layout2");
@@ -168,26 +155,34 @@ mod tests {
     #[test]
     fn new_and_copied_layouts_take_fresh_ids_and_stay_valid() {
         let mut doc = Document::default();
-        let first = doc.new_layout("Layout1", 297.0, 210.0);
-        assert_eq!(
-            first.viewports[0].paper_bounds().min,
-            Point::new(10.0, 10.0)
-        );
-        doc.set_layouts(vec![first.clone()]);
-        let copy = doc.copied_layout(first.id, "Layout2").unwrap();
-        assert_ne!(copy.id, first.id);
-        assert_ne!(copy.viewports[0].id, first.viewports[0].id);
-        assert_eq!(copy.viewports[0].scale, first.viewports[0].scale);
-        doc.set_layouts(vec![first, copy]);
+        let (first, vp) = doc.add_new_layout("Layout1", 297.0, 210.0);
+        let viewport = doc.viewport(vp).unwrap().clone();
+        assert_eq!(viewport.paper_bounds().min, Point::new(10.0, 10.0));
+        let copy = doc.copied_layout(first, "Layout2").unwrap();
+        assert_ne!(copy.id, first);
+        let copies = doc.copied_sheet_objects(first);
+        assert_eq!(copies.len(), 1, "the viewport is drawn on the sheet");
+        let mut layouts = doc.layouts().to_vec();
+        let copy_id = copy.id;
+        layouts.push(copy);
+        doc.set_layouts(layouts);
+        for (entity, attrs) in copies {
+            let id = doc.allocate_id();
+            doc.push(crate::Object::new(id, entity, attrs, Some(copy_id)));
+        }
+        let copied = doc.viewports(copy_id);
+        assert_eq!(copied.len(), 1);
+        assert_ne!(copied[0].0, vp);
+        assert_eq!(copied[0].1, &viewport);
         assert_eq!(doc.validate(), Ok(()));
         assert!(doc.copied_layout(LayoutId(99), "x").is_none());
     }
 
     #[test]
-    fn set_layouts_swaps_and_keeps_counters_ahead() {
+    fn set_layouts_swaps_and_keeps_the_counter_ahead() {
         let mut doc = Document::default();
-        let a = layout(&mut doc, "A");
-        let (lid, vid) = (a.id, a.viewports[0].id);
+        let (a, _) = doc.new_layout("A", 297.0, 210.0);
+        let lid = a.id;
         assert!(doc.set_layouts(vec![a.clone()]).is_empty());
         assert_eq!(doc.layout(lid), Some(&a));
         assert_eq!(doc.set_layouts(Vec::new()), vec![a]);
@@ -195,6 +190,5 @@ mod tests {
             doc.allocate_layout_id() > lid,
             "ids of removed layouts stay retired"
         );
-        assert!(doc.allocate_viewport_id() > vid);
     }
 }

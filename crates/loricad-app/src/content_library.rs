@@ -102,11 +102,17 @@ impl LibraryHandle {
 impl crate::state::AppState {
     /// Use the folders `settings` names (or their defaults) for templates and
     /// the block library.
-    /// Asks for a drawing file and offers its blocks to the Content Manager
-    /// for import. The file is read here, before the window is shown, so a
-    /// big DWG holds the app for as long as opening it would.
+    /// Asks for a drawing or block file and offers it to the Content
+    /// Manager for import: the blocks it holds, or the file as one block. The
+    /// file is read here, before the window is shown, so a big DWG holds the
+    /// app for as long as opening it would.
     pub(crate) fn pick_blocks_to_import(&mut self) {
-        let Some(path) = self.picker.open(None) else {
+        const FILES: crate::picker::Filter = (
+            "Drawings and block files",
+            loricad_content::lcblock::IMPORT_EXTENSIONS,
+        );
+        let title = rust_i18n::t!("Import blocks");
+        let Some(path) = self.picker.open_file(&title, None, FILES) else {
             return;
         };
         let file = path
@@ -114,9 +120,16 @@ impl crate::state::AppState {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let content = &mut self.command_dialogs.content;
-        match loricad_files::load(&path) {
-            Ok(loaded) => content.start_import(&file, loaded.document, loaded.warnings),
-            Err(error) => content.say(format!("Could not read {file}: {error}")),
+        match loricad_content::lcblock::read_for_import(&path) {
+            Ok(read) => content.start_import(&file, read),
+            Err(error) => content.say(
+                rust_i18n::t!(
+                    "Could not read %{file}: %{error}",
+                    file = file,
+                    error = error.to_string()
+                )
+                .into_owned(),
+            ),
         }
     }
 
@@ -137,7 +150,14 @@ impl crate::state::AppState {
             // A .pat file written on Windows may not be UTF-8: its
             // descriptions are what could be lost, never the numbers.
             Ok(bytes) => content.start_pattern_import(&file, &String::from_utf8_lossy(&bytes)),
-            Err(error) => content.say(format!("Could not read {file}: {error}")),
+            Err(error) => content.say(
+                rust_i18n::t!(
+                    "Could not read %{file}: %{error}",
+                    file = file,
+                    error = error.to_string()
+                )
+                .into_owned(),
+            ),
         }
     }
 

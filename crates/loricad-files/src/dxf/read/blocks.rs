@@ -364,12 +364,25 @@ impl Importer {
             Some(m) => (m.definition.clone(), m.values.clone()),
             None => (key, Vec::new()),
         };
+        // The insertion point, scale and rotation are in the reference's own
+        // plane (its extrusion). Down, that plane is the drawing's mirrored in
+        // X: the point's X, the rotation and the X scale change sign.
+        let Some(normal) = Self::extrusion(record) else {
+            self.damaged += 1;
+            return;
+        };
+        let Some(mirrored) = loricad_core::extrusion::mirrored(normal) else {
+            self.skip("INSERT (in a tilted plane)");
+            return;
+        };
+        let side = if mirrored { -1.0 } else { 1.0 };
+        let insertion = Point::new(side * insertion.x, insertion.y);
         let insert = PendingInsert {
             block,
             insertion,
-            scale_x: record.number(41).unwrap_or(1.0),
+            scale_x: side * record.number(41).unwrap_or(1.0),
             scale_y: record.number(42).unwrap_or(1.0),
-            rotation: record.number(50).unwrap_or(0.0).to_radians(),
+            rotation: side * record.number(50).unwrap_or(0.0).to_radians(),
             attributes,
             dynamic,
             is_xref,
@@ -560,6 +573,39 @@ mod tests {
 
     fn insert_of(name: &str) -> Vec<(i32, &str)> {
         vec![(0, "INSERT"), (8, "0"), (2, name), (10, "5"), (20, "6")]
+    }
+
+    #[test]
+    fn a_reference_with_a_downward_extrusion_is_mirrored_in_x() {
+        let mut refs = insert_of("B");
+        refs.extend([(50, "30"), (210, "0"), (220, "0"), (230, "-1")]);
+        let loaded = read(&dxf(&block("B", "0", &LINE), &refs)).unwrap();
+        let Entity::Insert(i) = &loaded.document.objects()[0].entity else {
+            panic!("not a block reference");
+        };
+        assert_eq!(i.insertion, Point::new(-5.0, 6.0));
+        assert!(
+            (i.rotation + 30f64.to_radians()).abs() < 1e-9,
+            "{}",
+            i.rotation
+        );
+        assert_eq!((i.scale_x, i.scale_y), (-1.0, 1.0));
+    }
+
+    #[test]
+    fn a_reference_in_a_tilted_plane_is_skipped_and_said_so() {
+        let mut refs = insert_of("B");
+        refs.extend([(210, "1"), (220, "0"), (230, "0")]);
+        let loaded = read(&dxf(&block("B", "0", &LINE), &refs)).unwrap();
+        assert!(loaded.document.objects().is_empty());
+        assert!(
+            loaded
+                .warnings
+                .iter()
+                .any(|w| w.contains("INSERT (in a tilted plane)")),
+            "{:?}",
+            loaded.warnings
+        );
     }
 
     #[test]

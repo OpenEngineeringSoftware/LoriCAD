@@ -13,6 +13,7 @@ use loricad_core::{Bounds, LayoutId, Viewport, ViewportId};
 
 use super::*;
 
+mod order;
 mod window;
 pub(super) use window::Window;
 
@@ -44,9 +45,6 @@ impl Space {
     }
 }
 
-/// Click distance from a viewport border, in screen points.
-const BORDER_PICK_PX: f64 = 6.0;
-
 /// What a layout frame's input asks the app to do.
 #[derive(Default)]
 pub(super) struct LayoutInput {
@@ -54,8 +52,6 @@ pub(super) struct LayoutInput {
     pub viewport_edit: Option<Viewport>,
     pub enter_viewport: Option<ViewportId>,
     pub leave_viewport: bool,
-    /// The click was on a viewport's border (it picked or dropped it).
-    pub border_hit: bool,
 }
 
 impl View {
@@ -73,7 +69,6 @@ impl View {
         }
         if space.layout() != self.space.layout() {
             self.sheet_fit = true;
-            self.selected_viewports.clear();
         }
         self.space = space;
         self.camera = match space {
@@ -95,7 +90,8 @@ impl View {
             self.sheet_fit = false;
         }
         self.camera = self.sheet;
-        if let Some(vp) = self.space.viewport().and_then(|v| layout.viewport(v)) {
+        let vp = self.space.viewport();
+        if let Some(vp) = vp.and_then(|v| document.viewport_on(layout.id, v)) {
             self.use_viewport_camera(document, layout.id, vp, rect);
         }
     }
@@ -162,7 +158,7 @@ impl View {
         let mut vp = self
             .space
             .viewport()
-            .and_then(|v| layout.viewport(v))
+            .and_then(|v| document.viewport_on(layout.id, v))
             .cloned();
         let through = self.wheel_through;
         let pointer = ui.input(|i| i.pointer.latest_pos()).filter(|p| {
@@ -306,26 +302,7 @@ impl View {
         let paper = self.sheet.screen_to_world(at, rect);
         match self.space {
             Space::Paper(_) if response.double_clicked() => {
-                out.enter_viewport = document.viewport_at(layout, paper);
-            }
-            Space::Paper(_) if response.clicked_by(PointerButton::Primary) => {
-                let tolerance = BORDER_PICK_PX / self.sheet.zoom;
-                let on_object = crate::hit::pick_here(document, paper, tolerance).is_some();
-                let hit = layout
-                    .viewports
-                    .iter()
-                    .rev()
-                    // A clipped viewport's box is not drawn: its outline,
-                    // an object, is clicked instead.
-                    .filter(|v| document.viewport_outline(layout.id, v).is_none())
-                    .find(|v| !on_object && near_border(&v.paper_bounds(), paper, tolerance))
-                    .map(|v| v.id);
-                out.border_hit = hit.is_some();
-                match (hit, ui.input(|i| i.modifiers.shift)) {
-                    (Some(id), false) => self.pick_viewport(id),
-                    (Some(id), true) => self.unpick_viewport(id),
-                    (None, _) => {}
-                }
+                out.enter_viewport = document.viewport_at(layout.id, paper);
             }
             Space::Viewport(..) if response.double_clicked() => {
                 out.leave_viewport = self.clip.as_ref().is_some_and(|c| !c.contains(at));
@@ -360,8 +337,8 @@ impl View {
         let active = self.space.viewport();
         let live = self.camera;
         let none = BTreeSet::new();
-        for vp in layout.viewports.iter().filter(|v| v.is_valid()) {
-            let is_active = active == Some(vp.id);
+        for (id, vp) in order::viewports_in_paint_order(document, layout.id) {
+            let is_active = active == Some(id);
             let (window, outline) = self.on_screen(document, layout.id, vp, rect);
             let frame = match (is_active, &self.clip) {
                 (true, Some(clip)) => clip.rect,
@@ -380,11 +357,11 @@ impl View {
                     }
                     self.paint_axes(&clipped, rect, style, vp.ccs);
                     let args = (&clipped, rect, style, document);
-                    let slot = Slot::Viewport(vp.id);
+                    let slot = Slot::Viewport(id);
                     self.paint_space(slot, args, None, &vp.frozen, selection, hover);
                 } else {
                     let args = (&clipped, rect, style, document);
-                    let slot = Slot::Viewport(vp.id);
+                    let slot = Slot::Viewport(id);
                     self.paint_space(slot, args, None, &vp.frozen, &none, None);
                 }
                 if let Some(outline) = &outline {
@@ -392,20 +369,15 @@ impl View {
                 }
                 self.camera = live;
             }
-            let selected = self.selected_viewports.contains(&vp.id);
-            let (width, color) = if selected {
-                (2.0_f32, style.selected)
-            } else if is_active {
-                (2.5, style.window)
-            } else if active.is_some() {
-                // Working inside another viewport: these are sheet furniture.
-                (1.0, style.entity.gamma_multiply(0.2))
-            } else {
-                (1.0, style.entity.gamma_multiply(0.6))
-            };
-            let stroke = Stroke::new(width, color);
-            let shape = (frame, outline.as_deref());
-            window::paint_border(painter, shape, stroke, (vp.on, selected || is_active));
+            // Its border is an object of the sheet, drawn with the others;
+            // the one being worked through is marked over it, wider and
+            // edged in the paper's colour so it reads over any object.
+            if is_active {
+                let stroke = Stroke::new(window::ACTIVE_WIDTH, style.window);
+                let shape = (frame, outline.as_deref());
+                let halo = Some(style.background);
+                window::paint_border(painter, shape, stroke, (vp.on, true), halo);
+            }
         }
         // What is drawn on the sheet itself goes over the viewports.
         self.camera = self.sheet;
@@ -420,19 +392,6 @@ impl View {
         self.paint_space(slot, args, Some(layout.id), frozen, selected, hovered);
         self.camera = live;
     }
-}
-
-/// Whether `p` is within `tolerance` of the outline of `b`.
-fn near_border(b: &Bounds, p: Point, tolerance: f64) -> bool {
-    let outer = p.x >= b.min.x - tolerance
-        && p.x <= b.max.x + tolerance
-        && p.y >= b.min.y - tolerance
-        && p.y <= b.max.y + tolerance;
-    let inner = p.x > b.min.x + tolerance
-        && p.x < b.max.x - tolerance
-        && p.y > b.min.y + tolerance
-        && p.y < b.max.y - tolerance;
-    outer && !inner
 }
 
 #[cfg(test)]
@@ -450,7 +409,6 @@ mod tests {
             ..View::default()
         };
         let vp = Viewport {
-            id: ViewportId(1),
             center: Point::new(150.0, 100.0),
             width: 200.0,
             height: 120.0,
@@ -473,20 +431,9 @@ mod tests {
     }
 
     #[test]
-    fn border_hits_are_on_the_outline_not_inside() {
-        let b = Bounds::from_points(Point::new(0.0, 0.0), Point::new(100.0, 50.0));
-        assert!(near_border(&b, Point::new(0.0, 25.0), 2.0));
-        assert!(near_border(&b, Point::new(101.0, 25.0), 2.0));
-        assert!(!near_border(&b, Point::new(50.0, 25.0), 2.0));
-        assert!(!near_border(&b, Point::new(110.0, 25.0), 2.0));
-    }
-
-    #[test]
     fn the_sheet_is_found_on_screen_only_in_a_layout() {
         let mut doc = Document::default();
-        let layout = doc.new_layout("Sheet", 297.0, 210.0);
-        let (id, vp) = (layout.id, layout.viewports[0].id);
-        doc.set_layouts(vec![layout]);
+        let (id, vp) = doc.add_new_layout("Sheet", 297.0, 210.0);
         let rect = Rect::from_min_size(Pos2::new(0.0, 0.0), egui::vec2(800.0, 600.0));
         let mut view = View {
             sheet: Camera {

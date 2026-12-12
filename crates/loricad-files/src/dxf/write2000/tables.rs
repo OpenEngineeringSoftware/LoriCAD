@@ -180,7 +180,7 @@ pub(super) fn write_tables(
         out,
         h,
         "BLOCK_RECORD",
-        super::sheets(document).len()
+        super::sheets(document).0.len()
             + 1
             + ids.dim_blocks.len()
             + ids.table_blocks.len()
@@ -193,7 +193,7 @@ pub(super) fn write_tables(
         out.pair(70, units);
     };
     block_record(out, "*Model_Space", ids.model_record, ids.model_layout, 0);
-    for (i, _) in super::sheets(document).iter().enumerate() {
+    for (i, _) in super::sheets(document).0.iter().enumerate() {
         block_record(out, &block_name(i), ids.records[i], ids.layouts[i], 0);
     }
     // In handle order, so the same drawing always writes the same file.

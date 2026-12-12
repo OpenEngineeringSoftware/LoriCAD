@@ -9,9 +9,7 @@
 //! the drawn polygon included. An outline replaced or deleted is erased with
 //! it, as AutoCAD does. The commands are registered in `vpclip_commands.rs`.
 
-use loricad_commands::{
-    Answer, Cancelled, Editor, Options, Picked, PointOptions, RemoveEntities, SetLayouts,
-};
+use loricad_commands::{Answer, Cancelled, Editor, Options, Picked, PointOptions, RemoveEntities};
 use loricad_core::layout::clip::{closed_outline, OutlineProblem};
 use loricad_core::{Entity, EntityId, LayoutId, Point, Viewport, ViewportId};
 use loricad_ui::key;
@@ -37,7 +35,7 @@ pub(crate) fn vpclip(
         },
     };
     let clipped = ed.read(move |doc| {
-        let vp = doc.layout(layout)?.viewport(viewport)?;
+        let vp = doc.viewport_on(layout, viewport)?;
         Some(vp.clip.is_some())
     })?;
     let Some(clipped) = clipped else {
@@ -118,8 +116,7 @@ pub(crate) fn vpclip_delete(
 
 fn is_clipped(ed: &Editor, layout: LayoutId, viewport: ViewportId) -> Result<bool, Cancelled> {
     ed.read(move |doc| {
-        doc.layout(layout)
-            .and_then(|l| l.viewport(viewport))
+        doc.viewport_on(layout, viewport)
             .is_some_and(|vp| vp.clip.is_some())
     })
 }
@@ -132,8 +129,7 @@ fn ask_viewport(
     clipped: bool,
 ) -> Result<Option<ViewportId>, Cancelled> {
     let any = ed.read(move |doc| {
-        doc.layout(layout)
-            .is_some_and(|l| l.viewports.iter().any(|v| !clipped || v.clip.is_some()))
+        (doc.viewports(layout).iter()).any(|(_, v)| !clipped || v.clip.is_some())
     })?;
     if !any {
         ed.say(if clipped {
@@ -153,7 +149,7 @@ fn ask_viewport(
         let found = ed.read(move |doc| {
             let sheet = doc.layout(layout)?;
             let margin = sheet.width.max(sheet.height) * EDGE_MARGIN;
-            doc.viewport_designated(sheet, at, margin)
+            doc.viewport_designated(layout, at, margin)
         })?;
         match found {
             Some(viewport) if clipped && !is_clipped(ed, layout, viewport)? => {
@@ -217,49 +213,36 @@ fn record(
             }
         };
         let doc = tx.document();
-        let mut layouts = doc.layouts().to_vec();
-        let sheet = layouts
-            .iter_mut()
-            .find(|l| l.id == layout)
-            .ok_or(Cancelled)?;
+        doc.layout(layout).ok_or(Cancelled)?;
+        // The viewport reshaped (or made), and the outline it had.
         let shaped = match viewport {
             Some(id) => {
-                let vp = sheet
-                    .viewports
-                    .iter_mut()
-                    .find(|v| v.id == id)
-                    .ok_or(Cancelled)?;
-                match doc.clipped_viewport(layout, vp, object) {
-                    Ok(new) => {
-                        let old = vp.clip.filter(|old| *old != object);
-                        *vp = new;
-                        Ok(old)
-                    }
-                    Err(problem) => Err(problem),
-                }
+                let vp = doc.viewport_on(layout, id).ok_or(Cancelled)?;
+                doc.clipped_viewport(layout, Some(id), vp, object)
+                    .map(|new| (Some(id), new, vp.clip.filter(|old| *old != object)))
             }
             None => doc.viewport_clip_frame(layout, object, None).map(|frame| {
-                let (_, next) = doc.next_layout_ids();
                 let center = Point::new(
                     (frame.min.x + frame.max.x) / 2.0,
                     (frame.min.y + frame.max.y) / 2.0,
                 );
                 let (width, height) = (frame.max.x - frame.min.x, frame.max.y - frame.min.y);
-                let mut vp =
-                    Viewport::framing(ViewportId(next), center, width, height, doc.model_bounds());
+                let mut vp = Viewport::framing(center, width, height, doc.model_bounds());
                 vp.clip = Some(object);
-                sheet.viewports.push(vp);
-                None
+                (None, vp, None)
             }),
         };
-        let old = match shaped {
-            Ok(old) => old.filter(|id| on_sheet(doc, layout, *id)),
+        let (id, vp, old) = match shaped {
+            Ok((id, vp, old)) => (id, vp, old.filter(|old| on_sheet(doc, layout, *old))),
             // A drawn polygon was checked before; were it refused here, it
             // would stay behind, so nothing is kept.
             Err(_) if drawn => return Err(Cancelled),
             Err(problem) => return Ok(Some(problem)),
         };
-        tx.perform(SetLayouts::new(name, layouts));
+        match id {
+            Some(id) => tx.modify(id, move |_| Entity::Viewport(Box::new(vp))),
+            None => crate::layout_cmd::add_viewport(tx, name, layout, vp),
+        }
         if let Some(old) = old {
             tx.perform(RemoveEntities::new(vec![old]));
         }
@@ -272,17 +255,10 @@ fn record(
 fn unclip(ed: &Editor, layout: LayoutId, viewport: ViewportId) -> Result<(), Cancelled> {
     ed.transaction("VPCLIP", move |tx| {
         let doc = tx.document();
-        let mut layouts = doc.layouts().to_vec();
-        let Some(vp) = layouts
-            .iter_mut()
-            .find(|l| l.id == layout)
-            .and_then(|l| l.viewports.iter_mut().find(|v| v.id == viewport))
-        else {
-            return Err(Cancelled);
-        };
+        let vp = doc.viewport_on(layout, viewport).ok_or(Cancelled)?;
         let old = vp.clip.filter(|id| on_sheet(doc, layout, *id));
-        *vp = doc.unclipped_viewport(layout, vp);
-        tx.perform(SetLayouts::new("VPCLIP", layouts));
+        let vp = doc.unclipped_viewport(layout, viewport, vp);
+        tx.modify(viewport, move |_| Entity::Viewport(Box::new(vp)));
         if let Some(old) = old {
             tx.perform(RemoveEntities::new(vec![old]));
         }
@@ -341,6 +317,22 @@ mod tests {
         state.session().document().layouts()[0].clone()
     }
 
+    /// The sheet's viewports, bottom first.
+    fn viewports(state: &AppState) -> Vec<Viewport> {
+        let doc = state.session().document();
+        let sheet = doc.layouts()[0].id;
+        doc.viewports(sheet)
+            .into_iter()
+            .map(|(_, v)| v.clone())
+            .collect()
+    }
+
+    /// The id of the sheet's first viewport.
+    fn first_id(state: &AppState) -> ViewportId {
+        let doc = state.session().document();
+        doc.viewports(doc.layouts()[0].id)[0].0
+    }
+
     /// Add `entity` on the sheet and return its id.
     fn on_sheet(state: &mut AppState, entity: Entity) -> EntityId {
         state.add_entity(entity);
@@ -390,7 +382,7 @@ mod tests {
         keyword(&mut state, "Object");
         pick(&mut state, round, p(230.0, 100.0));
         assert!(!state.command_running());
-        let made = sheet_of(&state).viewports[1].clone();
+        let made = viewports(&state)[1].clone();
         assert_eq!(made.clip, Some(round));
         assert_eq!(
             (made.center, made.width, made.height),
@@ -400,10 +392,10 @@ mod tests {
         let middle = made.model_to_paper(p(500.0, 250.0));
         assert!((middle.x - 200.0).abs() < 1e-6 && (middle.y - 100.0).abs() < 1e-6);
         state.undo();
-        assert_eq!(sheet_of(&state).viewports.len(), 1);
+        assert_eq!(viewports(&state).len(), 1);
         assert!(exists(&state, round));
         state.redo();
-        assert_eq!(sheet_of(&state).viewports[1].clip, Some(round));
+        assert_eq!(viewports(&state)[1].clip, Some(round));
     }
 
     #[test]
@@ -423,8 +415,9 @@ mod tests {
         state.settle_command();
         assert!(!state.command_running());
         let doc = state.session().document();
-        assert_eq!(doc.len(), before + 1);
-        let outline = doc.objects().last().unwrap();
+        assert_eq!(doc.len(), before + 2, "the outline and the viewport");
+        let polyline = |o: &&loricad_core::Object| matches!(o.entity, Entity::Polyline { .. });
+        let outline = doc.objects().iter().rev().find(polyline).unwrap();
         let Entity::Polyline {
             points,
             closed,
@@ -436,14 +429,14 @@ mod tests {
         };
         assert!(*closed && points.len() == 4);
         assert!(bulges[1].abs() > 0.5, "the second segment is an arc");
-        let made = sheet_of(&state).viewports[1].clone();
+        let made = viewports(&state)[1].clone();
         assert_eq!(made.clip, Some(outline.id));
         // The arc bulges 30 past x = 250.
         assert!((made.width - 130.0).abs() < 0.1, "{}", made.width);
         // One step takes back the outline and the viewport.
         state.undo();
         assert_eq!(state.session().document().len(), before);
-        assert_eq!(sheet_of(&state).viewports.len(), 1);
+        assert_eq!(viewports(&state).len(), 1);
     }
 
     #[test]
@@ -458,7 +451,7 @@ mod tests {
         state.settle_command();
         assert!(said(&state, "An outline needs at least three points."));
         assert!(state.command_running());
-        assert_eq!(sheet_of(&state).viewports.len(), 1);
+        assert_eq!(viewports(&state).len(), 1);
         // Undo and Close too.
         answer_point(&mut state, p(150.0, 20.0));
         answer_point(&mut state, p(250.0, 20.0));
@@ -467,14 +460,14 @@ mod tests {
         answer_point(&mut state, p(200.0, 90.0));
         keyword(&mut state, "Close");
         assert!(!state.command_running());
-        let made = sheet_of(&state).viewports[1].clone();
+        let made = viewports(&state)[1].clone();
         assert!((made.height - 70.0).abs() < 1e-9);
     }
 
     #[test]
     fn vpclip_by_a_click_inside_then_an_object_keeps_the_view() {
         let (mut state, id) = sheet();
-        let before = sheet_of(&state).viewports[0].clone();
+        let before = viewports(&state)[0].clone();
         let round = circle(&mut state, before.center, 40.0);
         start_vpclip(&mut state, id, None);
         answer_point(&mut state, before.center);
@@ -485,22 +478,23 @@ mod tests {
         );
         assert!(!state.command_running());
         assert!(said(&state, "Viewport clipped."));
-        let after = sheet_of(&state).viewports[0].clone();
+        let after = viewports(&state)[0].clone();
         assert_eq!(after.clip, Some(round));
         assert!((after.width - 80.0).abs() < 1e-6);
         let model = p(321.0, 123.0);
         let (a, b) = (before.model_to_paper(model), after.model_to_paper(model));
         assert!((a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9);
         state.undo();
-        assert_eq!(sheet_of(&state).viewports[0], before);
+        assert_eq!(viewports(&state)[0], before);
         state.redo();
-        assert_eq!(sheet_of(&state).viewports[0].clip, Some(round));
+        assert_eq!(viewports(&state)[0].clip, Some(round));
     }
 
     #[test]
     fn vpclip_refuses_an_open_object_and_asks_again() {
         let (mut state, id) = sheet();
-        let vp = sheet_of(&state).viewports[0].clone();
+        let vp = viewports(&state)[0].clone();
+        let vp_id = first_id(&state);
         let line = on_sheet(
             &mut state,
             Entity::Line {
@@ -508,23 +502,24 @@ mod tests {
                 end: p(10.0, 10.0),
             },
         );
-        start_vpclip(&mut state, id, Some(vp.id));
+        start_vpclip(&mut state, id, Some(vp_id));
         pick(&mut state, line, p(5.0, 5.0));
         assert!(said(&state, "Select a closed object"));
         assert!(state.command_running());
-        assert_eq!(sheet_of(&state).viewports[0], vp);
+        assert_eq!(viewports(&state)[0], vp);
         state.cancel_command();
     }
 
     #[test]
     fn a_new_outline_or_delete_erases_the_old_one() {
         let (mut state, id) = sheet();
-        let vp = sheet_of(&state).viewports[0].clone();
+        let vp = viewports(&state)[0].clone();
+        let vp_id = first_id(&state);
         let round = circle(&mut state, vp.center, 40.0);
-        start_vpclip(&mut state, id, Some(vp.id));
+        start_vpclip(&mut state, id, Some(vp_id));
         pick(&mut state, round, p(vp.center.x + 40.0, vp.center.y));
         // Clipped already: Delete is offered, and Enter draws a polygon.
-        start_vpclip(&mut state, id, Some(vp.id));
+        start_vpclip(&mut state, id, Some(vp_id));
         let offered: Vec<String> = state
             .waiting()
             .unwrap()
@@ -541,29 +536,30 @@ mod tests {
         answer_point(&mut state, p(c.x, c.y + 20.0));
         keyword(&mut state, "Close");
         let drawn = state.session().document().objects().last().unwrap().id;
-        assert_eq!(sheet_of(&state).viewports[0].clip, Some(drawn));
+        assert_eq!(viewports(&state)[0].clip, Some(drawn));
         assert!(!exists(&state, round));
         state.undo();
         assert!(exists(&state, round) && !exists(&state, drawn));
-        assert_eq!(sheet_of(&state).viewports[0].clip, Some(round));
+        assert_eq!(viewports(&state)[0].clip, Some(round));
         // Delete: the circle's box, and the circle erased.
-        start_vpclip(&mut state, id, Some(vp.id));
+        start_vpclip(&mut state, id, Some(vp_id));
         keyword(&mut state, "Delete");
-        let flat = sheet_of(&state).viewports[0].clone();
+        let flat = viewports(&state)[0].clone();
         assert_eq!(flat.clip, None);
         assert!((flat.width - 80.0).abs() < 1e-6 && (flat.height - 80.0).abs() < 1e-6);
         assert!(!exists(&state, round));
         assert!(said(&state, "Viewport clipping removed."));
         state.undo();
         assert!(exists(&state, round));
-        assert_eq!(sheet_of(&state).viewports[0].clip, Some(round));
+        assert_eq!(viewports(&state)[0].clip, Some(round));
     }
 
     #[test]
     fn a_viewport_clipped_by_a_drawn_polygon_survives_a_dxf_round_trip() {
         let (mut state, id) = sheet();
-        let vp = sheet_of(&state).viewports[0].clone();
-        start_vpclip(&mut state, id, Some(vp.id));
+        let vp = viewports(&state)[0].clone();
+        let vp_id = first_id(&state);
+        start_vpclip(&mut state, id, Some(vp_id));
         state.answer_enter();
         state.settle_command();
         let c = vp.center;
@@ -576,7 +572,7 @@ mod tests {
         state.answer_enter();
         state.settle_command();
         let doc = state.session().document();
-        let clipped = sheet_of(&state).viewports[0].clone();
+        let clipped = viewports(&state)[0].clone();
         let outline = doc.viewport_outline(id, &clipped).expect("clipped");
         let name = format!("loricad-vpclip-{}.dxf", std::process::id());
         let path = std::env::temp_dir().join(name);
@@ -589,7 +585,7 @@ mod tests {
             .iter()
             .find(|l| l.name == sheet_of(&state).name)
             .unwrap();
-        let back = &sheet.viewports[0];
+        let back = loaded.viewports(sheet.id)[0].1;
         let again = loaded
             .viewport_outline(sheet.id, back)
             .expect("still clipped");
@@ -602,7 +598,7 @@ mod tests {
     #[test]
     fn a_click_away_from_any_viewport_is_asked_again() {
         let (mut state, id) = sheet();
-        let vp = sheet_of(&state).viewports[0].clone();
+        let vp = viewports(&state)[0].clone();
         start_vpclip(&mut state, id, None);
         let far = p(vp.center.x + vp.width, vp.center.y + vp.height);
         answer_point(&mut state, far);
@@ -614,40 +610,42 @@ mod tests {
     #[test]
     fn remove_clipping_asks_for_a_clipped_viewport() {
         let (mut state, id) = sheet();
-        let vp = sheet_of(&state).viewports[0].clone();
+        let vp = viewports(&state)[0].clone();
+        let vp_id = first_id(&state);
         state.start_command("VPCLIP", move |ed| vpclip_delete(ed, id, None));
         state.settle_command();
         assert!(said(&state, "This layout has no clipped viewport."));
         assert!(!state.command_running());
         let round = circle(&mut state, vp.center, 40.0);
-        start_vpclip(&mut state, id, Some(vp.id));
+        start_vpclip(&mut state, id, Some(vp_id));
         pick(&mut state, round, p(vp.center.x + 40.0, vp.center.y));
         state.start_command("VPCLIP", move |ed| vpclip_delete(ed, id, None));
         state.settle_command();
         answer_point(&mut state, vp.center);
         assert!(!state.command_running());
-        assert_eq!(sheet_of(&state).viewports[0].clip, None);
+        assert_eq!(viewports(&state)[0].clip, None);
         assert!(!exists(&state, round));
         assert!(said(&state, "Viewport clipping removed."));
     }
 
     #[test]
-    fn erasing_a_clipped_viewport_or_its_outline_erases_both() {
+    fn erasing_a_clipped_viewport_s_outline_erases_both() {
         let (mut state, id) = sheet();
-        let vp = sheet_of(&state).viewports[0].clone();
+        let vp = viewports(&state)[0].clone();
+        let vp_id = first_id(&state);
         let round = circle(&mut state, vp.center, 40.0);
-        start_vpclip(&mut state, id, Some(vp.id));
+        start_vpclip(&mut state, id, Some(vp_id));
         pick(&mut state, round, p(vp.center.x + 40.0, vp.center.y));
-        // The viewport, picked on the sheet and erased: its outline goes.
-        state.docs[state.active].view.pick_viewport(vp.id);
+        // The outline selected and erased: the viewport goes.
+        state.select_ids(vec![round], false);
         (crate::erase::command().run)(&mut state);
         state.settle_command();
-        assert!(sheet_of(&state).viewports.is_empty());
+        assert!(viewports(&state).is_empty());
         assert!(!exists(&state, round));
         state.undo();
-        assert_eq!(sheet_of(&state).viewports[0].clip, Some(round));
+        assert_eq!(viewports(&state)[0].clip, Some(round));
         assert!(exists(&state, round));
-        // The outline, erased by ERASE: the viewport goes.
+        // The outline, picked at ERASE's prompt: the viewport goes too.
         let registry = crate::commands::build_registry();
         registry.execute("modify.erase", &mut state).unwrap();
         state.settle_command();
@@ -655,9 +653,9 @@ mod tests {
         state.answer_enter();
         state.settle_command();
         assert!(!exists(&state, round));
-        assert!(sheet_of(&state).viewports.is_empty());
+        assert!(viewports(&state).is_empty());
         state.undo();
-        assert_eq!(sheet_of(&state).viewports[0].clip, Some(round));
+        assert_eq!(viewports(&state)[0].clip, Some(round));
     }
 
     #[test]

@@ -1,15 +1,16 @@
-//! Importing blocks from a drawing file: the list of the file's blocks to tick,
-//! the folder they go to, and what to do with a name the library has.
+//! Importing blocks from a drawing or block file into the library, in either
+//! of two ways: the blocks the file holds, ticked one by one (a file used as
+//! a library), or the whole file as one block made of its model space, the
+//! blocks it holds becoming the blocks it nests (as the Blocks palette's
+//! "Insert a block from a file" reads it). The window is `import_window.rs`.
 
-use eframe::egui;
 use loricad_content::blocks_payload::folder;
+use loricad_content::lcblock::{in_unit, BlockFile, FileImport};
 use loricad_content::library::{importable, Candidate, NameTaken};
-use loricad_core::Document;
+use loricad_core::{Document, InsertUnits};
 
-use super::actions::Action;
-use super::{Env, Place, Window};
+use super::{Env, Place, View, Window};
 use crate::content_library::now;
-use loricad_ui::i18n::tr;
 use loricad_ui::key;
 use rust_i18n::t;
 
@@ -47,18 +48,79 @@ impl ImportTaken {
     }
 }
 
-/// A file read, and what the user has ticked of it.
+/// The two ways of importing a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportMode {
+    /// The blocks the file holds, those ticked.
+    Blocks,
+    /// The whole file as one block.
+    Whole,
+}
+
+/// A file read, and what the user has chosen of it.
 pub struct ImportDraft {
-    file: String,
-    document: Document,
-    candidates: Vec<(Candidate, bool)>,
-    /// What the reader could not carry over.
-    warnings: Vec<String>,
-    folder: String,
-    taken: ImportTaken,
+    pub(super) file: String,
+    /// The drawing whose blocks are offered (none for a block file).
+    pub(super) drawing: Option<Document>,
+    pub(super) candidates: Vec<(Candidate, bool)>,
+    /// The file as one block, and what making it could not carry over.
+    pub(super) whole: Option<(BlockFile, Vec<String>)>,
+    /// What reading the file could not carry over.
+    pub(super) warnings: Vec<String>,
+    pub(super) mode: ImportMode,
+    /// The name the whole file is imported under.
+    pub(super) name: String,
+    /// Where the blocks go: a folder named after the file.
+    pub(super) blocks_folder: String,
+    /// Where the whole file goes: the folder the window was showing.
+    pub(super) whole_folder: String,
+    pub(super) taken: ImportTaken,
+    /// The unit the blocks are put in; none keeps the file's.
+    pub(super) unit: Option<InsertUnits>,
+    /// Words that narrow the blocks shown (not what is imported).
+    pub(super) search: String,
+    pub(super) view: View,
 }
 
 impl ImportDraft {
+    /// The folder the chosen way imports into, as typed.
+    pub(super) fn folder_mut(&mut self) -> &mut String {
+        match self.mode {
+            ImportMode::Blocks => &mut self.blocks_folder,
+            ImportMode::Whole => &mut self.whole_folder,
+        }
+    }
+
+    /// The unit the chosen way brings from the file, or none when the
+    /// blocks offered are not all in the same one.
+    pub(super) fn file_unit(&self) -> Option<InsertUnits> {
+        match self.mode {
+            ImportMode::Whole => self
+                .whole
+                .as_ref()
+                .and_then(|(f, _)| f.definition())
+                .map(|d| d.unit),
+            ImportMode::Blocks => {
+                let drawing = self.drawing.as_ref()?;
+                let mut units = self
+                    .candidates
+                    .iter()
+                    .filter_map(|(c, _)| drawing.block(c.id).map(|b| b.unit));
+                let first = units.next()?;
+                units.all(|u| u == first).then_some(first)
+            }
+        }
+    }
+
+    /// What the chosen way could not carry over.
+    pub(super) fn notes(&self) -> Vec<&str> {
+        let mut notes: Vec<&str> = self.warnings.iter().map(String::as_str).collect();
+        if let (ImportMode::Whole, Some((_, made))) = (self.mode, &self.whole) {
+            notes.extend(made.iter().map(String::as_str));
+        }
+        notes
+    }
+
     #[cfg(test)]
     pub(super) fn untick_all(&mut self) {
         self.candidates.iter_mut().for_each(|(_, on)| *on = false);
@@ -66,166 +128,175 @@ impl ImportDraft {
 }
 
 impl Window {
-    /// Starts an import of the blocks of `document`, read from `file`. Says so
-    /// in the status line instead when it has none to offer.
-    pub fn start_import(&mut self, file: &str, document: Document, warnings: Vec<String>) {
-        let candidates: Vec<(Candidate, bool)> = importable(&document)
+    /// Starts an import of what `read` offers, read from `file`. The blocks
+    /// the file holds are offered first when it has any, the whole file
+    /// otherwise. Says so in the status line instead when it offers nothing.
+    pub fn start_import(&mut self, file: &str, read: FileImport) {
+        let candidates: Vec<(Candidate, bool)> = read
+            .drawing
+            .as_ref()
+            .map(importable)
+            .unwrap_or_default()
             .into_iter()
             .map(|c| (c, true))
             .collect();
-        if candidates.is_empty() {
-            self.status = t!("%{file} has no blocks to import.", file = file).into_owned();
-            return;
-        }
+        let mode = match (&read.whole, candidates.is_empty()) {
+            (_, false) => ImportMode::Blocks,
+            (Some(_), true) => ImportMode::Whole,
+            (None, true) => {
+                self.say(
+                    t!(
+                        "%{file} has nothing to import: no objects and no blocks.",
+                        file = file
+                    )
+                    .into_owned(),
+                );
+                return;
+            }
+        };
         let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
-        let folder = folder::check_segment(stem)
+        let blocks_folder = folder::check_segment(stem)
             .map_or_else(|_| t!("Imported").into_owned(), |()| stem.to_owned());
+        let whole_folder = match &self.place {
+            Place::Mine(path) => path.clone(),
+            _ => String::new(),
+        };
+        let name = read
+            .whole
+            .as_ref()
+            .map(|(f, _)| f.name().to_owned())
+            .unwrap_or_default();
+        self.thumbs.forget_import();
         self.import = Some(ImportDraft {
             file: file.to_owned(),
-            document,
+            drawing: read.drawing,
             candidates,
-            warnings,
-            folder,
+            whole: read.whole,
+            warnings: read.warnings,
+            mode,
+            name,
+            blocks_folder,
+            whole_folder,
             taken: ImportTaken::default(),
+            unit: None,
+            search: String::new(),
+            view: View::Grid,
         });
         self.open = true;
     }
 
-    /// The import panel, in place of the contents.
-    pub(super) fn import_panel(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
-        let Some(draft) = &mut self.import else {
-            return;
-        };
-        ui.strong(format!("Import blocks from {}", draft.file));
-        ui.horizontal(|ui| {
-            if ui.small_button(t!("Select all")).clicked() {
-                draft.candidates.iter_mut().for_each(|(_, on)| *on = true);
-            }
-            if ui.small_button(t!("Select none")).clicked() {
-                draft.candidates.iter_mut().for_each(|(_, on)| *on = false);
-            }
-            let ticked = draft.candidates.iter().filter(|(_, on)| *on).count();
-            ui.weak(format!("{ticked} of {} ticked", draft.candidates.len()));
-        });
-        egui::ScrollArea::vertical()
-            .max_height(220.0)
-            .show(ui, |ui| {
-                for (candidate, on) in &mut draft.candidates {
-                    let holds = match candidate.contains {
-                        0 => String::new(),
-                        n => format!(", holds {n} more"),
-                    };
-                    ui.checkbox(
-                        on,
-                        format!("{} ({} objects{holds})", candidate.name, candidate.objects),
-                    );
-                }
-            });
-        ui.separator();
-        let problem = folder::check_path(
-            draft.folder.trim().trim_matches('/'),
-            folder::MAX_LIBRARY_DEPTH,
-        )
-        .err();
-        ui.horizontal(|ui| {
-            ui.label(t!("Into folder"));
-            ui.add(egui::TextEdit::singleline(&mut draft.folder).desired_width(220.0));
-            if let Some(problem) = &problem {
-                ui.colored_label(egui::Color32::LIGHT_RED, problem.to_string());
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label(t!("A name the library has"));
-            egui::ComboBox::from_id_salt("cm_import_taken")
-                .selected_text(tr(draft.taken.label()))
-                .show_ui(ui, |ui| {
-                    for choice in [
-                        ImportTaken::Skip,
-                        ImportTaken::KeepBoth,
-                        ImportTaken::Replace,
-                    ] {
-                        ui.selectable_value(&mut draft.taken, choice, tr(choice.label()));
-                    }
-                });
-        });
-        if !draft.warnings.is_empty() {
-            ui.collapsing(
-                format!("{} notes from reading the file", draft.warnings.len()),
-                |ui| {
-                    for w in &draft.warnings {
-                        ui.weak(w);
-                    }
-                },
-            );
-        }
-        let ticked = draft.candidates.iter().any(|(_, on)| *on);
-        ui.horizontal(|ui| {
-            if ui
-                .add_enabled(ticked && problem.is_none(), egui::Button::new(t!("Import")))
-                .clicked()
-            {
-                actions.push(Action::RunImport);
-            }
-            if ui.button(t!("Cancel")).clicked() {
-                actions.push(Action::CancelImport);
-            }
-        });
-    }
-
-    /// Imports what is ticked. On a failure the draft stays, to try again.
+    /// Imports what was chosen. On a failure the draft stays, to try again.
     pub(super) fn run_import(&mut self, env: &Env) {
-        let Some(draft) = self.import.take() else {
+        let Some(mut draft) = self.import.take() else {
             return;
         };
-        let ids: Vec<_> = draft
-            .candidates
-            .iter()
-            .filter(|(_, on)| *on)
-            .map(|(c, _)| c.id)
-            .collect();
-        if ids.is_empty() {
-            self.status = t!("Tick the blocks to import.").into_owned();
-            self.import = Some(draft);
-            return;
-        }
-        let folder = draft.folder.trim().trim_matches('/').to_owned();
-        let result = env
-            .library
-            .with(|lib| lib.import(&draft.document, &ids, &folder, draft.taken.policy(), now()));
-        match result {
-            Ok(Ok(report)) => {
-                let into = if folder.is_empty() {
-                    t!("My blocks").into_owned()
-                } else {
-                    folder.clone()
-                };
-                let added = report.added.len();
-                let mut said = if added == 1 {
-                    t!("Imported 1 block into %{into}.", into = into).into_owned()
-                } else {
-                    t!(
-                        "Imported %{count} blocks into %{into}.",
-                        count = added,
-                        into = into
-                    )
-                    .into_owned()
-                };
-                if !report.skipped.is_empty() {
-                    let skipped: Vec<String> = report
-                        .skipped
-                        .iter()
-                        .map(|(name, why)| format!("{name} ({why})"))
-                        .collect();
-                    said.push(' ');
-                    said.push_str(&t!("Not imported: %{names}.", names = skipped.join(", ")));
-                }
+        let folder = draft.folder_mut().trim().trim_matches('/').to_owned();
+        let into = if folder.is_empty() {
+            t!("My blocks").into_owned()
+        } else {
+            folder.clone()
+        };
+        let said = match draft.mode {
+            ImportMode::Blocks => import_blocks(&draft, &folder, &into, env),
+            ImportMode::Whole => import_whole(&draft, &folder, &into, env),
+        };
+        match said {
+            Ok(said) => {
                 self.status = said;
                 self.go(Place::Mine(folder));
             }
-            Ok(Err(error)) | Err(error) => {
-                self.status = error.to_string();
+            Err(NotImported(said)) => {
+                self.status = said;
                 self.import = Some(draft);
             }
         }
+    }
+}
+
+/// Why nothing was imported, as said in the status line.
+struct NotImported(String);
+
+fn not_imported(error: impl std::fmt::Display) -> NotImported {
+    NotImported(error.to_string())
+}
+
+/// Imports the ticked blocks; says what was done, or why nothing was.
+fn import_blocks(
+    draft: &ImportDraft,
+    folder: &str,
+    into: &str,
+    env: &Env,
+) -> Result<String, NotImported> {
+    let ids: Vec<_> = draft
+        .candidates
+        .iter()
+        .filter(|(_, on)| *on)
+        .map(|(c, _)| c.id)
+        .collect();
+    let Some(drawing) = draft.drawing.as_ref().filter(|_| !ids.is_empty()) else {
+        return Err(NotImported(t!("Tick the blocks to import.").into_owned()));
+    };
+    let in_unit = match draft.unit {
+        Some(unit) => Some(in_unit(drawing, unit).map_err(not_imported)?),
+        None => None,
+    };
+    let drawing = in_unit.as_ref().unwrap_or(drawing);
+    let policy = draft.taken.policy();
+    let result = env
+        .library
+        .with(|lib| lib.import(drawing, &ids, folder, policy, now()));
+    let report = match result {
+        Ok(Ok(report)) => report,
+        Ok(Err(error)) | Err(error) => return Err(not_imported(error)),
+    };
+    let added = report.added.len();
+    let mut said = if added == 1 {
+        t!("Imported 1 block into %{into}.", into = into).into_owned()
+    } else {
+        t!(
+            "Imported %{count} blocks into %{into}.",
+            count = added,
+            into = into
+        )
+        .into_owned()
+    };
+    if !report.skipped.is_empty() {
+        let skipped: Vec<String> = report
+            .skipped
+            .iter()
+            .map(|(name, why)| format!("{name} ({why})"))
+            .collect();
+        said.push(' ');
+        said.push_str(&t!("Not imported: %{names}.", names = skipped.join(", ")));
+    }
+    Ok(said)
+}
+
+/// Imports the whole file as one block under the name typed.
+fn import_whole(
+    draft: &ImportDraft,
+    folder: &str,
+    into: &str,
+    env: &Env,
+) -> Result<String, NotImported> {
+    let Some((file, _)) = &draft.whole else {
+        return Err(NotImported(
+            t!("The file has nothing in model space.").into_owned(),
+        ));
+    };
+    let mut file = file.clone();
+    file.set_name(draft.name.trim()).map_err(not_imported)?;
+    if let Some(unit) = draft.unit {
+        file.set_unit(unit).map_err(not_imported)?;
+    }
+    let policy = draft.taken.policy();
+    let result = env
+        .library
+        .with(|lib| lib.add_block_file(file, folder, policy, now()));
+    match result {
+        Ok(Ok(name)) => {
+            Ok(t!("Imported %{name} into %{into}.", name = name, into = into).into_owned())
+        }
+        Ok(Err(error)) | Err(error) => Err(not_imported(error)),
     }
 }

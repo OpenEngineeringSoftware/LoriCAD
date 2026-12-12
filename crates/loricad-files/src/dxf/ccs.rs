@@ -219,13 +219,15 @@ mod tests {
     #[test]
     fn r2000_keeps_a_viewports_own_system_too() {
         let mut document = Document::default();
-        let mut layout = document.new_layout("Sheet", 297.0, 210.0);
-        layout.viewports[0].ccs = turned();
+        let (layout, mut vp) = document.new_layout("Sheet", 297.0, 210.0);
+        vp.ccs = turned();
+        let id = layout.id;
         document.set_layouts(vec![layout]);
+        document.push_viewport(id, vp);
         document.set_named_ccs(named());
         let back = round_trip(&document);
-        let layout = &back.layouts()[0];
-        let space = CcsSpace::Viewport(layout.id, layout.viewports[0].id);
+        let layout = back.layouts()[0].id;
+        let space = CcsSpace::Viewport(layout, back.viewports(layout)[0].0);
         assert!(close(back.ccs_of(space), turned()));
         assert!(back.ccs_of(CcsSpace::Model).is_some_and(|c| c.is_world()));
         assert_eq!(back.named_ccs().len(), 1);
@@ -267,13 +269,14 @@ mod tests {
     #[test]
     fn a_turned_viewport_keeps_its_twist_and_view() {
         let mut document = Document::default();
-        let mut layout = document.new_layout("Sheet", 297.0, 210.0);
-        layout.viewports[0].twist = 0.6;
-        layout.viewports[0].view_center = Point::new(40.0, -12.0);
-        let before = layout.viewports[0].clone();
+        let (layout, mut before) = document.new_layout("Sheet", 297.0, 210.0);
+        before.twist = 0.6;
+        before.view_center = Point::new(40.0, -12.0);
+        let id = layout.id;
         document.set_layouts(vec![layout]);
+        document.push_viewport(id, before.clone());
         let back = round_trip(&document);
-        let vp = &back.layouts()[0].viewports[0];
+        let vp = back.viewports(back.layouts()[0].id)[0].1;
         assert!((vp.twist - 0.6).abs() < 1e-9);
         let p = Point::new(55.0, 3.0);
         let (a, b) = (before.model_to_paper(p), vp.model_to_paper(p));

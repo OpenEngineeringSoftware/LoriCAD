@@ -1,5 +1,6 @@
 //! Small controls the window draws itself, so that chosen things are lit in
-//! neutral tones (accent is for the selected block only) and icons are used.
+//! neutral tones (accent is for the selected block and the place shown in
+//! the tree only) and icons are used.
 
 use eframe::egui;
 use loricad_ui::i18n::tr;
@@ -44,8 +45,9 @@ pub fn icon_button(
     response.on_hover_text(tr(tip))
 }
 
-/// A row of the tree: icon, name, and a count at the right. The chosen row is
-/// lit in a neutral tone; `indent` is in points.
+/// A row of the tree: icon, name, and a count at the right. The chosen row's
+/// name is underlined in the accent colour, as a tab is, so it stands apart
+/// from the tabs above, which are lit in a neutral tone.
 pub fn nav_row(
     ui: &mut egui::Ui,
     theme: &Theme,
@@ -60,9 +62,7 @@ pub fn nav_row(
         egui::Sense::click(),
     );
     let c = &theme.colors;
-    if selected {
-        ui.painter().rect_filled(rect, 4.0, c.pressed);
-    } else if response.hovered() {
+    if response.hovered() {
         ui.painter().rect_filled(rect, 4.0, c.hover);
     }
     let ink = if selected { c.text } else { c.text_weak };
@@ -99,6 +99,13 @@ pub fn nav_row(
     };
     let galley = ui.painter().layout_job(job);
     let at = egui::pos2(rect.min.x + 26.0, rect.center().y - galley.size().y / 2.0);
+    if selected {
+        let line = egui::Rect::from_min_max(
+            egui::pos2(at.x, rect.bottom() - 2.0),
+            egui::pos2(at.x + galley.size().x, rect.bottom()),
+        );
+        ui.painter().rect_filled(line, 0.0, c.accent);
+    }
     ui.painter().galley(at, galley, c.text);
     response
 }
@@ -153,4 +160,17 @@ pub fn choice<T: PartialEq + Copy>(
             }
         }
     });
+}
+
+/// A tick in a round badge, centred on `at`: the mark of a ticked item in an
+/// import window (the interface font has no tick character).
+pub(super) fn paint_tick(painter: &egui::Painter, at: egui::Pos2, theme: &Theme) {
+    painter.circle_filled(at, 8.0, theme.colors.accent);
+    let stroke = egui::Stroke::new(2.0_f32, egui::Color32::WHITE);
+    let points = vec![
+        at + egui::vec2(-4.0, 0.0),
+        at + egui::vec2(-1.0, 3.0),
+        at + egui::vec2(4.0, -3.0),
+    ];
+    painter.add(egui::Shape::line(points, stroke));
 }

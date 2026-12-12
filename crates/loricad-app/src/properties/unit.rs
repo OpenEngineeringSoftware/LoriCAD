@@ -21,6 +21,8 @@ pub enum Unit {
     Count,
     /// A plain number with decimals, such as a scale factor.
     Factor,
+    /// A scale written as a ratio, such as 1:50.
+    Ratio,
     /// Yes or no.
     Flag,
     /// A hatch's fill: pattern, solid or gradient.
@@ -47,6 +49,7 @@ impl Unit {
             Unit::Area => format!("{name}\u{b2}"),
             Unit::Count
             | Unit::Factor
+            | Unit::Ratio
             | Unit::Flag
             | Unit::Fill
             | Unit::Style
@@ -76,6 +79,8 @@ impl Field {
             | Field::Columns
             | Field::FitPoints => Unit::Count,
             Field::Closed | Field::Periodic | Field::Rational => Unit::Flag,
+            Field::Locked | Field::Shown | Field::Clipped => Unit::Flag,
+            Field::ViewScale => Unit::Ratio,
             Field::Double | Field::Associative | Field::Dogleg | Field::Frame => Unit::Flag,
             Field::LeaderType => Unit::LeaderType,
             Field::Arrowhead => Unit::Arrowhead,
@@ -97,6 +102,7 @@ pub fn format(units: &Units, unit: Unit, value: f64) -> String {
         Unit::Area => format_area(units, value),
         Unit::Count => format!("{value:.0}"),
         Unit::Factor => format!("{value:.p$}", p = usize::from(units.length_precision)),
+        Unit::Ratio => loricad_core::format_scale(value),
         Unit::Flag if value != 0.0 => t!("Yes").into_owned(),
         Unit::Flag => t!("No").into_owned(),
         Unit::Fill => match value.round() as i64 {
@@ -135,6 +141,7 @@ pub fn parse(units: &Units, unit: Unit, text: &str) -> Option<f64> {
         Unit::Angle => parse_angle(units, text).map(f64::to_degrees),
         Unit::Area => plain(without(&format!("{name}\u{b2}"))),
         Unit::Count | Unit::Factor => plain(text),
+        Unit::Ratio => loricad_core::parse_scale(text),
         // The words shown are also understood in the interface's language.
         _ if unit == Unit::Flag && shown_as(text, "Yes") => Some(1.0),
         _ if unit == Unit::Flag && shown_as(text, "No") => Some(0.0),

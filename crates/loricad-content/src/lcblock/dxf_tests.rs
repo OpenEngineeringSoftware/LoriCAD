@@ -205,6 +205,7 @@ fn a_marker_that_is_not_ours_is_ignored() {
 fn a_file_name_that_cannot_be_a_block_name_is_made_into_one() {
     assert_eq!(name_from_file("Sink"), "Sink");
     assert_eq!(name_from_file("a/b:c"), "a_b_c");
+    assert_eq!(name_from_file("arbres elevation"), "arbres elevation");
     assert_eq!(name_from_file("  "), "Block");
     assert_eq!(name_from_file(""), "Block");
     assert_eq!(name_from_file(&"x".repeat(400)).chars().count(), 255);

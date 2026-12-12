@@ -1,6 +1,7 @@
 //! Linetypes in the Content Manager (issue #324): the stock ones (Built-in)
 //! and the user's, imported from `.lin` files, shown through the shared
-//! `shelf` code. A double-click loads the linetype into the drawing (the app
+//! `shelf` code, and the drawing's own (This drawing), which can be added
+//! to the library. A double-click loads the linetype into the drawing (the app
 //! asks before replacing one of the same name with another pattern); it
 //! does not make it current.
 //!
@@ -9,10 +10,12 @@
 
 use eframe::egui;
 use loricad_core::linetype::{lin, LinetypeDef};
+use loricad_core::Document;
 use loricad_ui::{icons, key};
 use rust_i18n::t;
 
 use super::actions::Action;
+use super::linetype_drawing;
 use super::shelf::{ShelfAction, ShelfKind, ShelfPlace, ShelfState, Words};
 use super::{Place, Request, Window};
 use crate::linetype_ui::paint_sample;
@@ -48,6 +51,16 @@ impl ShelfKind for Linetypes {
         tick: key!("Tick the linetypes to import."),
         imported: key!("Imported %{count} linetypes into %{into}."),
         moved_to_mine: key!("Moved to My linetypes."),
+        drawing: key!("Linetypes of this drawing"),
+        empty_drawing: key!("This drawing has no linetype but Continuous."),
+        built_in_same: key!("The built-in linetype of this name."),
+        built_in_differs: key!("Its pattern differs from the built-in linetype of this name."),
+        library_differs: key!("Its pattern differs from the library's linetype of this name."),
+        built_in_taken: key!("\"%{name}\" is a built-in linetype's name:"),
+        library_taken: key!("The library's \"%{name}\" has another pattern:"),
+        nothing_to_add: key!("\"%{name}\" is the built-in linetype: nothing to add."),
+        added: key!("\"%{name}\" added to My linetypes."),
+        not_in_drawing: key!("This drawing has no linetype \"%{name}\"."),
         icon: icons::FORMAT_LINETYPE,
         id: "cm_linetypes",
     };
@@ -116,6 +129,18 @@ impl ShelfKind for Linetypes {
 
     fn pick_file() -> Request {
         Request::PickLinetypeFile
+    }
+
+    fn of_drawing(doc: &Document) -> Vec<(LinetypeDef, String)> {
+        linetype_drawing::of_drawing(doc)
+    }
+
+    fn same(a: &LinetypeDef, b: &LinetypeDef) -> bool {
+        linetype_drawing::same(a, b)
+    }
+
+    fn not_storable(def: &LinetypeDef) -> Option<String> {
+        linetype_drawing::not_storable(def)
     }
 }
 

@@ -2,7 +2,7 @@
 //! specification's section 4.8): supported, or refused without damage.
 
 use super::testing::*;
-use crate::{Document, DocumentError, GripKind, Layout, Viewport, ViewportId};
+use crate::{Document, DocumentError, GripKind, Layout, Viewport};
 
 fn hatch_entity(h: HatchEntity) -> Entity {
     Entity::Hatch(Box::new(h))
@@ -87,7 +87,6 @@ fn plotted(entity: Entity) -> crate::plot::PlotSheet {
     doc.add(entity);
     let id = doc.allocate_layout_id();
     let viewport = Viewport {
-        id: ViewportId(1),
         center: p(100.0, 100.0),
         width: 100.0,
         height: 100.0,
@@ -106,9 +105,9 @@ fn plotted(entity: Entity) -> crate::plot::PlotSheet {
         width: 297.0,
         height: 210.0,
         plot: crate::PlotSettings::for_layout(297.0, 210.0),
-        viewports: vec![viewport],
         paper_frozen: Vec::new(),
     }]);
+    doc.push_viewport(id, viewport);
     crate::plot::plot_layout(&doc, id).unwrap()
 }
 
@@ -164,8 +163,11 @@ fn a_pattern_too_dense_to_plot_is_an_error_not_a_hang() {
         width: 297.0,
         height: 210.0,
         plot: crate::PlotSettings::for_layout(297.0, 210.0),
-        viewports: vec![Viewport {
-            id: ViewportId(1),
+        paper_frozen: Vec::new(),
+    }]);
+    doc.push_viewport(
+        id,
+        Viewport {
             center: p(100.0, 100.0),
             width: 100.0,
             height: 100.0,
@@ -177,9 +179,8 @@ fn a_pattern_too_dense_to_plot_is_an_error_not_a_hang() {
             ccs: crate::ccs::Ccs::WORLD,
             twist: 0.0,
             clip: None,
-        }],
-        paper_frozen: Vec::new(),
-    }]);
+        },
+    );
     assert_eq!(
         crate::plot::plot_layout(&doc, id),
         Err(crate::plot::PlotError::HatchTooDense)

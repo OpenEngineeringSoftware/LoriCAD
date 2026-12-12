@@ -47,8 +47,10 @@ impl BlockDef {
             name: name.trim().to_owned(),
             base,
             description: String::new(),
+            // A layout viewport belongs to its sheet and stays out of a block.
             entities: objects
                 .into_iter()
+                .filter(|o| !matches!(o.entity, crate::Entity::Viewport(_)))
                 .enumerate()
                 .map(|(i, o)| {
                     BlockEntity::new(BlockObjectId(i as u64), o.entity.clone(), o.attrs.clone())

@@ -286,8 +286,7 @@ mod tests {
     /// its sheet from (100, 100) to (200, 150).
     fn sheet_with_a_line(area: crate::PlotArea) -> (Document, LayoutId) {
         let mut doc = Document::default();
-        let mut layout = doc.new_layout("A4", 297.0, 210.0);
-        layout.viewports.clear();
+        let (mut layout, _) = doc.new_layout("A4", 297.0, 210.0);
         layout.plot.margins_mm = [5.0; 4];
         layout.plot.area = area;
         layout.plot.flags |= crate::plot_settings::flags::PLOT_CENTERED;

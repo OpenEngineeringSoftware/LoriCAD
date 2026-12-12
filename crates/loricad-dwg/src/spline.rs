@@ -17,8 +17,9 @@ use crate::entities::{count, Point3};
 use crate::error::{DwgError, DwgErrorKind};
 use crate::limits::DwgLimits;
 use crate::object::ObjectStreams;
+use crate::report::Degradation;
 use crate::report::{ImportReport, Skipped};
-use crate::shapes::{all_sane, flatten, Shape};
+use crate::shapes::{all_sane, Shape};
 use crate::version::DwgVersion;
 
 /// The knot spacing code for "custom", which means a control frame.
@@ -131,29 +132,21 @@ pub(crate) fn read_spline(
     }
 }
 
-/// The points' common height, or `NonPlanar` when they have none; the size
-/// of their coordinates comes with it, to judge the height against.
-fn height(points: &[Point3]) -> Result<(f64, f64), Skipped> {
+/// Whether any point is off the drawing plane. Seen from above, a B-spline
+/// in any plane is the one whose control points are the original ones without
+/// their heights.
+fn lifted(points: &[Point3]) -> bool {
     let size = points.iter().flatten().fold(1.0f64, |m, v| m.max(v.abs()));
-    let z = points.first().map_or(0.0, |p| p[2]);
-    if points.iter().any(|p| (p[2] - z).abs() > 1e-9 * size) {
-        return Err(Skipped::NonPlanar);
-    }
-    Ok((z, size))
+    points.iter().any(|p| p[2].abs() > 1e-9 * size)
 }
 
 fn flat(points: &[Point3]) -> Vec<[f64; 2]> {
     points.iter().map(|p| [p[0], p[1]]).collect()
 }
 
-/// A tangent in the drawing plane, `None` when none was given (a zero
-/// vector); `NonPlanar` when it leaves the plane.
-fn tangent(v: Point3) -> Result<Option<[f64; 2]>, Skipped> {
-    let length = v[0].hypot(v[1]);
-    if v[2].abs() > 1e-9 * length.max(1.0) {
-        return Err(Skipped::NonPlanar);
-    }
-    Ok((length > 0.0).then_some([v[0], v[1]]))
+/// A tangent seen from above, `None` when none was given (a zero vector).
+fn tangent(v: Point3) -> Option<[f64; 2]> {
+    (v[0].hypot(v[1]) > 0.0).then_some([v[0], v[1]])
 }
 
 /// The flat shape of a spline. Only finiteness, sizes and flatness are
@@ -190,7 +183,7 @@ pub(crate) fn spline(d: &SplineData, report: &mut ImportReport) -> Result<Shape,
     if points.is_empty() || !all_sane(&coordinates) || !scalars.iter().all(|v| v.is_finite()) {
         return Err(Skipped::InvalidGeometry);
     }
-    let (z, size) = height(points)?;
+    let off_plane = lifted(points);
     let shape = match d {
         SplineData::Control {
             degree,
@@ -223,13 +216,15 @@ pub(crate) fn spline(d: &SplineData, report: &mut ImportReport) -> Result<Shape,
             degree: *degree,
             points: flat(points),
             tolerance: *tolerance,
-            start_tangent: tangent(*start_tangent)?,
-            end_tangent: tangent(*end_tangent)?,
+            start_tangent: tangent(*start_tangent),
+            end_tangent: tangent(*end_tangent),
             knots: knots.filter(|k| *k != CUSTOM_KNOTS),
             closed: *closed,
         },
     };
-    flatten(z, size, report);
+    if off_plane {
+        report.degrade(Degradation::ElevationFlattened);
+    }
     Ok(shape)
 }
 
@@ -376,9 +371,12 @@ mod tests {
             points,
         };
         let uneven = fit([0.0; 3], vec![[0.0, 0.0, 0.0], [1.0, 1.0, 5.0]]);
-        assert_eq!(spline(&uneven, &mut report()), Err(Skipped::NonPlanar));
+        let mut r = report();
+        assert!(spline(&uneven, &mut r).is_ok());
+        assert_eq!(r.degraded.get(&Degradation::ElevationFlattened), Some(&1));
+        // A tangent that rises is seen from above.
         let rising = fit([0.0, 1.0, 1.0], vec![[0.0, 0.0, 0.0], [1.0, 1.0, 0.0]]);
-        assert_eq!(spline(&rising, &mut report()), Err(Skipped::NonPlanar));
+        assert!(spline(&rising, &mut report()).is_ok());
         let nan = fit([0.0; 3], vec![[f64::NAN, 0.0, 0.0], [1.0, 1.0, 0.0]]);
         assert_eq!(spline(&nan, &mut report()), Err(Skipped::InvalidGeometry));
     }

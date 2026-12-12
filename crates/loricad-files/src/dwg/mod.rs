@@ -54,6 +54,7 @@ impl FileFormat for DwgFormat {
             warnings,
             imported: true,
             measurement_corrected: false,
+            flattened: warnings::flattened(&drawing.report),
         })
     }
 

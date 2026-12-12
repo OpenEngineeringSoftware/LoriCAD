@@ -29,7 +29,9 @@ pub(crate) fn of<'a>(ctx: &egui::Context, doc: &'a Doc) -> Vec<&'a Object> {
     let positions = match kept.filter(|(t, h, _)| (*t, *h) == (token, hash)) {
         Some((_, _, positions)) => positions,
         None => {
-            let found = doc.selection.iter().filter_map(|&i| document.position(i));
+            // A clipped viewport's outline shows as its viewport.
+            let ids = crate::viewport_frames::as_shown(document, doc.selection.iter().copied());
+            let found = ids.into_iter().filter_map(|i| document.position(i));
             let positions = Arc::new(found.collect::<Vec<_>>());
             ctx.data_mut(|d| d.insert_temp(id, (token, hash, positions.clone())));
             positions

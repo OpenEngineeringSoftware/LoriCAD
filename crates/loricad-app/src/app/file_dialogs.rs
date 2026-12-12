@@ -170,6 +170,53 @@ impl LoriCADApp {
         }
     }
 
+    /// Exporting a DXF over the file a flattened drawing was imported from.
+    pub(super) fn export_over_dialog(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.state.export_over() else {
+            return;
+        };
+        let name = path
+            .file_name()
+            .unwrap_or(path.as_os_str())
+            .to_string_lossy()
+            .into_owned();
+        let mut open = true;
+        let mut choice = None;
+        widgets::dialog(
+            ctx,
+            &self.theme,
+            &t!("Export over the original?"),
+            &mut open,
+            460.0,
+            |ui| {
+                ui.label(t!(
+                    "\"%{name}\" had objects above, below or tilted off the drawing plane. LoriCAD shows them from above and does not keep their heights, so this export would lose them from the file.",
+                    name = name
+                ));
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if widgets::secondary_button(ui, &self.theme, &t!("Export Anyway"))
+                            .clicked()
+                        {
+                            choice = Some(true);
+                        }
+                        if widgets::primary_button(ui, &self.theme, &t!("Cancel")).clicked() {
+                            choice = Some(false);
+                        }
+                    });
+                });
+            },
+        );
+        if !open {
+            choice = Some(false);
+        }
+        if let Some(choice) = choice {
+            self.state.answer_export_over(choice);
+            ctx.request_repaint();
+        }
+    }
+
     /// Asks what to do with a drawing's unsaved changes: Save, Don't Save or
     /// Cancel. Escape and the close button mean Cancel.
     pub(super) fn confirm_dialog(&mut self, ctx: &egui::Context) {

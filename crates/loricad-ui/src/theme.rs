@@ -115,6 +115,12 @@ impl Colors {
         self.window_bg.lerp_to_gamma(self.surface, 0.55)
     }
 
+    /// The strip under a ribbon panel that holds its name: a touch darker than
+    /// the panel above it, and not as dark as the panel colour of the docks.
+    pub fn ribbon_caption(&self) -> Color32 {
+        self.ribbon_bg.lerp_to_gamma(self.panel_bg, 0.35)
+    }
+
     #[allow(clippy::too_many_arguments)]
     const fn from_tones(
         base: Color32,

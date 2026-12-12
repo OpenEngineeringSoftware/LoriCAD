@@ -218,6 +218,40 @@ fn flyout(
     }
 }
 
+/// Whether `panel` holds a [`Column::Stretch`].
+pub(super) fn stretches(panel: &Panel) -> bool {
+    panel
+        .columns
+        .iter()
+        .any(|c| matches!(c, Column::Stretch { .. }))
+}
+
+/// How wide `panel` is when whole, found by drawing it where it cannot be
+/// seen.
+pub(super) fn measure(
+    ui: &mut Ui,
+    cx: &Ctx,
+    panel: &Panel,
+    id: (usize, usize),
+    state: &RibbonState,
+) -> f32 {
+    let room = Rect::from_min_size(ui.cursor().min, vec2(4000.0, 400.0));
+    let mut hidden = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(("ribbon_measure", panel.title))
+            .max_rect(room)
+            .layout(egui::Layout::left_to_right(egui::Align::Min))
+            .invisible(),
+    );
+    let mut scratch = RibbonState {
+        split_picks: state.split_picks.clone(),
+        ..RibbonState::default()
+    };
+    let cx = Ctx { spare: 0.0, ..*cx };
+    panel_body(&mut hidden, &cx, panel, id, &mut scratch, &mut Vec::new());
+    hidden.min_rect().width() + DIVIDER_W
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

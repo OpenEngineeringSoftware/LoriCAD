@@ -131,6 +131,17 @@ fn display_right(ui: &mut egui::Ui, theme: &Theme, draft: &mut Settings) {
         let label = t!("Dialogs and panels pop out as windows");
         ui.add_enabled(can, egui::Checkbox::new(&mut draft.popout_windows, label))
             .on_hover_text(t!("Dialogs and floating panels open as their own windows, which can be moved to another monitor. Off keeps them inside the main window."));
+        ui.checkbox(
+            &mut draft.ribbon_tabs_centered,
+            t!("Centre the ribbon tabs"),
+        );
+        ui.checkbox(
+            &mut draft.show_quick_access,
+            t!("Show the quick access toolbar"),
+        );
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        ui.checkbox(&mut draft.system_title_bar, t!("Use the system title bar"))
+            .on_hover_text(t!("Keep the title bar of the operating system. Off shows the program's own header, which holds the menu, quick access and window buttons."));
         if !can {
             ui.label(t!("Not available on Wayland: a window of its own would fall behind the main window. They stay inside it."));
         } else if wayland {

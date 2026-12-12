@@ -167,7 +167,7 @@ fn patterns_shown(
         let response = if view == View::Grid {
             let r = tile(ui, theme, &def.name, *on, Picture::Hatch(&seen, true_size));
             if *on {
-                paint_tick(ui.painter(), r.rect.min + egui::vec2(12.0, 12.0), theme);
+                chrome::paint_tick(ui.painter(), r.rect.min + egui::vec2(12.0, 12.0), theme);
             }
             if note.is_empty() {
                 r
@@ -272,19 +272,6 @@ fn settings(ui: &mut egui::Ui, draft: &mut PatternDraft, actions: &mut Vec<Patte
             actions.push(PatternAction::RunImport);
         }
     });
-}
-
-/// A tick in a round badge, centred on `at`: the mark of a ticked pattern
-/// (the interface font has no tick character).
-fn paint_tick(painter: &egui::Painter, at: egui::Pos2, theme: &Theme) {
-    painter.circle_filled(at, 8.0, theme.colors.accent);
-    let stroke = egui::Stroke::new(2.0_f32, egui::Color32::WHITE);
-    let points = vec![
-        at + egui::vec2(-4.0, 0.0),
-        at + egui::vec2(-1.0, 3.0),
-        at + egui::vec2(4.0, -3.0),
-    ];
-    painter.add(egui::Shape::line(points, stroke));
 }
 
 /// The name and description of the pattern last pointed at, so a

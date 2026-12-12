@@ -185,7 +185,7 @@ fn show(
             let header = detached_drag::header(root, theme, panel, &title);
             asked.dock.extend(header.dock.then_some(panel));
             asked.close.extend(header.close.then_some(panel));
-            super::detached_frame::resize_zones(ctx, panel);
+            super::detached_frame::resize_zones(ctx, egui::Id::unique(panel));
             super::detached_frame::border(ctx, theme);
             asked.moved = header.moved.map(|m| (panel, m));
             egui::CentralPanel::default()

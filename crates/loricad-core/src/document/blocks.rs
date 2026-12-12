@@ -289,7 +289,6 @@ impl Document {
             layouts: self.layouts.clone(),
             model_plot: self.model_plot.clone(),
             next_layout_id: self.next_layout_id,
-            next_viewport_id: self.next_viewport_id,
             active_layout: self.active_layout,
             active_frozen: self.active_frozen.clone(),
             hidden_objects: self.hidden_objects.clone(),

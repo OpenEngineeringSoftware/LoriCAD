@@ -91,6 +91,7 @@ impl Entity {
             Entity::MLeader(m) => Entity::MLeader(Box::new(m.translated(dx, dy))),
             Entity::Leader(l) => Entity::Leader(Box::new(l.translated(dx, dy))),
             Entity::Table(t) => Entity::Table(Box::new(t.translated(dx, dy))),
+            Entity::Viewport(v) => Entity::Viewport(Box::new(v.moved_by(dx, dy))),
             Entity::Insert(i) => Entity::Insert(Box::new(i.translated(dx, dy))),
             Entity::AttributeDefinition(d) => {
                 Entity::AttributeDefinition(Box::new(d.translated(dx, dy)))
@@ -161,6 +162,9 @@ impl Entity {
             Entity::MLeader(m) => Entity::MLeader(Box::new(m.rotated(center, angle))),
             Entity::Leader(l) => Entity::Leader(Box::new(l.rotated(center, angle))),
             Entity::Table(t) => Entity::Table(Box::new(t.rotated(center, angle))),
+            Entity::Viewport(v) => {
+                Entity::Viewport(Box::new(v.reshaped(|p| p.rotated(center, angle))))
+            }
             Entity::Insert(i) => Entity::Insert(Box::new(i.rotated(center, angle))),
             Entity::AttributeDefinition(d) => {
                 Entity::AttributeDefinition(Box::new(d.rotated(center, angle)))
@@ -242,6 +246,7 @@ impl Entity {
             Entity::MLeader(m) => Entity::MLeader(Box::new(m.mirrored(a, b))),
             Entity::Leader(l) => Entity::Leader(Box::new(l.mirrored(a, b))),
             Entity::Table(t) => Entity::Table(Box::new(t.mirrored(a, b))),
+            Entity::Viewport(v) => Entity::Viewport(Box::new(v.reshaped(|p| p.mirrored(a, b)))),
             Entity::Insert(i) => Entity::Insert(Box::new(i.mirrored(a, b))),
             Entity::AttributeDefinition(d) => {
                 Entity::AttributeDefinition(Box::new(d.mirrored(a, b)))
@@ -361,6 +366,9 @@ impl Entity {
             Entity::MLeader(m) => Entity::MLeader(Box::new(m.scaled(base, factor))),
             Entity::Leader(l) => Entity::Leader(Box::new(l.scaled(base, factor))),
             Entity::Table(t) => Entity::Table(Box::new(t.scaled(base, factor))),
+            Entity::Viewport(v) => {
+                Entity::Viewport(Box::new(v.reshaped(|p| p.scaled(base, factor))))
+            }
             Entity::Insert(i) => Entity::Insert(Box::new(i.scaled(base, factor))),
             Entity::AttributeDefinition(d) => {
                 Entity::AttributeDefinition(Box::new(d.scaled(base, factor)))

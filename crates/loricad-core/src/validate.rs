@@ -322,17 +322,18 @@ impl Document {
     }
 
     fn validate_layouts(&self) -> Result<(), DocumentError> {
-        let orphan = self
-            .objects()
-            .iter()
-            .find(|o| o.layout.is_some_and(|l| self.layout(l).is_none()));
+        let orphan = self.objects().iter().find(|o| match o.layout {
+            Some(l) => self.layout(l).is_none(),
+            // Only a sheet holds a viewport.
+            None => matches!(o.entity, crate::Entity::Viewport(_)),
+        });
         if let Some(object) = orphan {
             return Err(DocumentError::MissingLayoutOf(object.id));
         }
         if !self.model_plot().is_valid() {
             return Err(DocumentError::BadLayout("Model".to_owned()));
         }
-        let (next_layout, next_viewport) = self.next_layout_ids();
+        let next_layout = self.next_layout_id();
         let mut ids = HashSet::new();
         let mut names = HashSet::new();
         for layout in self.layouts() {
@@ -340,9 +341,7 @@ impl Document {
             if !unique || layout.name.trim().is_empty() || !layout.is_valid() {
                 return Err(DocumentError::BadLayout(layout.name.clone()));
             }
-            let behind = layout.id.0 >= next_layout
-                || layout.viewports.iter().any(|v| v.id.0 >= next_viewport);
-            if behind {
+            if layout.id.0 >= next_layout {
                 return Err(DocumentError::CounterBehind);
             }
         }

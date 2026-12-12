@@ -10,9 +10,9 @@ use loricad_ui::{document_tabs, DocumentTabEvent};
 use rust_i18n::t;
 
 use super::command_source::Source;
+use super::title_bar::{menu_button, quick_access};
 use super::update_notice::update_notice;
-use super::{LoriCADApp, QUICK_ACCESS};
-use crate::state::AppState;
+use super::LoriCADApp;
 
 const READOUT_WIDTH: f32 = 165.0;
 
@@ -76,6 +76,12 @@ impl LoriCADApp {
         let mut quick = None;
         let mut badge = None;
         let mut go_home = false;
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        let mut close_window = false;
+        let custom = self.custom_title_bar();
+        let caption = self.window_caption();
+        let show_quick = self.state.settings.show_quick_access;
+        self.ribbon_state.tabs_centered = self.state.settings.ribbon_tabs_centered;
         let update_view = self.updates.view(
             self.state.settings.update_checks,
             crate::updates::now_secs(),
@@ -89,19 +95,43 @@ impl LoriCADApp {
                     dock: &self.dock,
                     detached: &self.detached,
                 };
-                let out = self.ribbon.show_with(
-                    ui,
-                    &self.theme,
-                    &mut self.ribbon_state,
-                    &source,
-                    (
-                        &mut |ui| {
-                            badge = Some(menu_button(ui));
-                            quick = quick_access(ui, &self.theme, &self.registry, &self.state);
-                        },
-                        &mut |ui| go_home = update_notice(ui, &self.theme, &update_view),
-                    ),
-                );
+                let out = if custom {
+                    let head = super::title_bar::custom_header(
+                        ui,
+                        ctx,
+                        &self.theme,
+                        (&self.registry, &self.state),
+                        &update_view,
+                        &caption,
+                        show_quick,
+                    );
+                    (badge, quick, go_home) = (head.badge, head.quick, head.go_home);
+                    #[cfg(any(target_os = "windows", target_os = "linux"))]
+                    {
+                        close_window = head.close;
+                    }
+                    self.ribbon
+                        .show(ui, &self.theme, &mut self.ribbon_state, &source)
+                } else {
+                    self.ribbon.show_with(
+                        ui,
+                        &self.theme,
+                        &mut self.ribbon_state,
+                        &source,
+                        (
+                            &mut |ui| {
+                                badge = Some(menu_button(ui));
+                                if show_quick {
+                                    quick =
+                                        quick_access(ui, &self.theme, &self.registry, &self.state);
+                                    // Between the icons and the tabs that follow.
+                                    ui.separator();
+                                }
+                            },
+                            &mut |ui| go_home = update_notice(ui, &self.theme, &update_view),
+                        ),
+                    )
+                };
                 clicked = out.clicked;
                 let slots = &out.slots;
                 let inline = crate::ribbon_slots::show(ui, &self.theme, &self.state, slots, None);
@@ -109,6 +139,11 @@ impl LoriCADApp {
                 let flown = crate::ribbon_slots::show(ui, &self.theme, &self.state, slots, layer);
                 edit = flown.or(inline);
             });
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        if close_window {
+            self.state.quit.exit_requested = true;
+            ctx.request_repaint();
+        }
         match edit {
             Some(crate::ribbon_slots::SlotEdit::Command(id)) => self.run(id),
             Some(edit) => self.state.apply_slot_edit(edit),
@@ -312,64 +347,9 @@ impl LoriCADApp {
             },
         );
     }
-
-    /// "name* - LoriCAD", following the active drawing; a debug build or
-    /// beta says so (`LoriCAD Dev`).
-    pub(super) fn update_window_title(&mut self, ctx: &egui::Context) {
-        let app = crate::profile::name();
-        let title = if self.state.home {
-            format!("{} - {app}", t!("Home"))
-        } else {
-            format!("{} - {app}", self.state.docs[self.state.active].tab_title())
-        };
-        if title != self.window_title {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
-            self.window_title = title;
-        }
-    }
 }
 
 /// "1 object", "12 objects" in the status bar.
-/// The app's badge, which opens the file menu: where it is, and whether
-/// it was pressed.
-fn menu_button(ui: &mut egui::Ui) -> (egui::Rect, bool) {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::click());
-    if response.hovered() {
-        let hover = ui.visuals().widgets.hovered.weak_bg_fill;
-        ui.painter().rect_filled(rect, 4.0, hover);
-    }
-    super::badge::paint(ui.painter(), rect.shrink(3.0), ui.visuals().dark_mode);
-    ui.separator();
-    (rect, response.clicked())
-}
-
-/// The quick access toolbar; the command of the icon clicked.
-fn quick_access(
-    ui: &mut egui::Ui,
-    theme: &loricad_ui::Theme,
-    registry: &loricad_commands::Registry<AppState>,
-    state: &AppState,
-) -> Option<&'static str> {
-    let mut clicked = None;
-    for (icon, id) in QUICK_ACCESS {
-        let enabled = registry.is_enabled(id, state);
-        let tip = match registry.get(id) {
-            Some(c) => match c.shortcut {
-                Some(s) => format!("{} ({s})", c.label),
-                None => c.label.to_owned(),
-            },
-            None => (*id).to_owned(),
-        };
-        let response = ui
-            .add_enabled_ui(enabled, |ui| widgets::icon_button(ui, theme, *icon, &tip))
-            .inner;
-        if response.clicked() {
-            clicked = Some(*id);
-        }
-    }
-    clicked
-}
-
 fn object_count_text(count: usize) -> String {
     if count == 1 {
         t!("1 object").into_owned()

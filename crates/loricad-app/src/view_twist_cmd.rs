@@ -23,7 +23,7 @@ fn refusal(doc: &Document) -> Option<&'static str> {
         ));
     }
     let (layout, viewport) = doc.active_viewport()?;
-    let locked = doc.layout(layout)?.viewport(viewport)?.locked;
+    let locked = doc.viewport_on(layout, viewport)?.locked;
     locked.then_some(key!("This viewport is locked; unlock it to turn its view."))
 }
 

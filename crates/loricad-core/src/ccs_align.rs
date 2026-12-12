@@ -119,6 +119,7 @@ pub fn aligned_to(entity: &Entity, pick: Point, current: Ccs) -> Option<Ccs> {
         | Entity::MLeader(_)
         | Entity::Leader(_)
         | Entity::Table(_)
+        | Entity::Viewport(_)
         | Entity::Image(_) => None,
     }
 }

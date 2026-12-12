@@ -3,7 +3,7 @@
 //! window that results, and which viewport a click designates.
 
 use super::{bounds_of, closed_outline, TOLERANCE_MM};
-use crate::layout::{Layout, LayoutId, Viewport, ViewportId};
+use crate::layout::{LayoutId, Viewport, ViewportId};
 use crate::{Bounds, Document, Entity, EntityId, Point};
 
 /// Why an object cannot clip a viewport.
@@ -44,11 +44,9 @@ impl Document {
         if found.layout != Some(layout) {
             return Err(OutlineProblem::NotOnSheet);
         }
-        let in_use = self.layouts().iter().any(|l| {
-            l.viewports
-                .iter()
-                .any(|v| v.clip == Some(object) && !(l.id == layout && Some(v.id) == viewport))
-        });
+        let in_use = self
+            .all_viewports()
+            .any(|(_, id, v)| v.clip == Some(object) && Some(id) != viewport);
         if in_use {
             return Err(OutlineProblem::InUse);
         }
@@ -68,15 +66,17 @@ impl Document {
         }
     }
 
-    /// `viewport` of `layout` clipped by `object`: its window becomes the
-    /// object's box and model space stays where it is on the sheet.
+    /// `viewport` (the viewport `id` of `layout`, or a new one) clipped by
+    /// `object`: its window becomes the object's box and model space stays
+    /// where it is on the sheet.
     pub fn clipped_viewport(
         &self,
         layout: LayoutId,
+        id: Option<ViewportId>,
         viewport: &Viewport,
         object: EntityId,
     ) -> Result<Viewport, OutlineProblem> {
-        let frame = self.viewport_clip_frame(layout, object, Some(viewport.id))?;
+        let frame = self.viewport_clip_frame(layout, object, id)?;
         Ok(Viewport {
             clip: Some(object),
             ..viewport.reframed(frame)
@@ -86,10 +86,15 @@ impl Document {
     /// `viewport` of `layout` made rectangular again: the box of the outline
     /// it showed (its rectangle when that outline is gone), with the same
     /// view.
-    pub fn unclipped_viewport(&self, layout: LayoutId, viewport: &Viewport) -> Viewport {
+    pub fn unclipped_viewport(
+        &self,
+        layout: LayoutId,
+        id: ViewportId,
+        viewport: &Viewport,
+    ) -> Viewport {
         let frame = viewport
             .clip
-            .and_then(|id| self.viewport_clip_frame(layout, id, Some(viewport.id)).ok());
+            .and_then(|outline| self.viewport_clip_frame(layout, outline, Some(id)).ok());
         let window = frame.map_or_else(|| viewport.clone(), |f| viewport.reframed(f));
         Viewport {
             clip: None,
@@ -104,18 +109,17 @@ impl Document {
     /// edge.
     pub fn viewport_designated(
         &self,
-        layout: &Layout,
+        layout: LayoutId,
         p: Point,
         margin: f64,
     ) -> Option<ViewportId> {
         if let Some(id) = self.viewport_at(layout, p) {
             return Some(id);
         }
-        layout
-            .viewports
-            .iter()
-            .filter(|v| v.is_valid())
-            .map(|v| (v.id, self.edge_distance(layout.id, v, p)))
+        self.viewports(layout)
+            .into_iter()
+            .filter(|(_, v)| v.is_valid())
+            .map(|(id, v)| (id, self.edge_distance(layout, v, p)))
             .filter(|(_, d)| *d <= margin)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(id, _)| id)
@@ -185,33 +189,28 @@ mod tests {
     fn sheets() -> (Document, LayoutId, LayoutId) {
         let mut doc = Document::default();
         let (first, second) = (doc.allocate_layout_id(), doc.allocate_layout_id());
-        let mut vp = Viewport::framing(
-            doc.allocate_viewport_id(),
-            p(100.0, 100.0),
-            100.0,
-            60.0,
-            None,
-        );
+        let mut vp = Viewport::framing(p(100.0, 100.0), 100.0, 60.0, None);
         vp.scale = 0.5;
         vp.view_center = p(30.0, 40.0);
-        let sheet = |id, name: &str, viewports| Layout {
+        let sheet = |id, name: &str| crate::Layout {
             id,
             name: name.into(),
             width: 297.0,
             height: 210.0,
             plot: PlotSettings::for_layout(297.0, 210.0),
-            viewports,
             paper_frozen: Vec::new(),
         };
-        doc.set_layouts(vec![
-            sheet(first, "A", vec![vp]),
-            sheet(second, "B", vec![]),
-        ]);
+        doc.set_layouts(vec![sheet(first, "A"), sheet(second, "B")]);
+        doc.push_viewport(first, vp);
         (doc, first, second)
     }
 
+    fn viewport_id(doc: &Document, layout: LayoutId) -> ViewportId {
+        doc.viewports(layout)[0].0
+    }
+
     fn viewport(doc: &Document, layout: LayoutId) -> Viewport {
-        doc.layout(layout).unwrap().viewports[0].clone()
+        doc.viewports(layout)[0].1.clone()
     }
 
     fn same(a: Point, b: Point) -> bool {
@@ -227,7 +226,7 @@ mod tests {
         };
         let id = add(&mut doc, circle, Some(layout));
         let before = viewport(&doc, layout);
-        let after = doc.clipped_viewport(layout, &before, id).unwrap();
+        let after = doc.clipped_viewport(layout, None, &before, id).unwrap();
         assert_eq!(after.clip, Some(id));
         assert!(same(after.center, p(90.0, 110.0)));
         assert!((after.width - 80.0).abs() < 1e-6 && (after.height - 80.0).abs() < 1e-6);
@@ -254,7 +253,7 @@ mod tests {
         );
         let id = add(&mut doc, arched, Some(layout));
         let vp = viewport(&doc, layout);
-        let clipped = doc.clipped_viewport(layout, &vp, id).unwrap();
+        let clipped = doc.clipped_viewport(layout, None, &vp, id).unwrap();
         // The half circle on top of the 80 wide side rises 40 above it.
         assert!((clipped.height - 80.0).abs() < 0.1, "{}", clipped.height);
         let rectangle = Entity::Rectangle {
@@ -262,7 +261,7 @@ mod tests {
             max: p(50.0, 30.0),
         };
         let id = add(&mut doc, rectangle, Some(layout));
-        let clipped = doc.clipped_viewport(layout, &vp, id).unwrap();
+        let clipped = doc.clipped_viewport(layout, None, &vp, id).unwrap();
         assert!(same(clipped.center, p(30.0, 20.0)));
     }
 
@@ -289,8 +288,8 @@ mod tests {
             Some(other),
         );
         let good = add(&mut doc, polyline(square, true, vec![]), Some(layout));
-        let vp = viewport(&doc, layout);
-        let problem = |doc: &Document, id| doc.viewport_clip_frame(layout, id, Some(vp.id)).err();
+        let (vid, vp) = (viewport_id(&doc, layout), viewport(&doc, layout));
+        let problem = |doc: &Document, id| doc.viewport_clip_frame(layout, id, Some(vid)).err();
         assert_eq!(problem(&doc, open), Some(OutlineProblem::NotClosed));
         assert_eq!(problem(&doc, line), Some(OutlineProblem::NotClosed));
         assert_eq!(problem(&doc, bow), Some(OutlineProblem::Crossing));
@@ -298,10 +297,8 @@ mod tests {
         assert_eq!(problem(&doc, elsewhere), Some(OutlineProblem::NotOnSheet));
         assert_eq!(problem(&doc, good), None);
         // Once it clips the viewport, it may clip it again but no other one.
-        let clipped = doc.clipped_viewport(layout, &vp, good).unwrap();
-        let mut layouts = doc.layouts().to_vec();
-        layouts[0].viewports = vec![clipped];
-        doc.set_layouts(layouts);
+        let clipped = doc.clipped_viewport(layout, Some(vid), &vp, good).unwrap();
+        doc.replace(vid, Entity::Viewport(Box::new(clipped)));
         assert_eq!(problem(&doc, good), None);
         assert_eq!(
             doc.viewport_clip_frame(layout, good, None).err(),
@@ -318,8 +315,9 @@ mod tests {
         };
         let id = add(&mut doc, circle, Some(layout));
         let vp = viewport(&doc, layout);
-        let clipped = doc.clipped_viewport(layout, &vp, id).unwrap();
-        let back = doc.unclipped_viewport(layout, &clipped);
+        let clipped = doc.clipped_viewport(layout, None, &vp, id).unwrap();
+        let vid = viewport_id(&doc, layout);
+        let back = doc.unclipped_viewport(layout, vid, &clipped);
         assert_eq!(back.clip, None);
         assert!(same(back.center, clipped.center));
         assert!((back.width - 80.0).abs() < 1e-6);
@@ -327,15 +325,14 @@ mod tests {
         assert!(same(vp.model_to_paper(model), back.model_to_paper(model)));
         // With the outline gone, the rectangle it left.
         doc.remove(id);
-        let gone = doc.unclipped_viewport(layout, &clipped);
+        let gone = doc.unclipped_viewport(layout, vid, &clipped);
         assert!(same(gone.center, clipped.center) && gone.clip.is_none());
     }
 
     #[test]
     fn a_viewport_is_designated_inside_or_near_its_edge() {
         let (doc, layout, _) = sheets();
-        let sheet = doc.layout(layout).unwrap();
-        let id = sheet.viewports[0].id;
+        let (sheet, id) = (layout, viewport_id(&doc, layout));
         assert_eq!(
             doc.viewport_designated(sheet, p(100.0, 100.0), 1.0),
             Some(id)

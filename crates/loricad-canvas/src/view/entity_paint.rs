@@ -124,9 +124,40 @@ impl View {
         }
     }
 
-    /// One entity as the drawing shows it: plain, selected or hovered.
+    /// One entity as the drawing shows it: plain, selected or hovered. A
+    /// viewport is drawn as its border, like the rectangle it is.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_object(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        style: &CanvasStyle,
+        document: &Document,
+        object: &Object,
+        frozen: &[LayerId],
+        selection: &BTreeSet<EntityId>,
+        hover: Option<EntityId>,
+    ) {
+        let border = match &object.entity {
+            Entity::Viewport(v) => match v.border() {
+                Some(b) => Some(Object::new(
+                    object.id,
+                    b,
+                    object.attrs.clone(),
+                    object.layout,
+                )),
+                None => return,
+            },
+            _ => None,
+        };
+        let object = border.as_ref().unwrap_or(object);
+        self.paint_shown(
+            painter, rect, style, document, object, frozen, selection, hover,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn paint_shown(
         &self,
         painter: &egui::Painter,
         rect: Rect,

@@ -103,6 +103,9 @@ impl Entity {
             Entity::MLeader(m) => m.grips(),
             Entity::Leader(l) => l.grips(),
             Entity::Table(t) => t.grips(),
+            // A clipped viewport is reshaped by its outline's grips.
+            Entity::Viewport(v) if v.clip.is_some() => Vec::new(),
+            Entity::Viewport(v) => v.corners().iter().map(|p| grip(*p, Resize)).collect(),
             Entity::Line { start, end } => vec![
                 grip(*start, Stretch),
                 grip(*end, Stretch),
@@ -183,6 +186,9 @@ impl Entity {
             Entity::Table(t) => t
                 .with_grip_moved(index, to)
                 .map(|t| Entity::Table(Box::new(t))),
+            Entity::Viewport(v) => v
+                .with_corner_at(index, to)
+                .map(|v| Entity::Viewport(Box::new(v))),
             Entity::Xline { .. } | Entity::Ray { .. } => self.line_grip_moved(index, to),
             Entity::Insert(i) => match grips[index].kind {
                 GripKind::Dynamic(g) => i

@@ -25,6 +25,7 @@ pub fn candidates(entity: &Entity) -> Vec<SnapPoint> {
             .into_iter()
             .map(|p| at(p, SnapKind::Endpoint))
             .collect(),
+        Entity::Viewport(v) => v.border().map_or_else(Vec::new, |b| candidates(&b)),
         Entity::Leader(l) => {
             let mut found: Vec<SnapPoint> = l
                 .vertices

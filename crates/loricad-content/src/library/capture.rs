@@ -87,6 +87,24 @@ impl Library {
     }
 }
 
+impl Library {
+    /// Adds `file` (a drawing or block file read as one block, say) to
+    /// `folder`, a name the library has being settled as `if_taken` says.
+    /// Returns the name it was added under.
+    pub fn add_block_file(
+        &mut self,
+        file: BlockFile,
+        folder: &str,
+        if_taken: NameTaken,
+        now: u64,
+    ) -> Result<String, LibraryError> {
+        folder::check_path(folder, folder::MAX_LIBRARY_DEPTH)?;
+        self.edit(true, |tx, _| {
+            Ok(add_file(tx, file, folder, if_taken, now)?.name)
+        })
+    }
+}
+
 pub(super) fn check_tags(tags: &[String]) -> Result<(), LibraryError> {
     let bad = |t: &str| LibraryError::InvalidName(format!("{t:?} is not a valid tag."));
     if tags.len() > MAX_TAGS {

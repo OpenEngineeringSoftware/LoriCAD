@@ -1,10 +1,10 @@
 //! The middle of the window: the blocks of the chosen place, as thumbnails or
 //! a list, with the bar for typing a name above them.
 
-use eframe::egui;
+use eframe::egui::{self, Align2};
 use loricad_content::blocks_payload::folder;
 use loricad_content::library::BlockInfo;
-use loricad_ui::{icons, Theme};
+use loricad_ui::{icon_set, icons, Theme};
 
 use super::actions::Action;
 use super::block_menu::library_menu;
@@ -36,10 +36,6 @@ impl Window {
                     "Choose the folder on Settings > Files > Block library folder."
                 ));
             });
-            return;
-        }
-        if self.import.is_some() {
-            self.import_panel(ui, actions);
             return;
         }
         ui.add_space(2.0);
@@ -355,13 +351,8 @@ pub(super) fn tile(
             paint(painter, area.shrink(3.0), c.text);
         }
         Picture::Folder => {
-            painter.text(
-                area.center(),
-                egui::Align2::CENTER_CENTER,
-                "\u{1F4C1}",
-                egui::FontId::proportional(36.0),
-                c.text_weak,
-            );
+            let (at, icon, weak) = (area.center(), icons::CONTENT_FOLDER, c.text_weak);
+            icon_set::paint(painter, at, Align2::CENTER_CENTER, icon, 40.0, weak);
         }
         Picture::Empty | Picture::Pending => {
             painter.rect_filled(area, 2.0, c.canvas_bg);

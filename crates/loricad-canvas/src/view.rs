@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use egui::{Color32, PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
 use loricad_core::{
-    arc, bulge, width, Color, Document, Entity, EntityId, LayerId, LayoutId, Point, ViewportId,
+    arc, bulge, width, Color, Document, Entity, EntityId, LayerId, LayoutId, Point,
 };
 
 use crate::camera::Camera;
@@ -59,8 +59,6 @@ pub(crate) mod text_raster;
 #[cfg(test)]
 mod track_drawn_tests;
 mod twist;
-mod viewport_picks;
-pub use viewport_picks::{viewports_in, ViewportGrip};
 mod wheel;
 mod xref_paint;
 pub use text_paint::paint_text;
@@ -154,8 +152,6 @@ pub struct View {
     /// Whether the running middle-drag pans the viewport (decided where it
     /// started, so leaving the viewport keeps it).
     pan_viewport: Option<bool>,
-    /// The viewports picked on the sheet (see `viewport_picks.rs`).
-    selected_viewports: Vec<ViewportId>,
     /// What each hatch draws, kept between frames (see `hatch_cache.rs`).
     hatch_cache: std::cell::RefCell<HatchCache>,
     /// The plain entities as kept triangles (see `layer_cache`).
@@ -263,7 +259,6 @@ impl View {
         let hover = cursor
             .filter(|_| selecting || picking)
             .and_then(|c| pick_object(document, c, tolerance));
-        let primary = response.clicked_by(PointerButton::Primary);
         // A point is placed the moment the button goes down, where the pointer
         // was then (snapped like the cursor), not where it is by the time the
         // button comes up: a quick move-and-click would otherwise land late.
@@ -296,13 +291,7 @@ impl View {
         let handle_pick = pressed_at
             .filter(|_| selecting && self.pending.is_none())
             .and_then(|at| self.schema_handle_at(document, rect, at));
-        let reach = self.sizes.grip / zoom;
-        let corner_pick = pressed_at
-            .filter(|_| grips_on && self.pending.is_none())
-            .and_then(|at| self.viewport_grip_at(document, at, reach));
-        let corner_hover = cursor.filter(|_| grips_on && self.drag.is_none());
-        let corner_hover = corner_hover.and_then(|c| self.viewport_grip_at(document, c, reach));
-        let on_grip = grip_pick.is_some() || handle_pick.is_some() || corner_pick.is_some();
+        let on_grip = grip_pick.is_some() || handle_pick.is_some();
         keep_selected(&mut self.warm, selection);
         let swallow = self.press_taken;
         if on_grip || (prompting && pressed_at.is_some()) {
@@ -351,13 +340,6 @@ impl View {
 
         if in_layout && !prompting {
             self.layout_clicks(ui, &response, rect, document, &mut layout_input);
-            // A click on a viewport's border takes the viewport alone.
-            if primary && layout_input.border_hit {
-                selected.click = None;
-                if selected.started_window {
-                    self.drop_new_window();
-                }
-            }
         }
         if in_layout {
             self.paint_layout(&painter, rect, style, grid, document, selection, hover);
@@ -383,7 +365,6 @@ impl View {
                 warm: &self.warm,
             };
             self.paint_grips(&painter, rect, style, document, selection, marks);
-            self.paint_viewport_grips(&painter, rect, style, document, corner_hover);
         }
         self.paint_block_schema(&painter, rect, document);
         if let (Some(prompt), Some(to)) = (&self.point_prompt, preview_to) {
@@ -427,7 +408,6 @@ impl View {
             select: selected.region,
             grips,
             schema_handle: handle_pick,
-            viewport_grip: corner_pick,
             prompted,
             picked,
             path,

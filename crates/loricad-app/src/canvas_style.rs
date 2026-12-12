@@ -199,11 +199,11 @@ fn light(c: &Colors, paper: Color32) -> CanvasStyle {
 mod tests {
     use super::*;
     use crate::paper_colour::PaperColour;
-    use loricad_core::{LayoutId, ViewportId};
+    use loricad_core::{EntityId, LayoutId};
 
     const MODEL: Space = Space::Model;
     const SHEET: Space = Space::Paper(LayoutId(1));
-    const THROUGH: Space = Space::Viewport(LayoutId(1), ViewportId(2));
+    const THROUGH: Space = Space::Viewport(LayoutId(1), EntityId(2));
 
     const WHITE: PaperColour = PaperColour::White;
 

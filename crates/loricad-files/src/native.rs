@@ -76,6 +76,7 @@ mod table_border;
 mod table_styles;
 mod text;
 mod units;
+mod viewport;
 mod xref;
 
 use attr_dto::{attr_from_dto, attr_to_dto, AttrDto, ColorDto};
@@ -157,6 +158,7 @@ impl FileFormat for NativeFormat {
             warnings: Vec::new(),
             imported: false,
             measurement_corrected: false,
+            flattened: 0,
         })
     }
 
@@ -228,7 +230,6 @@ struct DrawingDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model_plot: Option<layout::PlotSettingsDto>,
     next_layout_id: u64,
-    next_viewport_id: u64,
     #[serde(deserialize_with = "limits::table_rows")]
     text_styles: Vec<TextStyleDto>,
     current_text_style: u64,
@@ -369,7 +370,7 @@ impl DrawingDto {
             })
             .collect::<Result<_, FileError>>()?;
         let (next_object_id, next_layer_id) = document.next_ids();
-        let (next_layout_id, next_viewport_id) = document.next_layout_ids();
+        let next_layout_id = document.next_layout_id();
         let known = xref::known_blocks(document);
         let blocks = document
             .blocks()
@@ -400,7 +401,6 @@ impl DrawingDto {
                 document.model_plot(),
             )),
             next_layout_id,
-            next_viewport_id,
             text_styles: document
                 .text_styles()
                 .iter()
@@ -457,7 +457,7 @@ mod tests {
 
     /// The tables a drawing must spell out (styles, linetypes, point style,
     /// units, counters).
-    const TABLE_KEYS: [&str; 19] = [
+    const TABLE_KEYS: [&str; 18] = [
         "dim_styles",
         "named_dim_styles",
         "current_dim_style",
@@ -474,7 +474,6 @@ mod tests {
         "point_size",
         "units",
         "next_layout_id",
-        "next_viewport_id",
         "next_block_id",
         "next_attribute_definition_id",
     ];
@@ -532,11 +531,6 @@ mod tests {
         });
         each(drawing.get_mut("blocks"), &mut |block| {
             each(block.get_mut("objects"), &mut |object| fill(object, &attrs));
-        });
-        each(drawing.get_mut("layouts"), &mut |layout| {
-            each(layout.get_mut("viewports"), &mut |viewport| {
-                fill(viewport, &[("on", json!(true)), ("locked", json!(false))]);
-            });
         });
         file.to_string()
     }
@@ -1222,7 +1216,6 @@ mod tests {
     #[test]
     fn layouts_survive_a_round_trip_and_keep_ids_retired() {
         let mut document = rich();
-        let vp = document.allocate_viewport_id();
         let gone = document.allocate_layout_id();
         let mut layout = loricad_core::Layout {
             id: document.allocate_layout_id(),
@@ -1230,12 +1223,12 @@ mod tests {
             width: 420.0,
             height: 297.0,
             plot: loricad_core::PlotSettings::for_layout(420.0, 297.0),
-            viewports: vec![loricad_core::Viewport {
-                locked: true,
-                scale: 0.02,
-                ..loricad_core::Viewport::framing(vp, Point::new(210.0, 148.0), 380.0, 250.0, None)
-            }],
             paper_frozen: Vec::new(),
+        };
+        let viewport = loricad_core::Viewport {
+            locked: true,
+            scale: 0.02,
+            ..loricad_core::Viewport::framing(Point::new(210.0, 148.0), 380.0, 250.0, None)
         };
         layout.plot.device_name = "Office Printer.pc3".into();
         layout.plot.canonical_media_name = "ISO_A3_(420.00_x_297.00_MM)".into();
@@ -1255,19 +1248,20 @@ mod tests {
         layout.plot.shade.resolution = loricad_core::ShadeResolution::Custom;
         layout.plot.shade.custom_dpi = 600;
         layout.plot.paper_image_origin_mm = Point::new(0.5, 1.5);
+        let id = layout.id;
         document.set_layouts(vec![layout]);
+        let vp = document.push_viewport(id, viewport);
         let mut loaded = roundtrip(&document);
         assert_eq!(loaded, document);
         assert!(loaded.allocate_layout_id() > gone);
-        assert!(loaded.allocate_viewport_id() > vp);
+        assert_eq!(loaded.object(vp).unwrap().layout, Some(id));
     }
 
     #[test]
     fn layers_frozen_in_a_viewport_round_trip() {
         let mut document = Document::default();
-        let vp = document.allocate_viewport_id();
         let mut viewport =
-            loricad_core::Viewport::framing(vp, Point::new(10.0, 10.0), 50.0, 50.0, None);
+            loricad_core::Viewport::framing(Point::new(10.0, 10.0), 50.0, 50.0, None);
         viewport.set_frozen(&[LayerId(0), LayerId(4)], true);
         let layout = loricad_core::Layout {
             id: document.allocate_layout_id(),
@@ -1275,13 +1269,14 @@ mod tests {
             width: 297.0,
             height: 210.0,
             plot: loricad_core::PlotSettings::for_layout(297.0, 210.0),
-            viewports: vec![viewport],
             paper_frozen: vec![LayerId(4)],
         };
+        let id = layout.id;
         document.set_layouts(vec![layout]);
+        let vp = document.push_viewport(id, viewport);
         let loaded = roundtrip(&document);
         assert_eq!(
-            loaded.layouts()[0].viewports[0].frozen,
+            loaded.viewport(vp).unwrap().frozen,
             [LayerId(0), LayerId(4)]
         );
         assert_eq!(loaded.layouts()[0].paper_frozen, [LayerId(4)]);
@@ -1307,7 +1302,6 @@ mod tests {
             width: 297.0,
             height: 210.0,
             plot: loricad_core::PlotSettings::for_layout(297.0, 210.0),
-            viewports: Vec::new(),
             paper_frozen: Vec::new(),
         };
         let id = layout.id;
@@ -1335,6 +1329,26 @@ mod tests {
     }
 
     #[test]
+    fn a_viewport_is_an_object_of_its_sheet_and_a_flat_one_is_refused() {
+        let file = |layout: &str, scale: &str| {
+            let objects = format!(
+                r#""objects": [ {{ "id": 1, "layer": 0{layout},
+                "entity": {{ "type": "viewport", "center": [10, 10], "width": 5,
+                  "height": 5, "view_center": [0, 0], "scale": {scale},
+                  "locked": false, "on": true }} }} ],
+                "layouts": [ {{ "id": 1, "name": "A", "width": 297, "height": 210 }} ]"#
+            );
+            MINIMAL.replace("\"objects\": []", &objects)
+        };
+        let loaded = read(&file(", \"layout\": 1", "0.5")).unwrap();
+        assert_eq!(loaded.viewports(loricad_core::LayoutId(1)).len(), 1);
+        let flat = file(", \"layout\": 1", "0");
+        assert!(matches!(read(&flat), Err(FileError::Invalid(_))));
+        let in_model = file("", "0.5");
+        assert!(matches!(read(&in_model), Err(FileError::Invalid(_))));
+    }
+
+    #[test]
     fn a_file_without_layouts_has_none_and_bad_layouts_are_refused() {
         assert!(read(MINIMAL).unwrap().layouts().is_empty());
         let with = |layouts: &str| {
@@ -1343,16 +1357,12 @@ mod tests {
                 &format!("\"objects\": [], \"layouts\": [{layouts}]"),
             )
         };
-        let good = r#"{ "id": 1, "name": "A", "width": 297, "height": 210, "viewports": [
-            { "id": 1, "center": [10, 10], "width": 5, "height": 5,
-              "view_center": [0, 0], "scale": 0.5 } ] }"#;
+        let good = r#"{ "id": 1, "name": "A", "width": 297, "height": 210 }"#;
         assert!(read(&with(good)).is_ok());
         assert!(matches!(
             read(&with(&format!("{good}, {good}"))),
             Err(FileError::Invalid(_))
         ));
-        let flat = good.replace("\"scale\": 0.5", "\"scale\": 0");
-        assert!(matches!(read(&with(&flat)), Err(FileError::Invalid(_))));
         let no_sheet = good.replace("\"width\": 297", "\"width\": 0");
         assert!(matches!(read(&with(&no_sheet)), Err(FileError::Invalid(_))));
     }

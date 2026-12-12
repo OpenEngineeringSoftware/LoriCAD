@@ -1,10 +1,11 @@
-//! Layouts in the native file: sheets and their viewports.
+//! Layouts in the native file: the sheets. Their viewports are objects of
+//! the sheet (`viewport.rs`).
 
 use std::collections::HashSet;
 
 use loricad_core::{
-    LayerId, Layout, LayoutId, PaperUnits, PlotArea, PlotRotation, PlotScale, PlotSettings, Point,
-    ShadePlotMode, ShadePlotSettings, ShadeResolution, StandardScale, Viewport, ViewportId,
+    Layout, LayoutId, PaperUnits, PlotArea, PlotRotation, PlotScale, PlotSettings, Point,
+    ShadePlotMode, ShadePlotSettings, ShadeResolution, StandardScale,
 };
 use serde::{Deserialize, Serialize};
 
@@ -20,8 +21,6 @@ pub struct LayoutDto {
     height: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     plot: Option<PlotSettingsDto>,
-    /// Bottom viewport first.
-    viewports: Vec<ViewportDto>,
     /// Layers frozen on this layout's sheet only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     paper_frozen: Vec<u64>,
@@ -112,35 +111,6 @@ enum ShadeResolutionDto {
     Custom,
 }
 
-#[derive(Serialize, Deserialize)]
-struct ViewportDto {
-    id: u64,
-    center: [f64; 2],
-    width: f64,
-    height: f64,
-    view_center: [f64; 2],
-    /// Paper millimetres per model unit.
-    scale: f64,
-    locked: bool,
-    on: bool,
-    /// Layers frozen in this viewport only.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    frozen: Vec<u64>,
-    /// The coordinate system used through this viewport (none: the world's).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    ccs: Option<super::ccs::CcsDto>,
-    /// How far the view turns model space, in radians counter-clockwise.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    twist: f64,
-    /// The id of the sheet object whose shape the window takes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    clip: Option<u64>,
-}
-
-fn is_zero(v: &f64) -> bool {
-    *v == 0.0
-}
-
 impl LayoutDto {
     pub fn id(&self) -> u64 {
         self.id
@@ -153,42 +123,15 @@ impl LayoutDto {
             width: layout.width,
             height: layout.height,
             plot: Some(PlotSettingsDto::from_settings(&layout.plot)),
-            viewports: layout
-                .viewports
-                .iter()
-                .map(|v| ViewportDto {
-                    id: v.id.0,
-                    center: [v.center.x, v.center.y],
-                    width: v.width,
-                    height: v.height,
-                    view_center: [v.view_center.x, v.view_center.y],
-                    scale: v.scale,
-                    locked: v.locked,
-                    on: v.on,
-                    frozen: v.frozen.iter().map(|l| l.0).collect(),
-                    ccs: super::ccs::CcsDto::unless_world(v.ccs),
-                    twist: v.twist,
-                    clip: v.clip.map(|id| id.0),
-                })
-                .collect(),
             paper_frozen: layout.paper_frozen.iter().map(|l| l.0).collect(),
         }
     }
-}
-
-/// A file's frozen-layer list, sorted and without repeats.
-fn sorted_layers(ids: &[u64]) -> Vec<LayerId> {
-    let mut layers: Vec<_> = ids.iter().map(|l| LayerId(*l)).collect();
-    layers.sort_unstable();
-    layers.dedup();
-    layers
 }
 
 /// Turn the file's layouts into real ones, refusing what could not exist.
 pub fn into_layouts(dtos: Vec<LayoutDto>) -> Result<Vec<Layout>, FileError> {
     let mut layout_ids = HashSet::new();
     let mut names = HashSet::new();
-    let mut viewport_ids = HashSet::new();
     let mut layouts = Vec::new();
     for dto in dtos {
         if !layout_ids.insert(dto.id) {
@@ -196,33 +139,6 @@ pub fn into_layouts(dtos: Vec<LayoutDto>) -> Result<Vec<Layout>, FileError> {
         }
         if dto.name.trim().is_empty() || !names.insert(dto.name.to_lowercase()) {
             return invalid(format!("layout {} needs a unique name", dto.id));
-        }
-        let mut viewports = Vec::new();
-        for v in dto.viewports {
-            if !viewport_ids.insert(v.id) {
-                return invalid(format!("viewport {} appears twice", v.id));
-            }
-            let viewport = Viewport {
-                id: ViewportId(v.id),
-                center: Point::new(v.center[0], v.center[1]),
-                width: v.width,
-                height: v.height,
-                view_center: Point::new(v.view_center[0], v.view_center[1]),
-                scale: v.scale,
-                locked: v.locked,
-                on: v.on,
-                frozen: sorted_layers(&v.frozen),
-                ccs: match v.ccs {
-                    Some(ccs) => ccs.read()?,
-                    None => loricad_core::Ccs::WORLD,
-                },
-                twist: v.twist.rem_euclid(std::f64::consts::TAU),
-                clip: v.clip.map(loricad_core::EntityId),
-            };
-            if !viewport.is_valid() {
-                return invalid(format!("viewport {} has no usable size or scale", v.id));
-            }
-            viewports.push(viewport);
         }
         let plot = dto
             .plot
@@ -234,8 +150,7 @@ pub fn into_layouts(dtos: Vec<LayoutDto>) -> Result<Vec<Layout>, FileError> {
             width: dto.width,
             height: dto.height,
             plot,
-            viewports,
-            paper_frozen: sorted_layers(&dto.paper_frozen),
+            paper_frozen: super::viewport::sorted_layers(&dto.paper_frozen),
         };
         if !layout.is_valid() {
             return invalid(format!("layout {} has no usable sheet size", dto.id));

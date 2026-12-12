@@ -192,8 +192,6 @@ pub struct CanvasOutput {
     /// A handle of the picked parameter or action that was pressed, in the
     /// Block Editor.
     pub schema_handle: Option<SchemaHandle>,
-    /// A corner grip of a viewport picked on the sheet that was pressed.
-    pub viewport_grip: Option<super::ViewportGrip>,
     /// The right button was clicked while a command was waiting for a point.
     pub prompt_enter: bool,
     /// Shift or Ctrl and the right button while a point is asked for: where

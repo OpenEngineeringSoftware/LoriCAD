@@ -38,6 +38,8 @@ impl Entity {
             Entity::Hatch(_) => None,
             // A raster image has no simple pieces to become.
             Entity::Image(_) => None,
+            // A viewport's border is not drawing to keep.
+            Entity::Viewport(_) => None,
             // One level down; the command keeps each part's own layer and
             // properties through `Insert::exploded`.
             Entity::Insert(i) => {

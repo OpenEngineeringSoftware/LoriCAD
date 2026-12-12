@@ -67,12 +67,12 @@ impl LayerCaches {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use loricad_core::{LayoutId, ViewportId};
+    use loricad_core::{EntityId, LayoutId};
 
     #[test]
     fn a_slot_not_used_for_long_is_let_go_and_the_rest_stay() {
         let mut caches = LayerCaches::default();
-        let (sheet, viewport) = (Slot::Sheet(LayoutId(1)), Slot::Viewport(ViewportId(1)));
+        let (sheet, viewport) = (Slot::Sheet(LayoutId(1)), Slot::Viewport(EntityId(1)));
         caches.slot(Slot::Model, 1);
         caches.slot(sheet, 1);
         caches.slot(viewport, 2);

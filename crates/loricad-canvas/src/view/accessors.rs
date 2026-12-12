@@ -6,7 +6,7 @@ use std::sync::Arc;
 use egui::{Pos2, Rect};
 use loricad_core::{EntityId, Point};
 
-use super::{PointPrompt, Request, View};
+use super::{tile_edits, PointPrompt, Request, View};
 use crate::layer_cache::CacheConfig;
 
 impl View {
@@ -146,14 +146,7 @@ impl View {
         if self.cache_config.render != crate::layer_cache::Render::Tiles {
             return;
         }
-        let mut edits = self.edits.borrow_mut();
-        match edits.as_mut() {
-            Some((at, so_far)) if at.0 == token.0 => {
-                so_far.merge(dirty);
-                *at = token;
-            }
-            _ => *edits = Some((token, dirty)),
-        }
+        tile_edits::note(&mut self.edits.borrow_mut(), token, dirty);
     }
 
     /// The drawing `show` is given, shared, so that its picture can be made
@@ -171,7 +164,7 @@ impl View {
     pub fn set_cache_config(&mut self, config: CacheConfig) {
         if config != self.cache_config {
             self.layer_cache.get_mut().clear();
-            self.tile_store.get_mut().clear();
+            self.tile_stores.get_mut().clear();
         }
         self.cache_config = config;
     }
@@ -179,11 +172,7 @@ impl View {
     /// What the kept picture has done so far.
     pub fn cache_stats(&self) -> crate::layer_cache::CacheStats {
         let mut stats = self.layer_cache.borrow().stats();
-        let tiles = self.tile_store.borrow();
-        stats.builds += tiles.builds;
-        stats.bytes += tiles.bytes();
-        stats.moved += tiles.moved;
-        stats.rebuilding = stats.rebuilding.or(tiles.rebuilding);
+        self.tile_stores.borrow().add_to(&mut stats);
         stats
     }
 

@@ -53,13 +53,13 @@ fn a_pan_of_whole_pixels_keeps_the_generation_and_moves_the_wanted_tiles() {
     let mut store = TileStore::default();
     store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
     let id = store.current().expect("a generation").id;
-    let before = store.wanted(&cam, canvas);
+    let before = store.wanted(&cam, canvas, canvas);
     // Dragging 300 pixels right moves the drawing 300 px right, so the
     // camera's centre goes 150 units left.
     cam.center.x -= 150.0;
     store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
     assert_eq!(store.current().expect("a generation").id, id);
-    let after = store.wanted(&cam, canvas);
+    let after = store.wanted(&cam, canvas, canvas);
     assert_ne!(before.visible, after.visible);
     // Tiles the two have in common are the same tiles.
     let common = before
@@ -137,7 +137,7 @@ fn the_tiles_wanted_cover_the_canvas_nearest_the_middle_first() {
     let (canvas, cam) = (canvas(), camera());
     let mut store = TileStore::default();
     store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
-    let wanted = store.wanted(&cam, canvas);
+    let wanted = store.wanted(&cam, canvas, canvas);
     // 800 x 600 at 256 px: the grid is laid with the canvas's middle at a
     // tile corner, so it takes 4 x 4 tiles to cover it.
     assert_eq!(wanted.visible.len(), 16);
@@ -161,7 +161,7 @@ fn tiles_far_from_the_screen_are_let_go_and_the_old_generation_with_them() {
     zoomed.zoom = 4.0;
     store.sync(&key((1, 0), canvas, &zoomed), &zoomed, canvas, 1.0);
     let id = store.current().expect("a generation").id;
-    let wanted = store.wanted(&zoomed, canvas);
+    let wanted = store.wanted(&zoomed, canvas, canvas);
     for c in &wanted.visible {
         store.install(id, *c, entry((1, 0)));
     }
@@ -204,4 +204,18 @@ fn a_canvas_whose_middle_is_between_pixels_keeps_its_generation_and_tiles_on_who
     let g = store.current().expect("a generation");
     let at = g.rect_of(Coord { x: 1, y: -1 }).min;
     assert_eq!((at.x.fract(), at.y.fract()), (0.0, 0.0), "{at:?}");
+}
+
+#[test]
+fn a_part_of_the_canvas_wants_fewer_tiles_and_none_wants_none() {
+    let (canvas, cam) = (canvas(), camera());
+    let mut store = TileStore::default();
+    store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
+    let whole = store.wanted(&cam, canvas, canvas);
+    let corner = Rect::from_min_size(canvas.min, Vec2::splat(100.0));
+    let part = store.wanted(&cam, canvas, corner);
+    assert!(!part.visible.is_empty() && part.visible.len() < whole.visible.len());
+    assert!(part.visible.iter().all(|c| whole.visible.contains(c)));
+    let nothing = store.wanted(&cam, canvas, Rect::NOTHING);
+    assert!(nothing.visible.is_empty() && nothing.around.is_empty());
 }

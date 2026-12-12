@@ -56,6 +56,7 @@ mod text_paint;
 #[cfg(test)]
 mod text_paint_tests;
 pub(crate) mod text_raster;
+mod tile_edits;
 mod tile_paint;
 #[cfg(test)]
 mod tile_paint_tests;
@@ -177,12 +178,15 @@ pub struct View {
     builder: std::cell::RefCell<Option<builder::Builder>>,
     /// The model tab's lines as tiles (`Render::Tiles`, see `tile_store_paint.rs`),
     /// the threads that make them, and a `View` to make them on this one.
-    tile_store: std::cell::RefCell<crate::layer_cache::TileStore>,
+    tile_stores: std::cell::RefCell<crate::layer_cache::TileStores>,
     tile_pool: std::cell::RefCell<Option<tile_pool::TilePool>>,
     tile_worker: std::cell::RefCell<Option<Box<View>>>,
-    /// What edits touched, up to the drawing `set_edits` last named; taken by
-    /// the tiles when they next judge which are still right.
-    edits: std::cell::RefCell<Option<((u64, u64), loricad_core::dirty::Dirty)>>,
+    /// What edits touched, up to the drawing `set_edits` last named; read by
+    /// each store of tiles when it next judges which are still right.
+    edits: std::cell::RefCell<Option<tile_edits::Edits>>,
+    /// The selection as the tile jobs hold it, with its hash.
+    selected_set:
+        std::cell::RefCell<Option<(u64, std::sync::Arc<std::collections::BTreeSet<EntityId>>)>>,
 }
 
 impl View {

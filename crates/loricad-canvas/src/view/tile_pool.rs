@@ -11,6 +11,7 @@
 //! tile that needs egui's fonts (a hatch's "not drawn" note) cannot be made
 //! here and comes back to be made on the screen's thread.
 
+use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 
@@ -21,10 +22,11 @@ use super::layer_paint::Frame;
 use super::tile_paint::Made;
 use super::{hatch_paint, text_raster, CanvasStyle, View};
 use crate::camera::Camera;
-use crate::layer_cache::{Coord, Slot, Tess};
+use crate::layer_cache::{Coord, Place, Tess};
 
 /// A tile to make, with everything painting it reads.
 pub(super) struct TileJob {
+    pub place: Place,
     pub generation: u64,
     pub token: (u64, u64),
     pub coord: Coord,
@@ -42,21 +44,24 @@ pub(super) struct TileJob {
     pub space: Option<LayoutId>,
     pub frozen: Vec<LayerId>,
     pub tess: Tess,
+    /// Paint the highlight of these objects alone, not the lines.
+    pub only: Option<Arc<BTreeSet<EntityId>>>,
 }
 
 /// A tile made: its picture (none when nothing is in it), or `Err` when it
 /// needs the screen's fonts.
 pub(super) struct TileDone {
+    pub place: Place,
     pub generation: u64,
     pub token: (u64, u64),
     pub coord: Coord,
     pub image: Result<Made, ()>,
 }
 
-type Key = (u64, (u64, u64), Coord);
+type Key = (Place, u64, (u64, u64), Coord);
 
 fn key_of(job: &TileJob) -> Key {
-    (job.generation, job.token, job.coord)
+    (job.place, job.generation, job.token, job.coord)
 }
 
 #[derive(Default)]
@@ -125,9 +130,11 @@ impl TilePool {
     pub fn take(&self) -> Vec<TileDone> {
         let done: Vec<TileDone> = self.done.try_iter().collect();
         let mut queue = self.queue.0.lock().unwrap_or_else(PoisonError::into_inner);
-        queue
-            .unclaimed
-            .retain(|k| !done.iter().any(|d| (d.generation, d.token, d.coord) == *k));
+        queue.unclaimed.retain(|k| {
+            !done
+                .iter()
+                .any(|d| (d.place, d.generation, d.token, d.coord) == *k)
+        });
         done
     }
 }
@@ -156,6 +163,7 @@ fn work(queue: &Shared, send: &mpsc::Sender<TileDone>, screen: &Context) {
             view.run_tile(&scratch, screen, &job.work(), false)
         }));
         let done = TileDone {
+            place: job.place,
             generation: job.generation,
             token: job.token,
             coord: job.coord,
@@ -193,6 +201,7 @@ fn next(queue: &Shared) -> Option<TileJob> {
 /// What painting one tile reads, borrowed: from a job on a worker, from the
 /// frame on the screen's thread.
 pub(super) struct TileWork<'a> {
+    pub place: Place,
     pub token: (u64, u64),
     pub document: &'a Document,
     pub camera: Camera,
@@ -207,11 +216,13 @@ pub(super) struct TileWork<'a> {
     pub space: Option<LayoutId>,
     pub frozen: &'a [LayerId],
     pub tess: &'a Tess,
+    pub only: Option<&'a BTreeSet<EntityId>>,
 }
 
 impl TileJob {
     fn work(&self) -> TileWork<'_> {
         TileWork {
+            place: self.place,
             token: self.token,
             document: &self.document,
             camera: self.camera,
@@ -226,6 +237,7 @@ impl TileJob {
             space: self.space,
             frozen: &self.frozen,
             tess: &self.tess,
+            only: self.only.as_deref(),
         }
     }
 }
@@ -255,7 +267,7 @@ impl View {
             clip: work.rect,
             style: work.style,
             document: work.document,
-            slot: Slot::Model,
+            slot: work.place.slot,
             space: work.space,
             frozen: work.frozen,
             visible: work.camera.visible_world(work.rect),
@@ -264,7 +276,7 @@ impl View {
         };
         hatch_paint::took_font();
         let name = "loricad_tile";
-        let made = self.make_tile_bitmap(&frame, work.tile, work.scale, (screen, name));
+        let made = self.make_tile_bitmap(&frame, work.tile, work.scale, (screen, name), work.only);
         if hatch_paint::took_font() && !on_screen {
             return Err(());
         }

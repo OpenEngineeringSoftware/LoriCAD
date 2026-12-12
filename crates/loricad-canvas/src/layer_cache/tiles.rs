@@ -162,11 +162,6 @@ pub(crate) struct TileStore {
 }
 
 impl TileStore {
-    pub fn clear(&mut self) {
-        self.current = None;
-        self.previous = None;
-    }
-
     pub fn current(&self) -> Option<&Generation> {
         self.current.as_ref()
     }
@@ -217,16 +212,17 @@ impl TileStore {
 
     /// The tiles to have for `canvas` under `camera`: those it shows and a ring
     /// of one tile round them, so that a pan finds them made.
-    pub fn wanted(&self, camera: &Camera, canvas: Rect) -> Wanted {
-        let Some(g) = &self.current else {
-            return Wanted {
-                visible: Vec::new(),
-                around: Vec::new(),
-            };
+    pub fn wanted(&self, camera: &Camera, canvas: Rect, shown: Rect) -> Wanted {
+        let nothing = || Wanted {
+            visible: Vec::new(),
+            around: Vec::new(),
+        };
+        let Some(g) = self.current.as_ref().filter(|_| shown.is_positive()) else {
+            return nothing();
         };
         let shift = g.shift(camera, canvas);
         // The canvas on the grid, in pixels from the grid's middle.
-        let on_grid = canvas.translate(-shift);
+        let on_grid = shown.translate(-shift);
         let px = |p: Pos2| (p - g.origin) * g.scale;
         let (lo, hi) = (px(on_grid.min), px(on_grid.max));
         let range = |a: f32, b: f32| {

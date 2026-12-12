@@ -13,11 +13,13 @@ use egui::{Context, Painter, Rect};
 use loricad_core::{Document, EntityId, LayerId, LayoutId};
 
 use super::entity_paint::Highlights;
-use super::tile_paint::{Made, OVERSCAN_PX};
+use super::tile_paint::Made;
 use super::tile_pool::{TileJob, TilePool, TileWork};
 use super::{CanvasStyle, View};
 use crate::layer_cache::tiles::{moved, Generation};
-use crate::layer_cache::{Coord, Entry, LayerKey, Tess, TileStore};
+use crate::layer_cache::{
+    selection_hash, Coord, Entry, LayerKey, Place, Slot, Tess, TileStore, TileStores, KEEP_FROM,
+};
 
 /// How long a frame may spend making tiles itself, when no thread does.
 const SLICE: Duration = Duration::from_millis(8);
@@ -26,22 +28,75 @@ const SLICE: Duration = Duration::from_millis(8);
 const MIN_COVERED: f32 = 0.5;
 
 impl View {
-    /// The lines of the model tab from tiles, with the highlights over them.
+    /// The lines of a space from tiles, with the highlights over them: a large
+    /// selection's from tiles of their own (made as the lines' are, and made
+    /// again only where an edit touched the selected objects), a small one's,
+    /// and the hovered object's, drawn live.
     pub(super) fn paint_space_tiles(
         &self,
-        (painter, rect, style, document): (&Painter, Rect, &CanvasStyle, &Document),
+        slot: Slot,
+        args: (&Painter, Rect, &CanvasStyle, &Document),
         (space, frozen): (Option<LayoutId>, &[LayerId]),
         (selection, hover): (&BTreeSet<EntityId>, Option<EntityId>),
+        key: &LayerKey,
+    ) {
+        let flags = (space, frozen);
+        self.paint_tiles(Place::lines(slot), None, args, flags, key);
+        let which = if selection.len() >= KEEP_FROM {
+            let hash = selection_hash(selection);
+            let only = self.selection_for_tiles(hash, selection);
+            let place = Place {
+                slot,
+                selected: Some(hash),
+            };
+            let key = key.with_line(args.2.selected);
+            self.paint_tiles(place, Some(only), args, flags, &key);
+            Highlights::Hovered
+        } else {
+            self.tile_stores.borrow_mut().forget_selected(slot);
+            Highlights::All
+        };
+        self.paint_highlights(args, space, frozen, selection, hover, which);
+    }
+
+    /// `selection` shared, kept while it is the same (by its hash), so that
+    /// tile jobs hold it without copying it each frame.
+    fn selection_for_tiles(
+        &self,
+        hash: u64,
+        selection: &BTreeSet<EntityId>,
+    ) -> Arc<BTreeSet<EntityId>> {
+        let mut kept = self.selected_set.borrow_mut();
+        match kept.as_ref() {
+            Some((h, set)) if *h == hash => Arc::clone(set),
+            _ => {
+                let set = Arc::new(selection.clone());
+                *kept = Some((hash, Arc::clone(&set)));
+                set
+            }
+        }
+    }
+
+    /// The tiles of one place, made as wanted and drawn.
+    fn paint_tiles(
+        &self,
+        place: Place,
+        only: Option<Arc<BTreeSet<EntityId>>>,
+        (painter, rect, style, document): (&Painter, Rect, &CanvasStyle, &Document),
+        (space, frozen): (Option<LayoutId>, &[LayerId]),
         key: &LayerKey,
     ) {
         let ctx = painter.ctx();
         let scale = ctx.pixels_per_point();
         let token = key.token();
-        let mut store = self.tile_store.borrow_mut();
+        let mut stores = self.tile_stores.borrow_mut();
+        self.take_tiles(&mut stores);
+        let store = stores.get(place, ctx.cumulative_pass_nr());
         store.sync(key, &self.camera, rect, scale);
-        self.judge_edits(&mut store, token, document, scale);
-        self.take_tiles(&mut store);
-        let wanted = store.wanted(&self.camera, rect);
+        self.judge_edits(store, token, document, scale);
+        // Only what the painter shows: a viewport shows part of the canvas.
+        let shown = rect.intersect(painter.clip_rect());
+        let wanted = store.wanted(&self.camera, rect, shown);
         let missing: Vec<Coord> = wanted
             .visible
             .iter()
@@ -65,6 +120,8 @@ impl View {
         if let (Some(generation), false, false) = (store.current(), missing.is_empty(), waiting) {
             let tess = Tess::of(ctx);
             let work = |c: Coord| TileWork {
+                place,
+                only: only.as_deref(),
                 token,
                 document,
                 camera: generation.camera,
@@ -87,6 +144,8 @@ impl View {
                     Some(shared) if !store.screen_only.contains(&c) => {
                         let w = work(c);
                         jobs.push(TileJob {
+                            place,
+                            only: only.clone(),
                             generation: generation.id,
                             token,
                             coord: c,
@@ -124,7 +183,7 @@ impl View {
                 ctx.request_repaint();
             }
         }
-        if self.draw_tiles(painter, rect, &store, &wanted.visible) {
+        if self.draw_tiles(painter, rect, store, &wanted.visible) {
             store.moved += 1;
         }
         let keep: Vec<Coord> = wanted
@@ -139,42 +198,6 @@ impl View {
             token,
             self.cache_config.memory_limit,
         );
-        drop(store);
-        let args = (painter, rect, style, document);
-        self.paint_highlights(args, space, frozen, selection, hover, Highlights::All);
-    }
-
-    /// The drawing is `token` now: tiles that were right for the drawing as it
-    /// was stay right if what the edits since touched is not in them (see
-    /// `set_edits`); with no word of the edits, or an edit of more than
-    /// objects, every tile is made again.
-    fn judge_edits(
-        &self,
-        store: &mut TileStore,
-        token: (u64, u64),
-        document: &Document,
-        scale: f32,
-    ) {
-        let told = self.edits.borrow_mut().take();
-        let Some(seen) = store.seen.replace(token) else {
-            return;
-        };
-        if seen == token {
-            return;
-        }
-        let Some((at, dirty)) = told else {
-            return;
-        };
-        if at != token || seen.0 != token.0 || dirty.all {
-            return;
-        }
-        let boxes: Vec<_> = dirty
-            .ids()
-            .iter()
-            .filter_map(|id| document.object(*id))
-            .map(|o| o.bounds())
-            .collect();
-        store.keep_clean((seen, token), dirty.ids(), &boxes, OVERSCAN_PX / scale);
     }
 
     /// The drawing, shared, when tiles can be made on threads: the app has
@@ -191,7 +214,7 @@ impl View {
 
     /// Keep the tiles the threads made; one that needs the screen's fonts is
     /// made here from now on.
-    fn take_tiles(&self, store: &mut TileStore) {
+    fn take_tiles(&self, stores: &mut TileStores) {
         let done = self
             .tile_pool
             .borrow()
@@ -206,10 +229,14 @@ impl View {
                         ids,
                         token: d.token,
                     };
-                    store.install(d.generation, d.coord, entry);
+                    if let Some(store) = stores.store_mut(d.place) {
+                        store.install(d.generation, d.coord, entry);
+                    }
                 }
                 Err(()) => {
-                    store.screen_only.insert(d.coord);
+                    if let Some(store) = stores.store_mut(d.place) {
+                        store.screen_only.insert(d.coord);
+                    }
                 }
             }
         }
@@ -298,8 +325,14 @@ impl View {
         self.tile_pool.borrow().as_ref().is_some_and(TilePool::busy)
     }
 
+    /// How many places (the model tab, viewports, sheets) have tiles.
+    #[cfg(test)]
+    pub(crate) fn tile_slots(&self) -> usize {
+        self.tile_stores.borrow().slots()
+    }
+
     /// Forget the tiles (REGEN, a change of setting).
     pub(super) fn clear_tiles(&self) {
-        self.tile_store.borrow_mut().clear();
+        self.tile_stores.borrow_mut().clear();
     }
 }

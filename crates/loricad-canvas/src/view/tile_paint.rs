@@ -14,6 +14,7 @@
 // `docs/render_redesign.md`) will.
 #![cfg_attr(not(test), allow(dead_code))]
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use egui::Rect;
@@ -70,19 +71,29 @@ impl View {
     /// The triangles of the objects touching `area` (screen points), in draw
     /// order. The spatial index finds them, so this costs what is in the area,
     /// not what is in the drawing.
-    pub(super) fn make_tile_piece(&self, f: &Frame<'_>, area: Rect) -> (Piece, Vec<EntityId>) {
+    pub(super) fn make_tile_piece(
+        &self,
+        f: &Frame<'_>,
+        area: Rect,
+        only: Option<&BTreeSet<EntityId>>,
+    ) -> (Piece, Vec<EntityId>) {
         let world = self.world_of(f, area);
-        let objects = f.document.visible_in_rect(f.space, f.frozen, world);
+        let mut objects = f.document.visible_in_rect(f.space, f.frozen, world);
+        if let Some(only) = only {
+            objects.retain(|o| only.contains(&o.id));
+        }
         if objects.is_empty() {
             return (Piece::default(), Vec::new());
         }
         let mut ids: Vec<EntityId> = objects.iter().map(|o| o.id).collect();
         ids.sort_unstable();
-        let none = std::collections::BTreeSet::new();
+        let none = BTreeSet::new();
+        // The highlight of a selection is the selected objects drawn as selected.
+        let look = only.unwrap_or(&none);
         let (shapes, textures) = capture(f.painter.ctx(), area, |p| {
             for object in objects {
                 let (rect, style, document) = (f.rect, f.style, f.document);
-                self.paint_object(p, rect, style, document, object, f.frozen, &none, None);
+                self.paint_object(p, rect, style, document, object, f.frozen, look, None);
             }
         });
         (Piece::new(tessellate(f.tess, shapes), textures), ids)
@@ -96,8 +107,9 @@ impl View {
         tile: Rect,
         scale: f32,
         (screen, name): (&egui::Context, &str),
+        only: Option<&BTreeSet<EntityId>>,
     ) -> Made {
-        let (piece, ids) = self.make_tile_piece(f, tile.expand(OVERSCAN_PX / scale));
+        let (piece, ids) = self.make_tile_piece(f, tile.expand(OVERSCAN_PX / scale), only);
         let ids: Arc<[EntityId]> = ids.into();
         if piece.meshes().is_empty() {
             return Made { image: None, ids };
@@ -113,7 +125,7 @@ impl View {
     /// The pixels of `tile` (screen points, on whole pixels of `scale`).
     pub(super) fn make_tile(&self, f: &Frame<'_>, tile: Rect, scale: f32) -> Tile {
         let reach = OVERSCAN_PX / scale;
-        let (piece, _) = self.make_tile_piece(f, tile.expand(reach));
+        let (piece, _) = self.make_tile_piece(f, tile.expand(reach), None);
         let geometry = Geometry {
             canvas: tile,
             scale,

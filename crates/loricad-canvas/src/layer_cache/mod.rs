@@ -38,6 +38,7 @@ mod raster;
 mod raster_tests;
 mod selected;
 mod slots;
+mod tile_stores;
 pub(crate) mod tiles;
 #[cfg(test)]
 mod tiles_tests;
@@ -56,6 +57,7 @@ pub(crate) use raster::Rastered;
 pub use selected::selection_hash;
 pub(crate) use selected::{SelectedKey, KEEP_FROM};
 pub(crate) use slots::{LayerCaches, Slot};
+pub(crate) use tile_stores::{Place, TileStores};
 pub(crate) use tiles::{Coord, Entry, TileStore};
 
 /// Drawings with fewer objects than this are painted directly in Automatic

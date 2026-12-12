@@ -123,7 +123,7 @@ impl View {
             return direct();
         };
         let ctx = painter.ctx();
-        let tiles = cfg.render == Render::Tiles && slot == Slot::Model;
+        let tiles = cfg.render == Render::Tiles;
         let key = LayerKey::new(Inputs {
             token,
             space,
@@ -142,7 +142,7 @@ impl View {
         if tiles {
             let args = (painter, rect, style, document);
             let (flags, picked) = ((space, frozen), (selection, hover));
-            return self.paint_space_tiles(args, flags, picked, &key);
+            return self.paint_space_tiles(slot, args, flags, picked, &key);
         }
         let tess = Tess::of(ctx);
         let margin = self.margin(rect);

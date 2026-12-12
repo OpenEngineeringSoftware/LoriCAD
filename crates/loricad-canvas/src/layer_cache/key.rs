@@ -111,6 +111,14 @@ impl LayerKey {
         }
     }
 
+    /// The same, for the highlight of a selection: its colour stands for the
+    /// line colour, so a new theme makes the highlight again.
+    pub fn with_line(&self, line: Color32) -> Self {
+        let mut key = self.clone();
+        key.content.line = line;
+        key
+    }
+
     pub fn view(&self) -> View {
         self.view
     }

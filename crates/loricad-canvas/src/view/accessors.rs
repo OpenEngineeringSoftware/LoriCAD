@@ -153,18 +153,24 @@ impl View {
     pub fn set_cache_config(&mut self, config: CacheConfig) {
         if config != self.cache_config {
             self.layer_cache.get_mut().clear();
+            self.tile_store.get_mut().clear();
         }
         self.cache_config = config;
     }
 
     /// What the kept picture has done so far.
     pub fn cache_stats(&self) -> crate::layer_cache::CacheStats {
-        self.layer_cache.borrow().stats()
+        let mut stats = self.layer_cache.borrow().stats();
+        let tiles = self.tile_store.borrow();
+        stats.builds += tiles.builds;
+        stats.bytes += tiles.bytes();
+        stats
     }
 
     /// Forget the kept picture, so the next frame builds it again (REGEN).
     pub fn clear_layer_cache(&self) {
         self.layer_cache.borrow_mut().clear();
+        self.clear_tiles();
     }
 
     pub fn request_zoom_extents(&mut self) {

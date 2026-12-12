@@ -26,7 +26,9 @@ impl Keep {
     /// triangles themselves.
     pub fn into(self, cache: &mut LayerCache, key: LayerKey, pieces: Vec<Piece>) {
         match self.render {
-            Render::Image => cache.store_image(&self.ctx, &self.name, key, pieces, self.geometry),
+            Render::Image | Render::Tiles => {
+                cache.store_image(&self.ctx, &self.name, key, pieces, self.geometry)
+            }
             Render::Triangles => cache.store(key, pieces, self.limit),
         }
     }
@@ -37,7 +39,7 @@ impl View {
     /// none for kept triangles, which cost every frame however far they reach.
     pub(super) fn margin(&self, canvas: Rect) -> egui::Vec2 {
         match self.cache_config.render {
-            Render::Image => (canvas.size() * IMAGE_MARGIN).round(),
+            Render::Image | Render::Tiles => (canvas.size() * IMAGE_MARGIN).round(),
             Render::Triangles => egui::Vec2::ZERO,
         }
     }

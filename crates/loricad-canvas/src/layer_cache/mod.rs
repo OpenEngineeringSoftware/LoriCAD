@@ -38,8 +38,11 @@ mod raster;
 mod raster_tests;
 mod selected;
 mod slots;
+pub(crate) mod tiles;
 
-pub(crate) use bitmap::{make as make_image, rasterise_pieces, Bitmap, Geometry};
+pub(crate) use bitmap::{
+    make as make_image, make_on as make_image_on, rasterise_pieces, Bitmap, Geometry,
+};
 #[cfg(debug_assertions)]
 pub(crate) use capture::same_triangles;
 pub(crate) use capture::{capture, tessellate, Tess};
@@ -51,6 +54,7 @@ pub(crate) use raster::Rastered;
 pub use selected::selection_hash;
 pub(crate) use selected::{SelectedKey, KEEP_FROM};
 pub(crate) use slots::{LayerCaches, Slot};
+pub(crate) use tiles::{Coord, Entry, TileStore};
 
 /// Drawings with fewer objects than this are painted directly in Automatic
 /// mode: building and keeping a layer costs more than it saves.
@@ -94,6 +98,10 @@ pub enum Render {
     Image,
     /// As the kept triangles, drawn by egui in every frame.
     Triangles,
+    /// As tiles made alone, on threads of their own: a pan makes only the tiles
+    /// it uncovers, an edit the ones it touches (the model tab only; the other
+    /// places are drawn as images). See `tiles.rs`.
+    Tiles,
 }
 
 /// How far a picture kept as an image reaches past each side of the canvas,

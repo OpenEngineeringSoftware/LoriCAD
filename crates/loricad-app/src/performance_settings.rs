@@ -123,6 +123,11 @@ fn cache_column(ui: &mut egui::Ui, theme: &Theme, draft: &mut Settings) {
             Render::Triangles,
             t!("Draw it as triangles: exact, but slower for large drawings"),
         );
+        ui.radio_value(
+            &mut p.draw_as,
+            Render::Tiles,
+            t!("Draw it in tiles (experimental): a pan or an edit makes only the tiles it touches, on several threads; model space only"),
+        );
         ui.add_space(6.0);
         let (min, max) = MEMORY_LIMIT_MB_RANGE;
         ui.horizontal(|ui| {

@@ -123,6 +123,7 @@ impl View {
             return direct();
         };
         let ctx = painter.ctx();
+        let tiles = cfg.render == Render::Tiles && slot == Slot::Model;
         let key = LayerKey::new(Inputs {
             token,
             space,
@@ -138,6 +139,11 @@ impl View {
             pixels_per_point: ctx.pixels_per_point(),
             tessellation: ctx.tessellation_options(|o| *o),
         });
+        if tiles {
+            let args = (painter, rect, style, document);
+            let (flags, picked) = ((space, frozen), (selection, hover));
+            return self.paint_space_tiles(args, flags, picked, &key);
+        }
         let tess = Tess::of(ctx);
         let margin = self.margin(rect);
         let frame = Frame {
@@ -381,7 +387,7 @@ impl View {
             let plan = self.keep_plan(frame);
             let name = format!("{}_selected", plan.name);
             match plan.render {
-                Render::Image => {
+                Render::Image | Render::Tiles => {
                     let at = (&plan.ctx, name.as_str());
                     let mut cache = self.cache(frame);
                     cache.set_selected_image(at, kept_key, piece, plan.geometry);

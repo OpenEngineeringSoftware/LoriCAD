@@ -59,6 +59,8 @@ pub(crate) mod text_raster;
 mod tile_paint;
 #[cfg(test)]
 mod tile_paint_tests;
+mod tile_pool;
+mod tile_store_paint;
 #[cfg(test)]
 mod track_drawn_tests;
 mod twist;
@@ -173,6 +175,11 @@ pub struct View {
     /// weak, so that an edit while no picture is being made copies nothing.
     shared_document: std::sync::Weak<Document>,
     builder: std::cell::RefCell<Option<builder::Builder>>,
+    /// The model tab's lines as tiles (`Render::Tiles`, see `tile_store_paint.rs`),
+    /// the threads that make them, and a `View` to make them on this one.
+    tile_store: std::cell::RefCell<crate::layer_cache::TileStore>,
+    tile_pool: std::cell::RefCell<Option<tile_pool::TilePool>>,
+    tile_worker: std::cell::RefCell<Option<Box<View>>>,
 }
 
 impl View {

@@ -19,7 +19,9 @@ use loricad_core::{Bounds, Point};
 
 use super::layer_paint::Frame;
 use super::View;
-use crate::layer_cache::{capture, rasterise_pieces, tessellate, Geometry, Piece, Rastered};
+use crate::layer_cache::{
+    capture, make_image_on, rasterise_pieces, tessellate, Bitmap, Geometry, Piece, Rastered,
+};
 
 /// How far, in pixels, what is drawn may reach past the box of its object:
 /// the widest line drawn plainly (a heavy lineweight is half this) and the
@@ -72,6 +74,26 @@ impl View {
             }
         });
         Piece::new(tessellate(f.tess, shapes), textures)
+    }
+
+    /// `tile` as a picture ready to draw, made on one thread and loaded into
+    /// `screen`; `None` when nothing is drawn in it.
+    pub(super) fn make_tile_bitmap(
+        &self,
+        f: &Frame<'_>,
+        tile: Rect,
+        scale: f32,
+        (screen, name): (&egui::Context, &str),
+    ) -> Option<Bitmap> {
+        let piece = self.make_tile_piece(f, tile.expand(OVERSCAN_PX / scale));
+        if piece.meshes().is_empty() {
+            return None;
+        }
+        let geometry = Geometry {
+            canvas: tile,
+            scale,
+        };
+        Some(make_image_on(screen, name, &[piece], geometry, 1))
     }
 
     /// The pixels of `tile` (screen points, on whole pixels of `scale`).

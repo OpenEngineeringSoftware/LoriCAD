@@ -120,7 +120,7 @@ impl Bitmap {
     }
 
     /// Draw the image, moved by `by` if it is, then the triangles over it.
-    pub(super) fn draw(&self, painter: &Painter, by: Option<TSTransform>) {
+    pub(crate) fn draw(&self, painter: &Painter, by: Option<TSTransform>) {
         let rect = match by {
             Some(by) => Rect::from_min_max(by * self.rect.min, by * self.rect.max),
             None => self.rect,
@@ -161,13 +161,29 @@ fn meshes_of(pieces: &[Piece]) -> Vec<Arc<Mesh>> {
 /// The pixels of `pieces` over `geometry`, and the triangles that cannot be
 /// drawn into them; no texture is made, so this can run on any thread.
 pub(crate) fn rasterise_pieces(pieces: &[Piece], geometry: Geometry) -> Rastered {
+    rasterise_on(pieces, geometry, threads())
+}
+
+/// [`rasterise_pieces`] on `threads` threads (a tile worker uses one).
+pub(crate) fn rasterise_on(pieces: &[Piece], geometry: Geometry, threads: usize) -> Rastered {
     let (origin, size) = geometry.placed();
-    rasterise(&meshes_of(pieces), size, origin, geometry.scale, threads())
+    rasterise(&meshes_of(pieces), size, origin, geometry.scale, threads)
 }
 
 pub(crate) fn make(ctx: &Context, name: &str, pieces: &[Piece], geometry: Geometry) -> Bitmap {
+    make_on(ctx, name, pieces, geometry, threads())
+}
+
+/// [`make`] on `threads` threads.
+pub(crate) fn make_on(
+    ctx: &Context,
+    name: &str,
+    pieces: &[Piece],
+    geometry: Geometry,
+    threads: usize,
+) -> Bitmap {
     let (origin, size) = geometry.placed();
-    let done = rasterise_pieces(pieces, geometry);
+    let done = rasterise_on(pieces, geometry, threads);
     let picture = ColorImage::from_rgba_premultiplied(size, &done.image.pixels);
     // Linear, so that an image drawn moved or scaled is smooth; drawn where it
     // was made it is exact, each pixel a pixel of the screen.

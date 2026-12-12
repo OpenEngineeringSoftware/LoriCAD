@@ -115,6 +115,19 @@ impl LayerKey {
         self.view
     }
 
+    /// The state of the drawing the key is for.
+    pub fn token(&self) -> (u64, u64) {
+        self.content.token
+    }
+
+    /// Whether `other` is the same but for the state of the drawing: an edit
+    /// leaves every colour, layer and rectangle as it was.
+    pub fn same_but_drawing(&self, other: &LayerKey) -> bool {
+        let mut mine = self.content.clone();
+        mine.token = other.content.token;
+        mine == other.content
+    }
+
     /// Whether `other` shows the same thing, from perhaps another camera.
     pub fn same_content(&self, other: &LayerKey) -> bool {
         self.content == other.content

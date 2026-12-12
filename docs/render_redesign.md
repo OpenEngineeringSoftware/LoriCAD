@@ -98,6 +98,14 @@ Built as faint-plus-thinning, not faint alone: drawing every sub-pixel object (s
 - **Still painted whole per tile:** an object spanning many tiles is painted in full for each (a block reference with thousands of pieces, a long polyline). Clipping to the tile is a phase 3 job, once tiles are used.
 - Not used by the app yet; the code is marked allowed-dead until phase 3.
 
+## Phase 3 result (12-12-2026)
+
+`Render::Tiles` (Settings, Performance, off by default) draws the model tab from 256 px tiles made on worker threads; see ARCHITECTURE "Tiles" under the entity layer cache. Measured with `render_baseline --tiles` against the image path (same machine, run-to-run noise about 20%): the slowest frame in the 30-frame pan, the six zoom notches and the edit stays at 0.1 to 5 ms on every drawing (the image path stalls 75 to 280 ms on 100,000 objects and above), and the picture is sharp about 130 to 220 ms after the motion stops on the 100,000 and 417,000-object drawings (5 to 25 ms on 10,000 and fewer). So pan, edit and zoom no longer block; the time to a sharp picture is about what the image path stalled for.
+- **Edits mark every tile stale** (kept and drawn until remade, nearest the middle first). Marking only the tiles an edit touches is phase 5.
+- **A zoom starts a new generation**: the old tiles are drawn moved (scaled, so lines are the old width) until the new ones are made. Keeping a coarser level for zoom-outs is the phase 4 question.
+- A bug found while building it: a tile finished but not yet taken by the screen was asked for again; the pool now remembers it.
+- Not done: viewports, sheets, large selections, and a by-hand look in the running app (the tiles are placed by the same maths as the tests, but nobody has looked).
+
 ## Decisions made (12-12-2026)
 
 - CPU rasteriser is the end state unless the phase 4 gate fails.

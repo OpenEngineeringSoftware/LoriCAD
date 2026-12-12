@@ -307,3 +307,4 @@ mod image;
 mod layouts;
 mod motion;
 mod spikes;
+mod tiles;

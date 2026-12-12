@@ -8,16 +8,18 @@
 //!
 //!   cargo run --release -p loricad-app --example render_baseline
 //!   cargo run --release -p loricad-app --example render_baseline -- drawing.dxf other.dwg
+//!   cargo run --release -p loricad-app --example render_baseline -- --tiles   (as tiles)
 //!
 //! Files given as arguments are measured too, and their entity kinds and
 //! polyline vertex counts are listed. Anything unreadable is skipped.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, Event, Pos2, RawInput, Rect, Vec2};
-use loricad_canvas::{CacheConfig, CacheMode, CanvasStyle, GridSettings, SnapModes, View};
+use loricad_canvas::{CacheConfig, CacheMode, CanvasStyle, GridSettings, Render, SnapModes, View};
 use loricad_core::{Document, Entity, EntityId, Point};
 use loricad_files::{DwgFormat, DxfFormat, FileFormat};
 
@@ -138,10 +140,11 @@ struct Rig {
 }
 
 impl Rig {
-    fn new() -> Self {
+    fn new(tiles: bool) -> Self {
         let mut view = View::default();
         view.set_cache_config(CacheConfig {
             mode: CacheMode::On,
+            render: if tiles { Render::Tiles } else { Render::Image },
             ..CacheConfig::default()
         });
         view.set_document_token(Some((1, 0)));
@@ -234,8 +237,10 @@ fn cell((settle, worst): (Option<f64>, f64)) -> String {
 }
 
 /// One row of the table for `doc`.
-fn measure(name: &str, mut doc: Document) {
-    let mut rig = Rig::new();
+fn measure(name: &str, doc: Document, tiles: bool) {
+    let mut doc = Arc::new(doc);
+    let mut rig = Rig::new(tiles);
+    rig.view.set_shared_document(Arc::downgrade(&doc));
     let first = rig.frame(&doc);
     let first_settle = rig.settle(&doc);
 
@@ -264,7 +269,7 @@ fn measure(name: &str, mut doc: Document) {
     // Edit: one object replaced, the picture told it is a new revision.
     let edit_id: Option<EntityId> = doc.objects().first().map(|o| o.id);
     if let Some(id) = edit_id {
-        doc.replace(
+        Arc::make_mut(&mut doc).replace(
             id,
             Entity::Line {
                 start: Point::new(0.0, 0.0),
@@ -272,6 +277,7 @@ fn measure(name: &str, mut doc: Document) {
             },
         );
     }
+    rig.view.set_shared_document(Arc::downgrade(&doc));
     rig.edit();
     let edit = rig.frame(&doc);
     let edit_settle = rig.settle(&doc);
@@ -367,7 +373,8 @@ fn main() {
             Document::from_entities(long_polylines(1_000, 1_000)),
         ),
     ];
-    for arg in std::env::args().skip(1) {
+    let tiles = std::env::args().any(|a| a == "--tiles");
+    for arg in std::env::args().skip(1).filter(|a| a != "--tiles") {
         match read(Path::new(&arg)) {
             Some(doc) => scenes.push((arg, doc)),
             None => eprintln!("skipped {arg}"),
@@ -377,7 +384,7 @@ fn main() {
         let short = Path::new(name)
             .file_name()
             .map_or_else(|| name.clone(), |f| f.to_string_lossy().into_owned());
-        measure(&short, doc.clone());
+        measure(&short, doc.clone(), tiles);
     }
     println!();
     for (name, doc) in &scenes {

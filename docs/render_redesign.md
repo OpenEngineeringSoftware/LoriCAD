@@ -63,6 +63,28 @@ Each is shippable behind a benchmark gate; the old path stays until phase 8. Tic
 7. **LOD** for the kinds phase 0 shows to cost most, per the section above.
 8. **Delete the old path** (`layer_cache/` pieces, `Render::Triangles`, motion and render-mode settings), update `docs/ARCHITECTURE.md` and `docs/parking_lot.md`, and delete this file.
 
+## Phase 0 results (12-12-2026)
+
+Measured with `cargo run --release -p loricad-app --example render_baseline` (1600x900, CPU only, picture kept, `Motion::Automatic`, no shared document so no background thread). Times in ms. "pan" is a 40 px step per frame; "zoom" and "edit" are the slowest frame; "settle" is the slowest frame after the motion stops.
+
+| Drawing | first frame | still | pan frame (median / max) | pan settle | zoom notch (max) | edit |
+|---|---|---|---|---|---|---|
+| foliage, 1,750 tiny polylines | 11 | 0.0 | 9.0 / 10.4 | 0 | 8.9 | 5.8 |
+| mixed, 10,000 | 23 | 0.1 | 18.4 / 23.6 | 0 | 18.2 | 16.9 |
+| mixed, 100,000 | 166 | 0.0 | 0.0 / 83.8 | 109 (slowest frame 58) | 124 | 99.9 |
+| 1,000 polylines of 1,000 vertices | 211 | 0.0 | 0.0 / 101.8 | 128 (77) | 117 | 74.6 |
+| real drawing, 417,000 objects | 136 | 0.5 | 0.7 / 39.3 | 83 (31) | 49.6 | 90.3 |
+
+What it shows:
+- A pointer-only frame is free everywhere (under 1 ms): the kept picture works.
+- **Up to about 10,000 objects a pan or zoom frame costs 18 ms**, over the 16.6 ms budget, because Automatic motion remakes the picture every frame while a picture takes under 24 ms.
+- **At 100,000 and above, every zoom notch or edit stalls 75 to 125 ms**, and the first frame after a pan stalls 80 to 100 ms, then a further 60 to 80 ms frame when the new picture is made. This is the "responsive" gap the tiles must close.
+- **The real 417,000-object drawing is 95% plain lines** (396,960 of 417,000; also 10,458 arcs, 3,540 texts, 1,388 hatches, 816 splines, 372 inserts). It has 1,332 polylines, none over 64 vertices. **Per-object polyline LOD would gain nothing on it**: phase 7 only goes ahead if a real drawing shows long polylines or splines to be the cost.
+- The tree is one insert (1,747 polylines of 4 vertices): vertex count is not its cost, object count is, so the coverage rule (phase 1) and tiles are what help.
+- Not measured: wheel zoom in, the background-thread path the app uses (the bench has no shared document), GPU time, large selections, and a typical architectural drawing (none to hand).
+
+Answer to the open question on `Changes`: field updates go through `ModifyEntities` ("Update fields", `field_refresh.rs`), so they appear in `Changes.changed`; opening a file updates fields before the drawing is shown. A dynamic parameter value is an edit to the insert, so it is in `changed` too. A block redefinition sets only `Changes.blocks`, so the commit hook must treat it as "dirty every insert of that block".
+
 ## Decisions made (12-12-2026)
 
 - CPU rasteriser is the end state unless the phase 4 gate fails.
@@ -73,7 +95,6 @@ Each is shippable behind a benchmark gate; the old path stays until phase 8. Tic
 
 ## Open questions
 
-- Do field and dynamic-parameter changes appear in `Changes`? LOD and tile invalidation both rely on it (phase 0).
 - Tile size (256 px) and raster extent (3x3 viewports): tune in phase 3 against memory (about 75 MB for 4K RGBA at 3x3).
 - Zoom behaviour between steps: scale the old raster only, or keep one coarser level as well (phase 4).
 - Alpha floor (about 0.15): it makes stray specks in a sparse drawing slightly more visible than today; check by eye.

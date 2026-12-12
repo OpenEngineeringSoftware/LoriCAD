@@ -258,8 +258,17 @@ Rules that follow:
   the heights from the file itself. Not handled: see "Files" in
   `docs/parking_lot.md`.
 - **DXF** (`loricad-files/src/dxf/`) is an exchange format, so it is treated as one:
-  opening a `.dxf` is an *import* (a new unsaved drawing with no file of its
-  own, so Save asks for an `.lcad` name) and `file.export_dxf` writes a copy
+  opening a `.dxf` is an *import*, but a clean one stays attached to its file:
+  when the importer reported no warnings and `Loaded::flattened` is 0
+  (`file_open.rs`, `keep_dxf_path`), the drawing opens saved and Save writes
+  back to the same DXF through the DXF writer, the drawing lock and the atomic
+  replace (`file_save.rs`); Save As offers a DXF name for it, and the writer's
+  notes go to the command history. An import with warnings or flattened heights
+  opens as a new unsaved drawing with no file of its own, so Save asks for an
+  `.lcad` name and the source cannot be overwritten with what the import left
+  out. The writer still drops what it does not model (R12/R2000), so a clean
+  import can lose content on Save; there is no first-Save confirmation.
+  `file.export_dxf` writes a copy
   without changing the drawing, its name or its unsaved state. We wrote our own
   reader and writer rather than use a crate because the available crate drops
   layer frozen/locked flags and cannot report what it skipped.

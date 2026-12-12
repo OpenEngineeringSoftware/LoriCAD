@@ -130,10 +130,12 @@ fn a_complete_dxf_opens_in_its_own_format() {
     assert_eq!(status["state"], "succeeded", "{status}");
     assert_eq!(state.session().document().len(), 2);
     assert!(!state.session().is_modified());
-    assert_eq!(
-        state.docs[0].path.as_deref(),
-        Some(area.path("approved/in.dxf").as_path())
-    );
+    // The runner's temp folder can be spelled short (RUNNER~1) or long.
+    let opened = state.docs[0]
+        .path
+        .as_deref()
+        .and_then(|p| p.canonicalize().ok());
+    assert_eq!(opened, area.path("approved/in.dxf").canonicalize().ok());
 }
 
 #[test]

@@ -77,7 +77,7 @@ impl Window {
                 let result = env.library.with(|lib| self.change_patterns(lib, other));
                 self.status = match result {
                     Ok(Ok(said)) => said,
-                    Ok(Err(error)) | Err(error) => error.to_string(),
+                    Ok(Err(error)) | Err(error) => crate::content_library::error_text(&error),
                 };
             }
         }

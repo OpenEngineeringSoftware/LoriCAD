@@ -233,7 +233,11 @@ impl Window {
             NameEdit::Cancel => actions.push(Action::Edit(None)),
         }
         if !block.components.is_empty() {
-            ui.weak(format!("Contains: {}", block.components.join(", ")));
+            // One line, cut short with the full list on hover: the pane
+            // grows by one line only (`Window::details_height`).
+            let list = block.components.join(", ");
+            let text = t!("Contains: %{blocks}", blocks = list);
+            ui.add(egui::Label::new(egui::RichText::new(text).weak()).truncate());
         }
         // Plain rows with the field width worked out here, not a grid: on its
         // first frame a grid offers a field no width, the text wraps a letter
@@ -294,4 +298,21 @@ fn extras(dynamic: bool, has_attributes: bool) -> String {
     .filter_map(|(on, word)| on.then(|| word.into_owned()))
     .collect();
     words.join(", ")
+}
+
+impl Window {
+    /// The details pane's height: one line more for a library block that
+    /// holds others, so its "Contains" line does not push the buttons out.
+    pub(super) fn details_height(&self, snap: &Snapshot, other_tab: bool) -> f32 {
+        let holds_blocks = matches!(self.selected, Selected::Block(_))
+            && snap
+                .selected
+                .as_ref()
+                .is_some_and(|b| !b.components.is_empty());
+        if holds_blocks && !other_tab {
+            172.0
+        } else {
+            150.0
+        }
+    }
 }

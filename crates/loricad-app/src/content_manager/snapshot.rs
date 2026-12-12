@@ -151,7 +151,7 @@ impl Snapshot {
                 snap.drawing
                     .sort_by_cached_key(|b| (b.name.to_lowercase(), b.name.clone()));
             }
-            Err(error) => snap.problem = Some(error.to_string()),
+            Err(error) => snap.problem = Some(crate::content_library::error_text(&error)),
         }
         snap.stamp = env.library.stamp();
         snap

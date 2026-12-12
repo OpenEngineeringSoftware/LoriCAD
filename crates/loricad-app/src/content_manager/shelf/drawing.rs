@@ -269,7 +269,7 @@ impl Window {
         });
         match result {
             Ok(Ok(added)) => added,
-            Ok(Err(error)) | Err(error) => Added::Said(error.to_string()),
+            Ok(Err(error)) | Err(error) => Added::Said(crate::content_library::error_text(&error)),
         }
     }
 }

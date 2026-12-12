@@ -177,6 +177,30 @@ pub fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// What a library error says, in the user's language. The library crate
+/// writes its errors in English; the window shows them through this.
+pub fn error_text(error: &LibraryError) -> String {
+    use rust_i18n::t;
+    match error {
+        LibraryError::Io(why) => t!(
+            "The library could not be read or written: %{why}",
+            why = why
+        )
+        .into_owned(),
+        LibraryError::Corrupt(why) => t!("The library is damaged: %{why}", why = why).into_owned(),
+        LibraryError::NotFound => t!("That is no longer in the library.").into_owned(),
+        LibraryError::NameTaken(name) => t!(
+            "The library already has a block called %{name}.",
+            name = name
+        )
+        .into_owned(),
+        LibraryError::InUse(parents) => {
+            t!("It is part of %{names}.", names = parents.join(", ")).into_owned()
+        }
+        other => other.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

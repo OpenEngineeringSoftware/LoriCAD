@@ -106,7 +106,7 @@ impl Window {
                 self.go(K::wrap(ShelfPlace::Mine(folder)));
             }
             Ok(Err(error)) | Err(error) => {
-                self.status = error.to_string();
+                self.status = crate::content_library::error_text(&error);
                 K::state(self).import = Some(draft);
             }
         }

@@ -247,7 +247,9 @@ fn import_blocks(
         .with(|lib| lib.import(drawing, &ids, folder, policy, now()));
     let report = match result {
         Ok(Ok(report)) => report,
-        Ok(Err(error)) | Err(error) => return Err(not_imported(error)),
+        Ok(Err(error)) | Err(error) => {
+            return Err(NotImported(crate::content_library::error_text(&error)))
+        }
     };
     let added = report.added.len();
     let mut said = if added == 1 {
@@ -297,6 +299,6 @@ fn import_whole(
         Ok(Ok(name)) => {
             Ok(t!("Imported %{name} into %{into}.", name = name, into = into).into_owned())
         }
-        Ok(Err(error)) | Err(error) => Err(not_imported(error)),
+        Ok(Err(error)) | Err(error) => Err(NotImported(crate::content_library::error_text(&error))),
     }
 }

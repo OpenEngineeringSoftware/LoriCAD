@@ -13,10 +13,11 @@ use egui::{Context, Painter, Rect};
 use loricad_core::{Document, EntityId, LayerId, LayoutId};
 
 use super::entity_paint::Highlights;
+use super::tile_paint::{Made, OVERSCAN_PX};
 use super::tile_pool::{TileJob, TilePool, TileWork};
 use super::{CanvasStyle, View};
 use crate::layer_cache::tiles::{moved, Generation};
-use crate::layer_cache::{Bitmap, Coord, Entry, LayerKey, Tess, TileStore};
+use crate::layer_cache::{Coord, Entry, LayerKey, Tess, TileStore};
 
 /// How long a frame may spend making tiles itself, when no thread does.
 const SLICE: Duration = Duration::from_millis(8);
@@ -38,6 +39,7 @@ impl View {
         let token = key.token();
         let mut store = self.tile_store.borrow_mut();
         store.sync(key, &self.camera, rect, scale);
+        self.judge_edits(&mut store, token, document, scale);
         self.take_tiles(&mut store);
         let wanted = store.wanted(&self.camera, rect);
         let missing: Vec<Coord> = wanted
@@ -115,7 +117,8 @@ impl View {
             let made = self.make_here(ctx, &here, &work);
             let more = made.len() < here.len();
             for (coord, image) in made {
-                store.install(id, coord, Entry { image, token });
+                let Made { image, ids } = image;
+                store.install(id, coord, Entry { image, ids, token });
             }
             if more {
                 ctx.request_repaint();
@@ -141,6 +144,39 @@ impl View {
         self.paint_highlights(args, space, frozen, selection, hover, Highlights::All);
     }
 
+    /// The drawing is `token` now: tiles that were right for the drawing as it
+    /// was stay right if what the edits since touched is not in them (see
+    /// `set_edits`); with no word of the edits, or an edit of more than
+    /// objects, every tile is made again.
+    fn judge_edits(
+        &self,
+        store: &mut TileStore,
+        token: (u64, u64),
+        document: &Document,
+        scale: f32,
+    ) {
+        let told = self.edits.borrow_mut().take();
+        let Some(seen) = store.seen.replace(token) else {
+            return;
+        };
+        if seen == token {
+            return;
+        }
+        let Some((at, dirty)) = told else {
+            return;
+        };
+        if at != token || seen.0 != token.0 || dirty.all {
+            return;
+        }
+        let boxes: Vec<_> = dirty
+            .ids()
+            .iter()
+            .filter_map(|id| document.object(*id))
+            .map(|o| o.bounds())
+            .collect();
+        store.keep_clean((seen, token), dirty.ids(), &boxes, OVERSCAN_PX / scale);
+    }
+
     /// The drawing, shared, when tiles can be made on threads: the app has
     /// shared it, it is the one being painted, and the threads started.
     fn shared_for_tiles(&self, ctx: &Context, document: &Document) -> Option<Arc<Document>> {
@@ -164,9 +200,10 @@ impl View {
             .unwrap_or_default();
         for d in done {
             match d.image {
-                Ok(image) => {
+                Ok(Made { image, ids }) => {
                     let entry = Entry {
                         image,
+                        ids,
                         token: d.token,
                     };
                     store.install(d.generation, d.coord, entry);
@@ -185,7 +222,7 @@ impl View {
         ctx: &Context,
         coords: &[Coord],
         work: &dyn Fn(Coord) -> TileWork<'a>,
-    ) -> Vec<(Coord, Option<Bitmap>)> {
+    ) -> Vec<(Coord, Made)> {
         let started = Instant::now();
         let mut out = Vec::new();
         let mut worker = self.tile_worker.borrow_mut();
@@ -195,7 +232,11 @@ impl View {
                 break;
             }
             let made = worker.run_tile(ctx, ctx, &work(c), true);
-            out.push((c, made.ok().flatten()));
+            let empty = || Made {
+                image: None,
+                ids: Arc::from([]),
+            };
+            out.push((c, made.unwrap_or_else(|()| empty())));
         }
         out
     }

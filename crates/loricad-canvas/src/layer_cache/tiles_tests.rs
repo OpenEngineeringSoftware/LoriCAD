@@ -1,5 +1,7 @@
 //! The tile store: generations, the grid, what is wanted and kept.
 
+use std::sync::Arc;
+
 use egui::{Pos2, Rect, Vec2};
 use loricad_core::Point;
 
@@ -38,7 +40,11 @@ fn camera() -> Camera {
 }
 
 fn entry(token: (u64, u64)) -> Entry {
-    Entry { image: None, token }
+    Entry {
+        image: None,
+        ids: Arc::from([]),
+        token,
+    }
 }
 
 #[test]

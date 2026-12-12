@@ -18,9 +18,10 @@ use egui::{Context, Painter, RawInput, Rect};
 use loricad_core::{Document, EntityId, LayerId, LayoutId, PointStyle};
 
 use super::layer_paint::Frame;
+use super::tile_paint::Made;
 use super::{hatch_paint, text_raster, CanvasStyle, View};
 use crate::camera::Camera;
-use crate::layer_cache::{Bitmap, Coord, Slot, Tess};
+use crate::layer_cache::{Coord, Slot, Tess};
 
 /// A tile to make, with everything painting it reads.
 pub(super) struct TileJob {
@@ -49,7 +50,7 @@ pub(super) struct TileDone {
     pub generation: u64,
     pub token: (u64, u64),
     pub coord: Coord,
-    pub image: Result<Option<Bitmap>, ()>,
+    pub image: Result<Made, ()>,
 }
 
 type Key = (u64, (u64, u64), Coord);
@@ -239,7 +240,7 @@ impl View {
         screen: &Context,
         work: &TileWork<'_>,
         on_screen: bool,
-    ) -> Result<Option<Bitmap>, ()> {
+    ) -> Result<Made, ()> {
         self.camera = work.camera;
         self.hidden = work.hidden;
         self.hidden_cell = work.hidden_cell;
@@ -263,10 +264,10 @@ impl View {
         };
         hatch_paint::took_font();
         let name = "loricad_tile";
-        let bitmap = self.make_tile_bitmap(&frame, work.tile, work.scale, (screen, name));
+        let made = self.make_tile_bitmap(&frame, work.tile, work.scale, (screen, name));
         if hatch_paint::took_font() && !on_screen {
             return Err(());
         }
-        Ok(bitmap)
+        Ok(made)
     }
 }

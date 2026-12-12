@@ -14,8 +14,10 @@
 // `docs/render_redesign.md`) will.
 #![cfg_attr(not(test), allow(dead_code))]
 
+use std::sync::Arc;
+
 use egui::Rect;
-use loricad_core::{Bounds, Point};
+use loricad_core::{Bounds, EntityId, Point};
 
 use super::layer_paint::Frame;
 use super::View;
@@ -34,6 +36,14 @@ pub(crate) struct Tile {
     pub rastered: Rastered,
     /// Keeps the textures the leftover triangles point at.
     pub _piece: Piece,
+}
+
+/// A tile made: its picture (none when nothing is drawn in it) and the
+/// objects it was painted from, sorted, so that an edit can tell whether it
+/// touched the tile.
+pub(crate) struct Made {
+    pub image: Option<Bitmap>,
+    pub ids: Arc<[EntityId]>,
 }
 
 impl View {
@@ -60,12 +70,14 @@ impl View {
     /// The triangles of the objects touching `area` (screen points), in draw
     /// order. The spatial index finds them, so this costs what is in the area,
     /// not what is in the drawing.
-    pub(super) fn make_tile_piece(&self, f: &Frame<'_>, area: Rect) -> Piece {
+    pub(super) fn make_tile_piece(&self, f: &Frame<'_>, area: Rect) -> (Piece, Vec<EntityId>) {
         let world = self.world_of(f, area);
         let objects = f.document.visible_in_rect(f.space, f.frozen, world);
         if objects.is_empty() {
-            return Piece::default();
+            return (Piece::default(), Vec::new());
         }
+        let mut ids: Vec<EntityId> = objects.iter().map(|o| o.id).collect();
+        ids.sort_unstable();
         let none = std::collections::BTreeSet::new();
         let (shapes, textures) = capture(f.painter.ctx(), area, |p| {
             for object in objects {
@@ -73,7 +85,7 @@ impl View {
                 self.paint_object(p, rect, style, document, object, f.frozen, &none, None);
             }
         });
-        Piece::new(tessellate(f.tess, shapes), textures)
+        (Piece::new(tessellate(f.tess, shapes), textures), ids)
     }
 
     /// `tile` as a picture ready to draw, made on one thread and loaded into
@@ -84,22 +96,24 @@ impl View {
         tile: Rect,
         scale: f32,
         (screen, name): (&egui::Context, &str),
-    ) -> Option<Bitmap> {
-        let piece = self.make_tile_piece(f, tile.expand(OVERSCAN_PX / scale));
+    ) -> Made {
+        let (piece, ids) = self.make_tile_piece(f, tile.expand(OVERSCAN_PX / scale));
+        let ids: Arc<[EntityId]> = ids.into();
         if piece.meshes().is_empty() {
-            return None;
+            return Made { image: None, ids };
         }
         let geometry = Geometry {
             canvas: tile,
             scale,
         };
-        Some(make_image_on(screen, name, &[piece], geometry, 1))
+        let image = Some(make_image_on(screen, name, &[piece], geometry, 1));
+        Made { image, ids }
     }
 
     /// The pixels of `tile` (screen points, on whole pixels of `scale`).
     pub(super) fn make_tile(&self, f: &Frame<'_>, tile: Rect, scale: f32) -> Tile {
         let reach = OVERSCAN_PX / scale;
-        let piece = self.make_tile_piece(f, tile.expand(reach));
+        let (piece, _) = self.make_tile_piece(f, tile.expand(reach));
         let geometry = Geometry {
             canvas: tile,
             scale,

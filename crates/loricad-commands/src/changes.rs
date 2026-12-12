@@ -41,6 +41,22 @@ pub struct Changes {
 }
 
 impl Changes {
+    /// What a picture kept of the drawing must make again: the objects
+    /// touched, or everything when more than objects changed.
+    pub fn dirty(&self) -> loricad_core::dirty::Dirty {
+        let rest = Self {
+            added: Vec::new(),
+            removed: Vec::new(),
+            changed: Vec::new(),
+            ..self.clone()
+        };
+        if rest != Self::default() {
+            return loricad_core::dirty::Dirty::everything();
+        }
+        let ids = self.added.iter().chain(&self.removed).chain(&self.changed);
+        loricad_core::dirty::Dirty::of(ids.copied())
+    }
+
     pub fn added(ids: Vec<EntityId>) -> Self {
         Self {
             added: ids,

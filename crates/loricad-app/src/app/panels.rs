@@ -325,6 +325,8 @@ impl PanelViewer<'_> {
             .set_show_group_frames(settings.select_groups && settings.show_group_frames);
         // The kept picture of the plain entities (see `layer_cache`).
         doc.view.set_document_token(Some(doc.session.draw_token()));
+        let (token, edits) = (doc.session.draw_token(), doc.session.take_dirty());
+        doc.view.set_edits(token, edits);
         // Shared so a picture is made off this thread; weak, so edits copy nothing.
         let shared = doc.session.shared_document();
         doc.view

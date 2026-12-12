@@ -6,6 +6,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use loricad_core::dirty::Dirty;
+
 use super::*;
 
 fn tiles_config() -> CacheConfig {
@@ -176,4 +178,63 @@ fn a_zoom_out_that_leaves_the_old_tiles_covering_little_is_not_waited_for() {
         rig.frame(&doc, &none());
     }
     assert!(rig.builds() > before, "tiles are made at once");
+}
+
+/// The drawing with its first line moved a little, and what that touched.
+fn nudged(doc: &Document) -> (Document, Dirty) {
+    let mut doc = doc.clone();
+    let id = doc.objects()[0].id;
+    doc.replace(
+        id,
+        Entity::Line {
+            start: Point::new(1.0, 1.0),
+            end: Point::new(14.0, 9.0),
+        },
+    );
+    (doc, Dirty::of([id]))
+}
+
+#[test]
+fn an_edit_told_to_the_view_makes_only_the_tiles_it_touched() {
+    let doc = drawing(300);
+    let mut rig = rig();
+    settle(&mut rig, &doc);
+    let (doc, dirty) = nudged(&doc);
+    rig.view.set_document_token(Some((1, 1)));
+    rig.view.set_edits((1, 1), dirty);
+    let made = settle(&mut rig, &doc) - WANTED;
+    assert!(
+        (1..=4).contains(&made),
+        "{made} tiles of {WANTED} made again"
+    );
+}
+
+#[test]
+fn an_edit_of_more_than_objects_or_not_told_makes_every_tile_again() {
+    let doc = drawing(300);
+    let mut rig = rig();
+    settle(&mut rig, &doc);
+    let (doc, _) = nudged(&doc);
+    rig.view.set_document_token(Some((1, 1)));
+    rig.view.set_edits((1, 1), Dirty::everything());
+    assert_eq!(settle(&mut rig, &doc), 2 * WANTED);
+    // Told of an edit that is not the one the token says.
+    rig.view.set_document_token(Some((1, 3)));
+    rig.view.set_edits((1, 2), Dirty::of([doc.objects()[0].id]));
+    assert_eq!(settle(&mut rig, &doc), 3 * WANTED);
+}
+
+#[test]
+fn a_tile_kept_after_an_edit_is_the_picture_a_fresh_one_makes() {
+    let doc = drawing(300);
+    let mut kept = rig();
+    settle(&mut kept, &doc);
+    let (doc, dirty) = nudged(&doc);
+    kept.view.set_document_token(Some((1, 1)));
+    kept.view.set_edits((1, 1), dirty);
+    settle(&mut kept, &doc);
+    let mut fresh = rig();
+    fresh.view.set_document_token(Some((1, 1)));
+    settle(&mut fresh, &doc);
+    assert_eq!(kept.frame(&doc, &none()), fresh.frame(&doc, &none()));
 }

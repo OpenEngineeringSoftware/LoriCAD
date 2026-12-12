@@ -180,6 +180,9 @@ pub struct View {
     tile_store: std::cell::RefCell<crate::layer_cache::TileStore>,
     tile_pool: std::cell::RefCell<Option<tile_pool::TilePool>>,
     tile_worker: std::cell::RefCell<Option<Box<View>>>,
+    /// What edits touched, up to the drawing `set_edits` last named; taken by
+    /// the tiles when they next judge which are still right.
+    edits: std::cell::RefCell<Option<((u64, u64), loricad_core::dirty::Dirty)>>,
 }
 
 impl View {

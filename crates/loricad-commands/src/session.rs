@@ -45,6 +45,9 @@ pub struct Session {
     /// Tells this session from every other in the process, so that two
     /// drawings never share a [`draw_token`](Self::draw_token).
     uid: u64,
+    /// What edits touched since a picture of the drawing last asked
+    /// ([`take_dirty`](Self::take_dirty)).
+    dirty: loricad_core::dirty::Dirty,
     /// What LAYUNISO puts back and the mode LAYISO uses. Not part of the history.
     pub(crate) layer_isolation: loricad_core::layer_isolate::LayerIsolation,
 }
@@ -57,6 +60,7 @@ impl Default for Session {
             history: History::default(),
             saved_at: 0,
             revision: 0,
+            dirty: loricad_core::dirty::Dirty::default(),
             uid: NEXT_UID.fetch_add(1, Ordering::Relaxed),
             layer_isolation: Default::default(),
         }
@@ -130,6 +134,7 @@ impl Session {
         if self.document.hidden_objects() != sorted {
             self.document_mut().set_hidden_objects(sorted);
             self.revision += 1;
+            self.dirty.merge(loricad_core::dirty::Dirty::everything());
         }
     }
 
@@ -158,6 +163,7 @@ impl Session {
         let entity = loricad_core::Entity::Viewport(Box::new(viewport));
         self.document_mut().replace(id, entity);
         self.revision += 1;
+        self.dirty.merge(loricad_core::dirty::Dirty::everything());
     }
 
     /// Change what the modify commands remember (`FILLETRAD`...). Like a
@@ -248,8 +254,16 @@ impl Session {
             self.history.record(Box::new(Batch { name, actions }))
         };
         self.revision += 1;
+        self.dirty.merge(changes.dirty());
         self.debug_check();
         changes
+    }
+
+    /// What edits touched since this was last called: for a kept picture of
+    /// the drawing, to make again only that (see `loricad_core::dirty`). Every
+    /// move of the revision adds to it, so it never misses an edit.
+    pub fn take_dirty(&mut self) -> loricad_core::dirty::Dirty {
+        std::mem::take(&mut self.dirty)
     }
 
     /// In debug builds and tests, fail loudly the moment an edit leaves the
@@ -273,8 +287,9 @@ impl Session {
         match tx.run(edit) {
             Ok(value) => {
                 if let Some(batch) = tx.finish(name) {
-                    self.history.record(batch);
+                    let changes = self.history.record(batch);
                     self.revision += 1;
+                    self.dirty.merge(changes.dirty());
                 }
                 self.debug_check();
                 Ok(value)
@@ -314,6 +329,7 @@ impl Session {
         }
         let changes = self.history.record_by(batch, provenance);
         self.revision += 1;
+        self.dirty.merge(changes.dirty());
         Ok((value, changes))
     }
 
@@ -341,13 +357,21 @@ impl Session {
     pub fn undo(&mut self) -> Option<Step> {
         let step = self.history.undo(Arc::make_mut(&mut self.document));
         self.revision += u64::from(step.is_some());
+        self.note_step(step.as_ref());
         self.debug_check();
         step
+    }
+
+    fn note_step(&mut self, step: Option<&Step>) {
+        if let Some(step) = step {
+            self.dirty.merge(step.changes.dirty());
+        }
     }
 
     pub fn redo(&mut self) -> Option<Step> {
         let step = self.history.redo(Arc::make_mut(&mut self.document));
         self.revision += u64::from(step.is_some());
+        self.note_step(step.as_ref());
         self.debug_check();
         step
     }
@@ -493,6 +517,30 @@ mod tests {
         add(&mut a);
         assert_eq!(a.draw_token().0, before.0);
         assert!(a.draw_token().1 > before.1);
+    }
+
+    #[test]
+    fn every_move_of_the_revision_is_told_to_a_kept_picture() {
+        let mut session = Session::default();
+        assert!(session.take_dirty().is_empty());
+        let line = Entity::Line {
+            start: Point::new(0.0, 0.0),
+            end: Point::new(1.0, 1.0),
+        };
+        let id = session.perform(AddEntity::new(line)).added[0];
+        let dirty = session.take_dirty();
+        assert!(!dirty.all && dirty.ids() == [id], "{dirty:?}");
+        assert!(session.take_dirty().is_empty(), "taken once");
+        // Undo and redo touch the same object.
+        session.undo();
+        assert_eq!(session.take_dirty().ids(), [id]);
+        session.redo();
+        assert_eq!(session.take_dirty().ids(), [id]);
+        // More than objects, or an edit that is not about objects: everything.
+        session.set_hidden_objects(vec![id]);
+        assert!(session.take_dirty().all);
+        session.perform(crate::SetUnits::new(loricad_core::Units::default()));
+        assert!(session.take_dirty().all);
     }
 
     #[test]

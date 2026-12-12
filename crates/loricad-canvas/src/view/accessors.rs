@@ -138,6 +138,24 @@ impl View {
         self.document_token = token;
     }
 
+    /// What edits touched since the last call, for the drawing as `token` (call
+    /// it with `Session::take_dirty`, every frame, beside `set_document_token`).
+    /// The tiles then make again only what that touched; a drawing whose edits
+    /// are not told this way has every tile made again.
+    pub fn set_edits(&mut self, token: (u64, u64), dirty: loricad_core::dirty::Dirty) {
+        if self.cache_config.render != crate::layer_cache::Render::Tiles {
+            return;
+        }
+        let mut edits = self.edits.borrow_mut();
+        match edits.as_mut() {
+            Some((at, so_far)) if at.0 == token.0 => {
+                so_far.merge(dirty);
+                *at = token;
+            }
+            _ => *edits = Some((token, dirty)),
+        }
+    }
+
     /// The drawing `show` is given, shared, so that its picture can be made
     /// on another thread (see `builder.rs`). Without it, it is made here.
     pub fn set_shared_document(&mut self, document: std::sync::Weak<loricad_core::Document>) {

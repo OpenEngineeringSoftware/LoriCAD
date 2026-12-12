@@ -138,3 +138,7 @@ Measured (`render_baseline`, image path against `--tiles`, run-to-run noise abou
 - Tile size (256 px) and raster extent (3x3 viewports): tune in phase 3 against memory (about 75 MB for 4K RGBA at 3x3).
 - Zoom behaviour between steps: scale the old raster only, or keep one coarser level as well (phase 4).
 - Alpha floor (about 0.15): it makes stray specks in a sparse drawing slightly more visible than today; check by eye.
+
+## Phase 5 result (12-12-2026)
+
+The commit hook is by ids, not by old bounds: `Changes` has no pre-edit geometry, so each tile records the ids it was painted from and an edit dirties the tiles that hold a touched id, plus those under the new box of a touched object that still exists. `Session` keeps the log (every revision bump adds to it, so none is missed), the app hands it to the view each frame. Anything not about objects (layers, blocks, units, hidden objects, a viewport's view) is "everything", coarser than the plan's "every insert of that block" but never stale. Tests: an edit to one line remakes 1 to 4 of 36 tiles; a kept tile gives the same frame as a fresh one; an untold or mismatched edit remakes all. Spatial index: already updated by `Document` on every edit, so nothing to add there. Not done: LOD records (phase 7).

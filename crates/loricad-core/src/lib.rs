@@ -29,6 +29,7 @@ mod corner_infinite;
 mod corner_polyline;
 mod curve_snap;
 pub mod dimension;
+pub mod dirty;
 pub mod divide;
 pub mod document;
 mod ext_data;

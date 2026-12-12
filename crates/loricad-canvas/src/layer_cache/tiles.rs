@@ -12,10 +12,12 @@
 //! moved, until the new tiles are made.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::emath::TSTransform;
 use egui::{Pos2, Rect, Vec2};
+use loricad_core::{Bounds, EntityId, Point};
 
 use super::{covered, Bitmap, LayerKey};
 use crate::camera::Camera;
@@ -37,6 +39,8 @@ pub(crate) struct Coord {
 /// state of the drawing it was made from.
 pub(crate) struct Entry {
     pub image: Option<Bitmap>,
+    /// The objects it was painted from, sorted.
+    pub ids: Arc<[EntityId]>,
     pub token: (u64, u64),
 }
 
@@ -95,6 +99,27 @@ impl Generation {
             .reduce(|a, b| a.union(b))
     }
 
+    /// The world box of tile `c` widened by `reach` points: what objects must
+    /// touch to be painted in it.
+    fn world_area(&self, c: Coord, reach: f32) -> Bounds {
+        let area = self.rect_of(c).expand(reach);
+        let corners = [
+            area.left_top(),
+            area.right_top(),
+            area.right_bottom(),
+            area.left_bottom(),
+        ]
+        .map(|p| self.camera.screen_to_world(p, self.rect));
+        let first = Bounds::from_points(corners[0], corners[0]);
+        corners[1..].iter().fold(first, |b: Bounds, p: &Point| {
+            let (lo, hi) = (b.min, b.max);
+            Bounds::from_points(
+                Point::new(lo.x.min(p.x), lo.y.min(p.y)),
+                Point::new(hi.x.max(p.x), hi.y.max(p.y)),
+            )
+        })
+    }
+
     fn bytes(&self) -> usize {
         self.tiles
             .values()
@@ -129,6 +154,8 @@ pub(crate) struct TileStore {
     pub moved: u64,
     /// How much of what is on screen is made, in percent, while it is not all.
     pub rebuilding: Option<u8>,
+    /// The drawing the tiles were last judged against (see `keep_clean`).
+    pub seen: Option<(u64, u64)>,
 }
 
 impl TileStore {
@@ -245,6 +272,39 @@ impl TileStore {
             return 0.0;
         };
         covered(by, extent, canvas)
+    }
+
+    /// After an edit that touched the objects `touched` (sorted) and left
+    /// those that still exist in `boxes`: the tiles made for the drawing as
+    /// `from` that were painted from none of the touched objects, and that no
+    /// box reaches (within `reach` points), are as right for `to`.
+    pub fn keep_clean(
+        &mut self,
+        (from, to): ((u64, u64), (u64, u64)),
+        touched: &[EntityId],
+        boxes: &[Bounds],
+        reach: f32,
+    ) {
+        let Some(g) = self.current.as_mut() else {
+            return;
+        };
+        let clean: Vec<Coord> = g
+            .tiles
+            .iter()
+            .filter(|(c, e)| {
+                e.token == from
+                    && !touched.iter().any(|id| e.ids.binary_search(id).is_ok())
+                    && !boxes
+                        .iter()
+                        .any(|b| b.intersects(&g.world_area(**c, reach)))
+            })
+            .map(|(c, _)| *c)
+            .collect();
+        for c in clean {
+            if let Some(e) = g.tiles.get_mut(&c) {
+                e.token = to;
+            }
+        }
     }
 
     /// Whether tile `c` is to be made (again) for the drawing as `token`.

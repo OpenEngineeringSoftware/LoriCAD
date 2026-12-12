@@ -1509,6 +1509,9 @@ The pieces under raster images are built: `IMAGEATTACH` places a picture and the
 
 ## Plugins (designed 08-12-2026; stages 1, 2a and 2b built: plugins run, add commands and draw)
 
+The author's guide, with the bundled gears plugin as a worked example, is `docs/plugins.md`; this section
+is how it is built.
+
 Plugins are written in **Python**: the likeliest authors already know it, and
 the whole PyPI ecosystem (ezdxf, numpy, shapely) is available to them. They run
 **out of process**: a plugin is a script that imports a small `loricad`

@@ -26,6 +26,8 @@ undercut, so very small tooth counts are not corrected.
 Try it: copy the folder, change `id` and `name` in `plugin.toml`, and edit `main.py`. To
 share it, zip the folder's contents and rename the zip `.lcplugin`.
 
+The full author's guide is `docs/plugins.md`.
+
 ## Where to go next
 
 This plugin is deliberately small: one command and one form. It does not use everything a plugin can do.

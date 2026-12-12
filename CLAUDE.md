@@ -5,6 +5,7 @@ LoriCAD: a 2D-only CAD app in Rust on egui/eframe, with an AutoCAD-2020-style ri
 ## Read first
 - `docs/ARCHITECTURE.md`: the rules new code follows (crates, commands, Editor, files, geometry). Authoritative.
 - `docs/ROADMAP.md`: the ordered plan (phases, sizes, exit tests) for trust, reach and depth, and "Next steps" for feature work; tick items and date them when done.
+- `docs/plugins.md`: the plugin author's guide (a worked example is `plugins/gears/`); how plugins are built is "Plugins" in ARCHITECTURE.
 - `docs/parking_lot.md`: everything known to be missing or left for later, by area (the to-do list).
 - `docs/history.md`: the archived development diary (was `docs/ui_plan.md`, frozen 21-11-2026), for the reasoning behind older decisions. Never add to it.
 - `2d_commands_reference.md`: the AutoCAD command list we work through as a roadmap.

@@ -4,6 +4,7 @@ use super::*;
 use crate::library_cmd_tests::{app_with_library, drawing_with_box};
 use crate::state::AppState;
 
+mod folder;
 mod unit;
 
 /// Saves the drawing of `state` as a `.lcad` file in `dir`.

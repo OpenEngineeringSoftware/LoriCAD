@@ -79,7 +79,10 @@ impl LoriCADApp {
                     self.state.insert_drawing_block(&name);
                 }
                 Request::AddObjects => self.state.start_command("LIBADD", library_add),
-                Request::PickImport => self.state.pick_blocks_to_import(),
+                Request::PickImport { folder: false } => self.state.pick_blocks_to_import(),
+                Request::PickImport { folder: true } => {
+                    self.state.pick_folder_to_import(Some(ctx.clone()))
+                }
                 Request::PickPatternFile => self.state.pick_patterns_to_import(),
                 Request::PickLinetypeFile => self.state.pick_linetypes_to_import(),
                 Request::LoadLinetype(name, replace) => {

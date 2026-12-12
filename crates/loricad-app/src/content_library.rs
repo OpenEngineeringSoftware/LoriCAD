@@ -133,6 +133,16 @@ impl crate::state::AppState {
         }
     }
 
+    /// Asks for a folder and offers its drawing and block files to the
+    /// Content Manager for import, each as a block. The files are read on a
+    /// thread of their own; `ctx`, when given, is woken as each one comes.
+    pub(crate) fn pick_folder_to_import(&mut self, ctx: Option<eframe::egui::Context>) {
+        let title = rust_i18n::t!("Import a folder of blocks");
+        if let Some(path) = self.picker.folder(&title) {
+            self.command_dialogs.content.start_folder_import(&path, ctx);
+        }
+    }
+
     /// Asks for a `.pat` file and offers its hatch patterns to the Content
     /// Manager for import.
     pub(crate) fn pick_patterns_to_import(&mut self) {

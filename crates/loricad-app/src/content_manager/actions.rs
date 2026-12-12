@@ -34,6 +34,7 @@ pub enum Action {
     /// Run LIBADD in the command line.
     AddObjects,
     ImportFile,
+    ImportFolder,
     RunImport,
     CancelImport,
     AddFromDrawing(String, Taken),
@@ -115,7 +116,8 @@ impl Window {
                 Action::InsertDrawing(name) => requests.push(Request::InsertDrawingBlock(name)),
                 Action::AddObjects => requests.push(Request::AddObjects),
                 Action::Export(which) => requests.push(Request::Export(which)),
-                Action::ImportFile => requests.push(Request::PickImport),
+                Action::ImportFile => requests.push(Request::PickImport { folder: false }),
+                Action::ImportFolder => requests.push(Request::PickImport { folder: true }),
                 Action::RenameDrawingBlock(id, name) => {
                     requests.push(Request::RenameDrawingBlock(id, name))
                 }

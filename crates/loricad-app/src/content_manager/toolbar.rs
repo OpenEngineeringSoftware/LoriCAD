@@ -81,12 +81,8 @@ impl Window {
                     if ui.button(t!("Import")).on_hover_text(tr(tip)).clicked() {
                         actions.push(pick.clone());
                     }
-                } else if ui
-                    .button(t!("Import"))
-                    .on_hover_text(t!("Add blocks from a drawing file: .lcad, DXF or DWG"))
-                    .clicked()
-                {
-                    actions.push(Action::ImportFile);
+                } else {
+                    import_menu(ui, actions);
                 }
                 if kind.is_none()
                     && ui
@@ -163,4 +159,26 @@ impl Window {
             }
         });
     }
+}
+
+/// The blocks' Import button: a file's blocks, or a folder's files.
+fn import_menu(ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+    let menu = ui.menu_button(t!("Import"), |ui| {
+        let file = ui
+            .button(t!("A file..."))
+            .on_hover_text(t!("Add blocks from a drawing file: .lcad, DXF or DWG"));
+        if file.clicked() {
+            actions.push(Action::ImportFile);
+            ui.close();
+        }
+        let folder = ui
+            .button(t!("A folder..."))
+            .on_hover_text(t!("Add each drawing file of a folder as a block"));
+        if folder.clicked() {
+            actions.push(Action::ImportFolder);
+            ui.close();
+        }
+    });
+    menu.response
+        .on_hover_text(t!("Add blocks from a file or a folder"));
 }

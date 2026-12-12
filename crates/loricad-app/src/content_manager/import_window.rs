@@ -4,7 +4,8 @@
 //! or the whole file as one block, with its picture and the name it takes.
 //! Then the folder, what to do with a name the library has, and what reading
 //! the file could not carry over. A way the file cannot give is greyed, with
-//! the reason when pointed at.
+//! the reason when pointed at. A folder's files have their own parts, in
+//! `import_folder/window.rs`.
 
 use std::collections::HashSet;
 
@@ -19,7 +20,8 @@ use rust_i18n::t;
 use super::actions::Action;
 use super::chrome;
 use super::contents::{tile, Picture};
-use super::import::{ImportDraft, ImportMode, ImportTaken};
+use super::import::{contents_text, ImportDraft, ImportMode, ImportTaken};
+use super::import_folder::window::{folder_shown, folder_top};
 use super::list::{list_header, list_row, list_widths};
 use super::thumbnails::Thumbnails;
 use super::unit_menu::unit_choice;
@@ -74,9 +76,13 @@ fn draft_ui(
     known: &HashSet<String>,
     actions: &mut Vec<Action>,
 ) {
-    ui.strong(t!("Import from %{file}", file = draft.file));
-    ui.add_space(4.0);
-    ways(ui, draft);
+    if draft.mode == ImportMode::Folder {
+        folder_top(ui, draft);
+    } else {
+        ui.strong(t!("Import from %{file}", file = draft.file));
+        ui.add_space(4.0);
+        ways(ui, draft);
+    }
     ui.separator();
     // The settings first, at the bottom, so the blocks take what is left of
     // the window's height and never push it taller.
@@ -91,6 +97,7 @@ fn draft_ui(
                 .show(ui, |ui| blocks_shown(ui, theme, draft, thumbs, known));
         }
         ImportMode::Whole => whole_ui(ui, theme, draft, thumbs),
+        ImportMode::Folder => folder_shown(ui, theme, draft, thumbs, known),
     }
 }
 
@@ -164,25 +171,6 @@ fn blocks_bar(ui: &mut egui::Ui, theme: &Theme, draft: &mut ImportDraft) {
     ui.add_space(4.0);
 }
 
-/// What a block holds, in words.
-fn contents_text(c: &Candidate) -> String {
-    let objects = if c.objects == 1 {
-        t!("1 object").into_owned()
-    } else {
-        t!("%{count} objects", count = c.objects).into_owned()
-    };
-    match c.contains {
-        0 => objects,
-        1 => t!("%{objects}, and 1 block in it", objects = objects).into_owned(),
-        n => t!(
-            "%{objects}, and %{count} blocks in it",
-            objects = objects,
-            count = n
-        )
-        .into_owned(),
-    }
-}
-
 /// The file's blocks that the search leaves, as tiles or rows; a click
 /// ticks or unticks one.
 fn blocks_shown(
@@ -214,7 +202,7 @@ fn blocks_shown(
             String::new()
         };
         let response = if view == View::Grid {
-            let texture = thumbs.import_block(ui.ctx(), drawing, Some(c.id), c.id);
+            let texture = thumbs.import_block(ui.ctx(), drawing, (0, Some(c.id)), c.id);
             let picture = match &texture {
                 Ok(Some(t)) => Picture::Texture(t),
                 Ok(None) => Picture::Empty,
@@ -270,7 +258,7 @@ fn whole_ui(ui: &mut egui::Ui, theme: &Theme, draft: &mut ImportDraft, thumbs: &
         let size = egui::vec2(220.0, 220.0);
         let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
         ui.painter().rect_filled(rect, 4.0, theme.colors.canvas_bg);
-        match thumbs.import_block(ui.ctx(), file.drawing(), None, file.root()) {
+        match thumbs.import_block(ui.ctx(), file.drawing(), (0, None), file.root()) {
             Ok(Some(texture)) => {
                 let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
                 let at = rect.shrink(6.0);
@@ -358,10 +346,11 @@ fn settings(
         });
     let notes = draft.notes();
     if !notes.is_empty() {
-        let title = if notes.len() == 1 {
-            t!("1 note from reading the file").into_owned()
-        } else {
-            t!("%{count} notes from reading the file", count = notes.len()).into_owned()
+        let title = match (notes.len(), draft.folder.is_some()) {
+            (1, false) => t!("1 note from reading the file").into_owned(),
+            (n, false) => t!("%{count} notes from reading the file", count = n).into_owned(),
+            (1, true) => t!("1 note from reading the files").into_owned(),
+            (n, true) => t!("%{count} notes from reading the files", count = n).into_owned(),
         };
         egui::CollapsingHeader::new(title)
             .id_salt("cm_block_import_notes")
@@ -370,7 +359,7 @@ fn settings(
                     .max_height(80.0)
                     .show(ui, |ui| {
                         for note in &notes {
-                            ui.weak(*note);
+                            ui.weak(note);
                         }
                     });
             });
@@ -378,6 +367,10 @@ fn settings(
     let ready = match draft.mode {
         ImportMode::Blocks => draft.candidates.iter().any(|(_, on)| *on),
         ImportMode::Whole => block_name_problem(draft.name.trim()).is_none(),
+        ImportMode::Folder => draft
+            .folder
+            .as_ref()
+            .is_some_and(|f| !f.reading() && f.ticked().next().is_some()),
     };
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         if ui.button(t!("Cancel")).clicked() {

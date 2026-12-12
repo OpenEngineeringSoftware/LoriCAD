@@ -9,6 +9,7 @@ use loricad_content::lcblock::{in_unit, BlockFile, FileImport};
 use loricad_content::library::{importable, Candidate, NameTaken};
 use loricad_core::{Document, InsertUnits};
 
+use super::import_folder::import_folder;
 use super::{Env, Place, View, Window};
 use crate::content_library::now;
 use loricad_ui::key;
@@ -55,6 +56,8 @@ pub enum ImportMode {
     Blocks,
     /// The whole file as one block.
     Whole,
+    /// Each file of a folder as one block (`import_folder.rs`).
+    Folder,
 }
 
 /// A file read, and what the user has chosen of it.
@@ -80,13 +83,15 @@ pub struct ImportDraft {
     /// Words that narrow the blocks shown (not what is imported).
     pub(super) search: String,
     pub(super) view: View,
+    /// The folder's files, for a folder import.
+    pub(super) folder: Option<super::import_folder::FolderDraft>,
 }
 
 impl ImportDraft {
     /// The folder the chosen way imports into, as typed.
     pub(super) fn folder_mut(&mut self) -> &mut String {
         match self.mode {
-            ImportMode::Blocks => &mut self.blocks_folder,
+            ImportMode::Blocks | ImportMode::Folder => &mut self.blocks_folder,
             ImportMode::Whole => &mut self.whole_folder,
         }
     }
@@ -109,14 +114,23 @@ impl ImportDraft {
                 let first = units.next()?;
                 units.all(|u| u == first).then_some(first)
             }
+            ImportMode::Folder => {
+                let read = self.folder.as_ref()?;
+                let mut units = read.ticked().filter_map(|i| i.file.definition());
+                let first = units.next()?.unit;
+                units.all(|d| d.unit == first).then_some(first)
+            }
         }
     }
 
     /// What the chosen way could not carry over.
-    pub(super) fn notes(&self) -> Vec<&str> {
-        let mut notes: Vec<&str> = self.warnings.iter().map(String::as_str).collect();
+    pub(super) fn notes(&self) -> Vec<String> {
+        if let Some(read) = &self.folder {
+            return read.notes();
+        }
+        let mut notes = self.warnings.clone();
         if let (ImportMode::Whole, Some((_, made))) = (self.mode, &self.whole) {
-            notes.extend(made.iter().map(String::as_str));
+            notes.extend(made.iter().cloned());
         }
         notes
     }
@@ -181,6 +195,7 @@ impl Window {
             unit: None,
             search: String::new(),
             view: View::Grid,
+            folder: None,
         });
         self.open = true;
     }
@@ -199,6 +214,7 @@ impl Window {
         let said = match draft.mode {
             ImportMode::Blocks => import_blocks(&draft, &folder, &into, env),
             ImportMode::Whole => import_whole(&draft, &folder, &into, env),
+            ImportMode::Folder => import_folder(&draft, &folder, &into, env),
         };
         match said {
             Ok(said) => {
@@ -214,7 +230,7 @@ impl Window {
 }
 
 /// Why nothing was imported, as said in the status line.
-struct NotImported(String);
+pub(super) struct NotImported(pub(super) String);
 
 fn not_imported(error: impl std::fmt::Display) -> NotImported {
     NotImported(error.to_string())
@@ -300,5 +316,24 @@ fn import_whole(
             Ok(t!("Imported %{name} into %{into}.", name = name, into = into).into_owned())
         }
         Ok(Err(error)) | Err(error) => Err(NotImported(crate::content_library::error_text(&error))),
+    }
+}
+
+/// What a block holds, in words.
+pub(super) fn contents_text(c: &Candidate) -> String {
+    let objects = if c.objects == 1 {
+        t!("1 object").into_owned()
+    } else {
+        t!("%{count} objects", count = c.objects).into_owned()
+    };
+    match c.contains {
+        0 => objects,
+        1 => t!("%{objects}, and 1 block in it", objects = objects).into_owned(),
+        n => t!(
+            "%{objects}, and %{count} blocks in it",
+            objects = objects,
+            count = n
+        )
+        .into_owned(),
     }
 }

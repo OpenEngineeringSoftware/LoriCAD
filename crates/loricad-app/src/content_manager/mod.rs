@@ -1,10 +1,9 @@
-//! The Content Manager window: the user's block library beside the drawing.
-//! Tabs for blocks, hatch patterns and linetypes (`tabs.rs`); a tree on the
-//! left with the chosen tab's places (for blocks: My blocks and its folders,
-//! This drawing, Favourites, Recent, Trash), the blocks of the chosen place as thumbnails or a list, and
-//! the chosen block's details below. It is modeless: it stays open while the
-//! user draws. The state of the library is `loricad_content::library`; this
-//! module only shows it and turns clicks into actions on it.
+//! The Content Manager window: the user's block library beside the drawing. Tabs for blocks,
+//! hatch patterns and linetypes (`tabs.rs`); a tree on the left with the chosen tab's places
+//! (for blocks: My blocks and its folders, This drawing, Favourites, Recent, Trash), the blocks
+//! of the chosen place as thumbnails or a list, and the chosen block's details below. It is
+//! modeless: it stays open while the user draws. The state of the library is
+//! `loricad_content::library`; this module only shows it and turns clicks into actions on it.
 //!
 //! Each frame the window takes a [`snapshot::Snapshot`] of what it shows, draws
 //! from that, and collects [`actions::Action`]s, which are carried out after
@@ -25,6 +24,7 @@ mod details;
 mod drawing;
 mod filter;
 mod import;
+mod import_folder;
 mod import_window;
 mod linetype_drawing;
 mod linetypes;
@@ -103,8 +103,8 @@ pub enum Request {
     InsertDrawingBlock(String),
     /// Start LIBADD (on the selected objects, if any).
     AddObjects,
-    /// Ask for a drawing file and offer its blocks for import.
-    PickImport,
+    /// Ask for a drawing file (or a folder, each file a block) to import.
+    PickImport { folder: bool },
     /// Rename a block of the open drawing (one undo step); the answer comes
     /// back through [`Window::drawing_block_renamed`].
     RenameDrawingBlock(BlockId, String),

@@ -75,8 +75,8 @@ pub struct Thumbnails {
     library_stamp: u64,
     drawing_revision: u64,
     /// Pictures of the file being imported: its blocks, and (`None`) the
-    /// whole file as one block.
-    import: HashMap<Option<BlockId>, Slot>,
+    /// whole file as one block; by file, for a folder being imported.
+    import: HashMap<(usize, Option<BlockId>), Slot>,
     made: usize,
 }
 
@@ -206,12 +206,13 @@ impl Thumbnails {
     }
 
     /// As `library_block`, for block `block` of `doc`, a file being imported;
-    /// `key` is the block offered (`None` for the whole file).
+    /// `key` is the file (0 but in a folder) and the block offered (`None`
+    /// for the whole file).
     pub fn import_block(
         &mut self,
         ctx: &egui::Context,
         doc: &Document,
-        key: Option<BlockId>,
+        key: (usize, Option<BlockId>),
         block: BlockId,
     ) -> Result<Option<&egui::TextureHandle>, ()> {
         if !self.import.contains_key(&key) {

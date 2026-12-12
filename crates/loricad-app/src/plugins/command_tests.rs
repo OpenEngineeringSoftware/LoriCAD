@@ -290,3 +290,5 @@ write = true
 mod more;
 // Forms.
 mod forms;
+// The bundled gears plugin.
+mod gears;

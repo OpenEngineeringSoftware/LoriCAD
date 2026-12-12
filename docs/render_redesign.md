@@ -85,6 +85,10 @@ What it shows:
 
 Answer to the open question on `Changes`: field updates go through `ModifyEntities` ("Update fields", `field_refresh.rs`), so they appear in `Changes.changed`; opening a file updates fields before the drawing is shown. A dynamic parameter value is an edit to the insert, so it is in `changed` too. A block redefinition sets only `Changes.blocks`, so the commit hook must treat it as "dirty every insert of that block".
 
+## Phase 1 result (12-12-2026)
+
+Built as faint-plus-thinning, not faint alone: drawing every sub-pixel object (strength floor 0.15) made the 417,000-object drawing's first frame 337 ms (baseline 136), its zoom 280 ms (50) and its edit 330 ms (90). Now an object under 0.75 px is a faint 1 px line in proportion to its size, and under 0.5 px a hash of its id picks a part of them in proportion to their size, so the ink is kept and the cost follows the ink. The same drawing then measures about 220 ms first frame, 120 zoom and 150 edit (1.6x baseline, the cost of showing what was dropped); the tree and the synthetic drawings are within noise of baseline. Tiles are meant to take the rest back. Triangle mode no longer has its own 2 px cull.
+
 ## Decisions made (12-12-2026)
 
 - CPU rasteriser is the end state unless the phase 4 gate fails.

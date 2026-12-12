@@ -3,13 +3,43 @@
 
 use super::*;
 
-/// Entities smaller than this on screen (pixels) are not drawn, unless the
-/// picture is kept as triangles (see [`View::min_draw_px`]).
-const MIN_DRAW_PX: f64 = 0.75;
-/// Kept as triangles, every triangle costs every frame, so objects smaller
-/// than this are left out: at the large drawing's extents 6 MB of triangles
-/// against 17.5 MB at `MIN_DRAW_PX`.
-const MIN_DRAW_PX_TRIANGLES: f64 = 2.0;
+/// An object this many pixels across or more is drawn at full strength.
+const FULL_PX: f64 = 0.75;
+/// Down to this size an object is drawn as a one pixel line, fainter in
+/// proportion to its size, so what it covers shows as much as it would if it
+/// were drawn exactly.
+const THIN_PX: f64 = 0.5;
+
+/// How strongly an object `size_px` pixels across is drawn, 0 to 1, or `None`
+/// if it is left out. Under [`THIN_PX`] only a part of such objects is drawn,
+/// in proportion to their size and chosen by `key` (the object's id, and its
+/// place in a block), so the ink they add up to is the same, a great many
+/// tiny objects cost no more than their ink does, and zooming in only adds
+/// objects to the ones already drawn: nothing flickers.
+pub(super) fn strength(size_px: f64, key: u64) -> Option<f32> {
+    if size_px >= FULL_PX {
+        return Some(1.0);
+    }
+    if size_px >= THIN_PX {
+        return Some((size_px / FULL_PX) as f32);
+    }
+    (unit_hash(key) < size_px / THIN_PX).then_some((THIN_PX / FULL_PX) as f32)
+}
+
+/// A number from 0 up to 1 that depends only on `key` (splitmix64).
+fn unit_hash(key: u64) -> f64 {
+    let mut z = key.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    (z >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// The key of piece `index` of the block reference `id`.
+pub(super) fn piece_key(id: EntityId, index: usize) -> u64 {
+    id.0.wrapping_mul(0x1_0000_01B3)
+        .wrapping_add(index as u64 + 1)
+}
 
 impl View {
     /// Paint the pieces of a block reference that is neither selected nor
@@ -31,13 +61,15 @@ impl View {
             .filter(|(_, p)| !frozen.contains(&p.attrs.layer))
         {
             let point = matches!(piece.entity, Entity::Point { .. });
-            if self.negligible_box(&piece.bounds(), point, &visible) {
+            let key = piece_key(id, index);
+            let Some(strength) = self.coverage(&piece.bounds(), point, &visible, key) else {
                 continue;
-            }
+            };
             let line = match document.color_of(piece) {
                 Color::Foreground => style.entity,
                 Color::Rgb(r, g, b) => egui::Color32::from_rgb(r, g, b),
-            };
+            }
+            .gamma_multiply(strength);
             match &piece.entity {
                 Entity::Hatch(hatch) => self.paint_hatch(
                     painter,
@@ -58,32 +90,50 @@ impl View {
         }
     }
 
-    /// A piece of a block reference that need not be drawn: off screen, or
-    /// smaller than `min_draw_px` (points excepted, whose mode gives them a size).
-    pub(super) fn negligible(&self, entity: &Entity, visible: &loricad_core::Bounds) -> bool {
-        let point = matches!(entity, Entity::Point { .. });
-        self.negligible_box(&entity.bounds(), point, visible)
-    }
-
-    /// [`negligible`](Self::negligible) for a box already known.
-    pub(super) fn negligible_box(
+    /// How strongly a piece of a block reference is drawn: `None` if it is
+    /// off screen or one of the many tiny ones left out (see [`strength`]).
+    /// A point has no size of its own: its mode gives it one.
+    pub(super) fn coverage(
         &self,
         bounds: &loricad_core::Bounds,
         point: bool,
         visible: &loricad_core::Bounds,
-    ) -> bool {
+        key: u64,
+    ) -> Option<f32> {
+        if !bounds.intersects(visible) {
+            return None;
+        }
+        if point {
+            return Some(1.0);
+        }
         let size = (bounds.max.x - bounds.min.x).max(bounds.max.y - bounds.min.y);
-        !bounds.intersects(visible) || (!point && size * self.camera.zoom < self.min_draw_px())
+        strength(size * self.camera.zoom, key)
     }
 
-    /// The size on screen, in pixels, under which an object is not drawn: a
-    /// little under a pixel, or 2 when the picture is kept as triangles, which
-    /// cost every frame (an image costs its pixels, however much is in it).
-    pub(super) fn min_draw_px(&self) -> f64 {
-        match self.cache_config.render {
-            crate::Render::Image => MIN_DRAW_PX,
-            crate::Render::Triangles => MIN_DRAW_PX_TRIANGLES,
+    /// How strongly an object is drawn, as [`coverage`](Self::coverage) but not
+    /// asking whether it is on screen. A selected object is drawn in full.
+    pub(super) fn object_strength(
+        &self,
+        object: &loricad_core::Object,
+        selected: bool,
+    ) -> Option<f32> {
+        if selected || matches!(object.entity, Entity::Point { .. }) {
+            return Some(1.0);
         }
+        let bounds = object.bounds();
+        let size = (bounds.max.x - bounds.min.x).max(bounds.max.y - bounds.min.y);
+        strength(size * self.camera.zoom, object.id.0)
+    }
+
+    /// [`coverage`](Self::coverage) of an entity, `key` naming it.
+    pub(super) fn coverage_of(
+        &self,
+        entity: &Entity,
+        visible: &loricad_core::Bounds,
+        key: u64,
+    ) -> Option<f32> {
+        let point = matches!(entity, Entity::Point { .. });
+        self.coverage(&entity.bounds(), point, visible, key)
     }
 }
 
@@ -100,20 +150,62 @@ mod tests {
     }
 
     #[test]
-    fn pieces_off_screen_or_under_a_pixel_are_negligible() {
+    fn small_pieces_fade_and_the_tiniest_are_thinned() {
         let mut view = View::default();
         view.camera.zoom = 1.0;
         let visible = Bounds::from_points(Point::new(0.0, 0.0), Point::new(100.0, 100.0));
-        assert!(!view.negligible(&line((10.0, 10.0), (50.0, 10.0)), &visible));
-        assert!(view.negligible(&line((10.0, 10.0), (10.2, 10.0)), &visible));
-        assert!(view.negligible(&line((500.0, 500.0), (550.0, 500.0)), &visible));
-        // Zoomed in, the same short piece is worth drawing.
+        let of = |view: &View, e: &Entity, key| view.coverage_of(e, &visible, key);
+        assert_eq!(of(&view, &line((10.0, 10.0), (50.0, 10.0)), 1), Some(1.0));
+        // Under a pixel: faint, in proportion to its size.
+        let faint = of(&view, &line((10.0, 10.0), (10.6, 10.0)), 1).expect("drawn");
+        assert!((faint - 0.8).abs() < 1e-6, "{faint}");
+        // Off screen is not drawn.
+        assert_eq!(of(&view, &line((500.0, 500.0), (550.0, 500.0)), 1), None);
+        // Zoomed in, the same short piece is drawn in full.
         view.camera.zoom = 20.0;
-        assert!(!view.negligible(&line((10.0, 10.0), (10.2, 10.0)), &visible));
+        assert_eq!(of(&view, &line((10.0, 10.0), (10.2, 10.0)), 1), Some(1.0));
         // A point has no size of its own.
         let point = Entity::Point {
             at: Point::new(5.0, 5.0),
         };
-        assert!(!view.negligible(&point, &visible));
+        assert_eq!(of(&view, &point, 1), Some(1.0));
+    }
+
+    #[test]
+    fn strength_falls_with_size() {
+        let mut last = 0.0;
+        for step in 0..=200 {
+            let s = strength(f64::from(step) * 0.01, 7).unwrap_or(0.0);
+            assert!((0.0..=1.0).contains(&s));
+            if step >= 50 {
+                assert!(s >= last, "monotonic from {THIN_PX} px up");
+            }
+            last = s;
+        }
+    }
+
+    #[test]
+    fn the_tiniest_keep_their_ink_and_zooming_in_only_adds_objects() {
+        let keys = 0..20_000u64;
+        for size in [0.2, 0.1, 0.02] {
+            let ink: f64 = keys
+                .clone()
+                .filter_map(|k| strength(size, k))
+                .map(|s| f64::from(s) * FULL_PX)
+                .sum();
+            let expected = size * keys.clone().count() as f64;
+            assert!(
+                (ink / expected - 1.0).abs() < 0.05,
+                "size {size}: ink {ink}, expected {expected}"
+            );
+        }
+        for k in keys {
+            if strength(0.05, k).is_some() {
+                assert!(
+                    strength(0.1, k).is_some(),
+                    "key {k} drawn at 0.05 px but not 0.1"
+                );
+            }
+        }
     }
 }

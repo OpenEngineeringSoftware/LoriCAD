@@ -1340,6 +1340,7 @@ selected and hovered entities are painted live over them, as AutoCAD draws highl
   stroking each part alone. egui joins segments by averaging their sides; at a reversal that average
   is rounding noise and the join's corner can land anywhere, even at infinity: a streak across the
   view that is not in the drawing, cannot be picked and comes and goes with the view.
+- **Small objects** (`view/insert_paint.rs`, `strength`): nothing is dropped for being small. An object under 0.75 px across is drawn at a strength in proportion to its size (a one pixel line, fainter); under 0.5 px only a part of such objects is drawn, in proportion to their size and chosen by a hash of the id (and of a block piece's place), so the ink is the same, the set of objects drawn only grows as the view zooms in (no flicker), and a great many tiny objects cost no more than their ink. Selected objects and points are drawn in full. This replaced a per-object cull under 0.75 px (2 px as triangles) that made the leaves of a block of tiny polylines vanish together (issue 550). Cost: the 417,000-object sample drawing's first frame went from 136 to about 220 ms; tiles (see `docs/render_redesign.md`) are meant to take that back.
 - **Wheel zoom**: a notch zooms at once (`raw_scroll_delta`), as AutoCAD does, not over egui's
   smoothed delta, which creeps on for about 170 ms and so held back the settle delay and the
   sharp picture.

@@ -169,16 +169,9 @@ impl View {
         hover: Option<EntityId>,
     ) {
         let (id, entity) = (&object.id, &object.entity);
-        let bounds = object.bounds();
-        // Entities smaller than a pixel add nothing but triangles when
-        // zoomed far out. Selected ones are always drawn.
-        let on_screen =
-            (bounds.max.x - bounds.min.x).max(bounds.max.y - bounds.min.y) * self.camera.zoom;
-        // A point has no size of its own: its mode gives it one.
-        let sized = !matches!(entity, Entity::Point { .. });
-        if sized && on_screen < self.min_draw_px() && !selection.contains(id) {
+        let Some(strength) = self.object_strength(object, selection.contains(id)) else {
             return;
-        }
+        };
         let editing = self.hidden == Some(*id);
         if editing && !matches!(entity, Entity::Dimension(_) | Entity::Table(_)) {
             return;
@@ -194,7 +187,8 @@ impl View {
         let line = match document.color_of(object) {
             Color::Foreground => style.entity,
             Color::Rgb(r, g, b) => egui::Color32::from_rgb(r, g, b),
-        };
+        }
+        .gamma_multiply(strength);
         if let Entity::Table(t) = entity {
             let plain = !selection.contains(id) && hover != Some(*id) && !editing;
             if self.paint_table(painter, rect, style, (document, object, line, plain), t) {
@@ -276,13 +270,18 @@ impl View {
         // The pieces of a block reference each keep their own lineweight.
         let draw = |stroke: Stroke, weighted: bool| match kept.as_ref().and_then(|k| k.as_ref()) {
             Some(pieces) => {
-                for piece in pieces.iter().filter(|p| !frozen.contains(&p.attrs.layer)) {
-                    if !self.negligible(&piece.entity, &visible) {
+                for (index, piece) in pieces
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| !frozen.contains(&p.attrs.layer))
+                {
+                    let key = super::insert_paint::piece_key(*id, index);
+                    if let Some(strength) = self.coverage_of(&piece.entity, &visible, key) {
                         let width = match weighted {
                             true => stroke.width.max(self.line_px(document, piece)),
                             false => stroke.width,
                         };
-                        let stroke = Stroke::new(width, stroke.color);
+                        let stroke = Stroke::new(width, stroke.color.gamma_multiply(strength));
                         self.stroke_entity(painter, rect, &piece.entity, stroke);
                     }
                 }

@@ -130,13 +130,15 @@ impl View {
                 }
             }
             Entity::Insert(i) => {
-                // Pieces off screen or under a pixel add only triangles.
+                // Pieces off screen are left out, those under a pixel are faint.
                 let visible = self.camera.visible_world(rect);
-                for piece in i.picture() {
-                    if self.negligible(&piece, &visible) {
+                for (index, piece) in i.picture().into_iter().enumerate() {
+                    let key = super::insert_paint::piece_key(EntityId(0), index);
+                    let Some(strength) = self.coverage_of(&piece, &visible, key) else {
                         continue;
-                    }
-                    self.stroke_entity(painter, rect, &piece, stroke);
+                    };
+                    let faint = Stroke::new(stroke.width, stroke.color.gamma_multiply(strength));
+                    self.stroke_entity(painter, rect, &piece, faint);
                 }
             }
             Entity::MLeader(m) => {

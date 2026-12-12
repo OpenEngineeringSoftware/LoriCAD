@@ -301,6 +301,7 @@ fn clearing_the_cache_builds_it_again() {
 }
 
 mod background;
+mod coverage;
 mod highlights;
 mod image;
 mod layouts;

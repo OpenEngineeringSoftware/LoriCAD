@@ -218,8 +218,10 @@ impl AppState {
         for note in unit_notes(&loaded) {
             self.cmdline.say(Wording::plain(note));
         }
-        // Keep an editable DXF attached only when import did not report loss.
+        // Keep an editable DXF attached only when import lost nothing: no
+        // warnings, and no heights flattened (Save would write them away).
         let keep_dxf_path = loaded.warnings.is_empty()
+            && loaded.flattened == 0
             && loricad_files::format_for(path).is_some_and(|format| format.extensions() == ["dxf"]);
         if loaded.imported && !keep_dxf_path {
             // An incomplete import or a format we only read needs its own file.

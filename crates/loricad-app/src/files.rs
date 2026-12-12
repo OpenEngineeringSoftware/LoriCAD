@@ -700,6 +700,34 @@ mod tests {
     }
 
     #[test]
+    fn a_dxf_with_heights_flattened_on_open_is_not_saved_over() {
+        let dir = Scratch::new("flatsave");
+        write_raised_line(&dir.path("survey.dxf"), "3");
+        let before = std::fs::read(dir.path("survey.dxf")).unwrap();
+        let (mut state, script) = state();
+        state.open_path(&dir.path("survey.dxf"));
+        assert_eq!(state.docs[0].flattened_on_open, 1);
+        assert_eq!(state.docs[0].path, None, "detached from the source file");
+        // Save asks for a name of its own, in the native format.
+        script.will_save_to(Some(dir.path("survey.dxf")));
+        assert!(state.save_active());
+        assert_eq!(script.suggested(), ["survey.lcad"]);
+        assert_eq!(state.docs[0].path, Some(dir.path("survey.lcad")));
+        assert_eq!(std::fs::read(dir.path("survey.dxf")).unwrap(), before);
+    }
+
+    #[test]
+    fn a_flat_dxf_is_saved_back_to_its_own_file() {
+        let dir = Scratch::new("flatok");
+        write_raised_line(&dir.path("flat.dxf"), "0");
+        let (mut state, script) = state();
+        state.open_path(&dir.path("flat.dxf"));
+        assert_eq!(state.docs[0].path, Some(dir.path("flat.dxf")));
+        assert!(state.save_active());
+        assert!(script.suggested().is_empty());
+    }
+
+    #[test]
     fn exporting_over_the_source_of_a_flattened_drawing_asks_first() {
         let dir = Scratch::new("exportover");
         write_raised_line(&dir.path("survey.dxf"), "3");

@@ -1,0 +1,79 @@
+# Render pipeline redesign (temporary plan)
+
+Planned 12-12-2026. **Temporary: delete this file in phase 8**, after moving what lasts into `docs/ARCHITECTURE.md` ("Entity layer cache"). Phase ticks and dates go in `docs/ROADMAP.md`, not here; the reasoning for each change goes in its pull request.
+
+## Why
+
+The viewport pipeline (`loricad-canvas`: `layer_cache/`, `view/`) works but has grown by accretion: an immediate-mode egui painter with chunks, moved layers, slots, a software rasteriser, background threads, margins and settle delays on top. Faults found:
+
+- **Issue #550** (geometry vanishes when zooming out): the "magic tree" is one block reference of 1,747 polylines, 1,745 of them under 0.1 units. Each is dropped on its own when under `MIN_DRAW_PX` (0.75 px, 2 px as triangles; `view/insert_paint.rs`, `view/entity_paint.rs:179`, `view/paint.rs:136`), though together they are a large visible mass. A per-object size cull is wrong whenever many small things add up.
+- **One picture per slot.** Each slot (model tab, each viewport, the sheet) is one image of the canvas plus a 10% margin, remade whole on a view or content change. Pan shows a moved stale picture and can show a blank strip; an edit remakes everything; the user sees Smooth/Exact motion and a settle delay.
+- **Two render paths** (`Render::Image`, `Render::Triangles`) with different costs and a cull threshold for each.
+- **Chunks are positions in the object list**, not areas of the drawing, so nothing is reusable spatially.
+- **No general level of detail.** What exists: curve flattening to 0.25 px, dense hatch tinting (below 2.5 px spacing), small text as textures, dropping points within 0.05 px. Long polylines keep every vertex at any zoom.
+
+## Goals
+
+- Responsive at high element counts. Proposed targets (confirm in phase 0): after a pan, no blank area and sharp within 100 ms on the large drawing; a single-object edit correct in one frame and sharp within 100 ms; wheel zoom scaled at once and sharp within about 150 ms; hover and grips never wait on tile work.
+- Accurate enough: far zoomed-out elements may be simplified, but nothing disappears, and picking, snapping and plotting never see simplified geometry.
+
+## Principles
+
+1. **Pixel cost, not object count.** Nothing is culled for being small. A piece under a pixel is drawn at 1 px with its alpha lowered in proportion to what it covers (`alpha = clamp(size_px / 0.75, floor, 1)`, floor about 0.15). This fixes #550.
+2. **One render path**: the CPU rasteriser. `Render::Triangles`, chunk variants, moved layers and the settle delay go in phase 8.
+3. **Space is the unit of caching**: tiles by area of the drawing, not by object-list position.
+4. **Always show something**: stale pixels are scaled and replaced progressively; the UI never waits.
+5. **Checkable**: a tile painted incrementally equals a fresh paint of the same area, in tests, not only in debug builds.
+6. **LOD is paint-only.** It never reaches `loricad-core` geometry, hit testing, snapping, plotting or export.
+
+## Architecture
+
+- **Scene**: the spatial index (`objects_intersecting`) gives the objects of a rectangle; block references are expanded and kept per insert and revision (`view/insert_pieces.rs`).
+- **Painter**: a pure `paint_tile(scene, camera, tile_rect + overscan) -> Tile`, no egui state. Hatch, text and block caches must be thread-safe (today several are `thread_local!`); this is the biggest refactor.
+- **Backing store** per slot: a toroidal raster of about 3x3 viewports in 256 px tiles with a dirty bitmap. Pan marks only newly exposed rows or columns dirty; the rest is never touched.
+- **Scheduler**: dirty tiles are painted on a worker pool, nearest the view centre first, with a per-frame upload budget. On zoom the old raster is drawn scaled until tiles replace it.
+- **Invalidation**: one commit hook from `Changes` to {dirty tiles under old and new bounds, spatial index, LOD records}. Anything else in the key (colours, layers, twist) dirties the whole store.
+- **Overlay**: selection, hover, grips, snap and previews stay live over the image. A large selection gets its own tile layer.
+- **Display**: dirty tiles become texture patches; a frame draws a few quads.
+- **Seams**: each tile paints with a few pixels of overscan and clips; blending is deterministic (as the rasteriser is now), so adjacent tiles agree. Objects spanning many tiles are clipped to the tile first (hatches and long polylines).
+
+### Level of detail (phase 7, only for measured kinds)
+
+- Per-object records for long polylines, splines, ellipses and hatch boundaries (over about 64 vertices): a few simplified levels, tolerance at most 0.5 px, built at commit from `Changes` (one edit of 1,000 polylines regenerates one), restored with the object on undo.
+- Derived data kept in `Session`, not in `Document`, `.lcad` or DXF. Each record carries the object's revision and is used only if it matches, so a bug shows as a missed hit, not a wrong picture.
+- On opening a file, built in the background largest first; full detail is drawn until ready.
+- A transform command (move, rotate, scale, mirror) transforms the stored levels; vertex edits rebuild them.
+- The level is chosen from pixels per unit with hysteresis (no pop-in), from the object and zoom only, never from the tile, so neighbours agree. It uses the transformed box (twist, viewport scale).
+- Live previews, selected and hovered objects use full detail.
+- **No definition-level block LOD.** Dynamic blocks, attributes and fields, layer-0 inheritance, xref overrides and non-uniform scale make inserts of one definition differ. Records belong to the effective geometry: (insert id, piece index, revision), as `insert_pieces` already is. Sharing between inserts is a later optimisation, only for provably identical ones (same definition revision, no dynamic state, attributes or fields, equal overrides, same transform up to translation, rotation and uniform scale); anything else takes the per-insert path.
+- Not covered by LOD: many tiny objects (the tree), which the coverage rule and, if needed, a per-tile density summary handle.
+- Thin features and lineweights: tolerance accounts for line width; endpoints and ring closure are kept. Plot, export and print never use screen LOD. Dash patterns under a pixel become a solid line faded to the duty cycle.
+
+## Phases
+
+Each is shippable behind a benchmark gate; the old path stays until phase 8. Tick and date in `docs/ROADMAP.md`.
+
+0. **Measure.** Pan, zoom, edit and memory timings on the 417,000-object drawing, the tree and a typical drawing (`crates/loricad-canvas/examples/bench.rs`); a vertex-count histogram per entity kind; whether field and dynamic-parameter changes appear in `Changes`. Record the numbers in the PR. Nothing below is accepted without matching or beating them.
+1. **Coverage rule.** One `coverage_alpha` helper replaces the three cull sites. Tests: a block of 1,000 tiny polylines paints non-empty zoomed out; alpha falls monotonically with size and never reaches zero; the kept layer equals a direct paint. Closes #550.
+2. **Pure tile painter** with thread-safe caches. Test: tile seams equal a whole-image paint.
+3. **Tiled backing store, model tab only,** behind a setting: pan, dirty edits, nearest-first scheduling.
+4. **Zoom path** (scaled stale, then sharp). **Go/no-go gate:** pan and edit clearly beat today and wheel zoom does not feel worse. If not, stop and report; a GPU spike (wgpu paint callback) is considered only here, and only after settling the Linux and Wayland floor.
+5. **Commit hook** from `Changes` to dirty tiles and the spatial index.
+6. **Viewports, sheets and large selections** on the tile store.
+7. **LOD** for the kinds phase 0 shows to cost most, per the section above.
+8. **Delete the old path** (`layer_cache/` pieces, `Render::Triangles`, motion and render-mode settings), update `docs/ARCHITECTURE.md` and `docs/parking_lot.md`, and delete this file.
+
+## Decisions made (12-12-2026)
+
+- CPU rasteriser is the end state unless the phase 4 gate fails.
+- Faint-1px coverage instead of any size cull.
+- LOD built when an edit commits, not lazily on zoom; per object and per insert, never per block definition.
+- LOD only for entity kinds that measurement shows are costly.
+- No discrete LOD pop-in (hysteresis or fades).
+
+## Open questions
+
+- Do field and dynamic-parameter changes appear in `Changes`? LOD and tile invalidation both rely on it (phase 0).
+- Tile size (256 px) and raster extent (3x3 viewports): tune in phase 3 against memory (about 75 MB for 4K RGBA at 3x3).
+- Zoom behaviour between steps: scale the old raster only, or keep one coarser level as well (phase 4).
+- Alpha floor (about 0.15): it makes stray specks in a sparse drawing slightly more visible than today; check by eye.

@@ -218,9 +218,13 @@ impl AppState {
         for note in unit_notes(&loaded) {
             self.cmdline.say(Wording::plain(note));
         }
-        if loaded.imported {
-            // An exchange format (DXF, DWG): it opens as a new drawing that
-            // has no file of its own yet, so it counts as unsaved.
+        // Keep an editable DXF attached only when import lost nothing: no
+        // warnings, and no heights flattened (Save would write them away).
+        let keep_dxf_path = loaded.warnings.is_empty()
+            && loaded.flattened == 0
+            && loricad_files::format_for(path).is_some_and(|format| format.extensions() == ["dxf"]);
+        if loaded.imported && !keep_dxf_path {
+            // An incomplete import or a format we only read needs its own file.
             let objects = loaded.document.len();
             let flattened = loaded.flattened;
             let session = Session::recovered(loaded.document);

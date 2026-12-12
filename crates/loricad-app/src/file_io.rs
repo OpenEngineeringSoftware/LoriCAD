@@ -206,7 +206,7 @@ impl AppState {
     ) {
         self.opens.saving.retain(|&u| u != uid);
         let asked = self.quit.confirm.as_ref().and_then(|c| c.saving()) == Some(uid);
-        let (_, lock) = match result {
+        let (notes, lock) = match result {
             Ok(saved) => saved,
             Err(error) => {
                 self.tell(Wording::new(
@@ -240,6 +240,9 @@ impl AppState {
         }
         self.recent.add(path);
         self.tell(Wording::new(key!("Saved %{name}"), &[("name", &title)]));
+        for note in notes {
+            self.cmdline.say(note);
+        }
         if asked {
             self.next_pending();
         }

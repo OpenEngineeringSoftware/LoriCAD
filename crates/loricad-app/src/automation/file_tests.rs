@@ -118,7 +118,7 @@ fn opening_a_file_in_an_approved_folder_brings_it_in_as_a_new_drawing() {
 }
 
 #[test]
-fn a_dxf_opens_as_an_import_and_says_what_it_left_out_if_anything() {
+fn a_complete_dxf_opens_in_its_own_format() {
     let area = Area::new("dxf");
     make_file(&area.path("approved/in.dxf"), 2);
     let mut state = app(&area);
@@ -129,10 +129,13 @@ fn a_dxf_opens_as_an_import_and_says_what_it_left_out_if_anything() {
     );
     assert_eq!(status["state"], "succeeded", "{status}");
     assert_eq!(state.session().document().len(), 2);
-    assert!(
-        state.session().is_modified(),
-        "an import has no file of its own yet"
-    );
+    assert!(!state.session().is_modified());
+    // The runner's temp folder can be spelled short (RUNNER~1) or long.
+    let opened = state.docs[0]
+        .path
+        .as_deref()
+        .and_then(|p| p.canonicalize().ok());
+    assert_eq!(opened, area.path("approved/in.dxf").canonicalize().ok());
 }
 
 #[test]

@@ -211,44 +211,6 @@ impl AppState {
         }
     }
 
-    /// Ask where to save drawing `index`, and save it there. Returns false
-    /// if the user cancelled or the save failed.
-    pub fn save_doc_as(&mut self, index: usize) -> bool {
-        let Some(doc) = self.docs.get(index) else {
-            return false;
-        };
-        if doc.lcblock.is_some() {
-            return self.save_lcblock_as(index);
-        }
-        // A recovered drawing has no file of its own: its original is only
-        // where to start, so saving can never silently replace it.
-        let (title, suggested, directory) = match &doc.recovery_origin {
-            Some(origin) => (
-                "Save recovered drawing as",
-                origin.file_name().map_or_else(
-                    || format!("{}.{}", doc.title, loricad_files::NATIVE_EXTENSION),
-                    |n| n.to_string_lossy().into_owned(),
-                ),
-                origin.parent().map(Path::to_owned),
-            ),
-            None => (
-                "Save drawing as",
-                format!("{}.{}", doc.title, loricad_files::NATIVE_EXTENSION),
-                self.folder_for_dialogs(doc.source_path()),
-            ),
-        };
-        let Some(chosen) = self.picker.save(
-            title,
-            &suggested,
-            directory.as_deref(),
-            loricad_files::native_filter(),
-        ) else {
-            return false;
-        };
-        let path = loricad_files::native_path(&chosen);
-        self.write_doc(index, &path)
-    }
-
     fn write_doc(&mut self, index: usize, path: &Path) -> bool {
         self.begin_save(index, path)
     }
@@ -678,7 +640,7 @@ mod tests {
     }
 
     #[test]
-    fn saving_an_imported_drawing_asks_for_a_native_name() {
+    fn saving_a_complete_dxf_updates_the_open_file() {
         let dir = Scratch::new("dxfsave");
         let document = {
             let mut d = loricad_core::Document::default();
@@ -691,19 +653,17 @@ mod tests {
         loricad_files::save(&dir.path("plan.dxf"), &document).unwrap();
         let (mut state, script) = state();
         state.open_path(&dir.path("plan.dxf"));
-        // Even if the user types a DXF name, the drawing is saved natively.
-        script.will_save_to(Some(dir.path("plan.dxf")));
+        draw(&mut state);
         assert!(state.save_active());
-        assert_eq!(script.suggested(), ["plan.lcad"]);
-        assert_eq!(script.filters(), ["LoriCAD drawing"]);
-        assert_eq!(state.docs[0].path, Some(dir.path("plan.lcad")));
+        assert!(script.suggested().is_empty());
+        assert_eq!(state.docs[0].path, Some(dir.path("plan.dxf")));
         assert!(!state.docs[0].is_modified());
-        assert!(
-            loricad_files::load(&dir.path("plan.lcad"))
+        assert_eq!(
+            loricad_files::load(&dir.path("plan.dxf"))
                 .unwrap()
                 .document
-                .len()
-                == 1
+                .len(),
+            2
         );
     }
 
@@ -737,6 +697,34 @@ mod tests {
             "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n30\n0\n11\n5\n21\n0\n31\n{height}\n0\nENDSEC\n0\nEOF\n"
         );
         std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn a_dxf_with_heights_flattened_on_open_is_not_saved_over() {
+        let dir = Scratch::new("flatsave");
+        write_raised_line(&dir.path("survey.dxf"), "3");
+        let before = std::fs::read(dir.path("survey.dxf")).unwrap();
+        let (mut state, script) = state();
+        state.open_path(&dir.path("survey.dxf"));
+        assert_eq!(state.docs[0].flattened_on_open, 1);
+        assert_eq!(state.docs[0].path, None, "detached from the source file");
+        // Save asks for a name of its own, in the native format.
+        script.will_save_to(Some(dir.path("survey.dxf")));
+        assert!(state.save_active());
+        assert_eq!(script.suggested(), ["survey.lcad"]);
+        assert_eq!(state.docs[0].path, Some(dir.path("survey.lcad")));
+        assert_eq!(std::fs::read(dir.path("survey.dxf")).unwrap(), before);
+    }
+
+    #[test]
+    fn a_flat_dxf_is_saved_back_to_its_own_file() {
+        let dir = Scratch::new("flatok");
+        write_raised_line(&dir.path("flat.dxf"), "0");
+        let (mut state, script) = state();
+        state.open_path(&dir.path("flat.dxf"));
+        assert_eq!(state.docs[0].path, Some(dir.path("flat.dxf")));
+        assert!(state.save_active());
+        assert!(script.suggested().is_empty());
     }
 
     #[test]

@@ -1,0 +1,39 @@
+# A plugin that draws involute spur gears from a form. Copy this folder to start your own;
+# the fields are described in docs/ARCHITECTURE.md ("Plugins").
+format = 1                      # the package schema (not the plugin API); always 1 for now
+id = "gears"                    # letters, digits, - and _; unique; names the folder it installs to
+name = "Gears"                  # shown on the Settings > Plugins page
+version = "1.0.0"                # your own version; a newer one replaces an installed older one
+api = 1                         # the plugin API this was written for (a newer one than the app has is refused)
+# app_version = "0.5.0"        # optional: the oldest LoriCAD that runs it; set it if you use newer features
+entry = "main.py"               # the program the app starts (a .py runs on the shipped Python)
+author = "LoriCAD project"       # shown on the plugin's page
+description = "Adds GEAR: a form for module, teeth, pressure angle and bore, then draws an involute spur gear, and optionally a second gear meshing with it. Also a worked example of a plugin with a form."
+licence = "GPL-3.0-or-later"     # an SPDX id
+repository = "https://github.com/OpenEngineeringSoftware/LoriCAD"   # optional; "homepage" works too
+icon = "icon.png"               # a PNG or SVG inside the plugin folder, shown at about 32 px
+categories = ["example", "draw", "mechanical"]   # a few free-form tags
+
+# Not used here, but available in this file (see plugins/example/plugin.toml):
+#   [[shortcut]]  a key such as Ctrl+Alt+G that runs a command
+#   [[menu]]      an item in the right-click menu, by selection and kind of object
+#   dependencies  pip requirements, installed into a venv of their own on first switch-on
+
+# Its button in the ribbon. A "tab" that is not one of the usual tabs makes a tab of its own, shared
+# by every plugin that names it alike: "Plugins" is the common tab for plugins, each with its own panel.
+[[ribbon]]
+command = "GEAR"
+label = "Spur gear"
+tab = "Plugins"
+panel = "Gears"
+size = "large"
+
+# The command line name is GEAR. An alias that another command already uses is refused
+# (the command line says so), never taken over.
+[[alias]]
+name = "SPURGEAR"
+command = "GEAR"
+
+# What it asks to do. It draws, so it needs write; it reads nothing and opens no files.
+[permissions]
+write = true

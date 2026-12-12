@@ -1768,6 +1768,17 @@ with the package fields, `main.py`, `icon.png` and a README. `package.sh` stages
 its real `main.py` through the runner, types both commands and checks what they
 draw and that each is one undo step.
 
+Stage 5b (`plugins/gears/`): **the gears plugin**, a second bundled plugin written as
+the worked example for third parties. `GEAR` opens a `cmd.form` (module, teeth, pressure angle, bore,
+pitch circle, and the teeth of an optional mating gear), asks for a centre and adds an involute
+spur gear as one closed polyline plus the bore and pitch circles, so a pair is still one undo step.
+It shows the split a plugin should use: `gear_math.py` is plain maths with no `loricad` import and
+its own `unittest` tests, `main.py` only asks, draws and says, the last form values are kept in
+`loricad.data_dir()`, and the pitch circle uses an attribute (colour). The tooth is an involute
+sampled into straight segments, with a plain root arc: no fillet, profile shift or undercut
+correction, and at least 8 teeth. A test in `plugins/command_tests/gears.rs` runs the real
+folder through the runner.
+
 Stage 6a (`plugins/ribbon.rs`, `ribbon_decl.rs`): **ribbon buttons**. There is
 no tab of plugin commands: a plugin declares its buttons in `plugin.toml`, one
 `[[ribbon]]` record each (`command`, `tab`, and optionally `label`, `panel`,

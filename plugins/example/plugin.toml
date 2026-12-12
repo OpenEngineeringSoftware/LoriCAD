@@ -12,27 +12,27 @@ repository = "https://github.com/OpenEngineeringSoftware/LoriCAD"
 icon = "icon.png"
 categories = ["example", "draw"]
 
-# Its buttons in the ribbon: a tab of its own, since "Example" is not one of the usual tabs.
+# Its buttons in the ribbon: the shared "Plugins" tab (not one of the usual tabs, so it is made for plugins to share).
 # A "tab" that is one (Home, Insert, Annotate, View, Manage) puts the panel on that tab.
 [[ribbon]]
 command = "RAYS"
 label = "Rays"
-tab = "Example"
-panel = "Shapes"
+tab = "Plugins"
+panel = "Example"
 size = "large"
 
 [[ribbon]]
 command = "STAR"
 label = "Star"
-tab = "Example"
-panel = "Shapes"
+tab = "Plugins"
+panel = "Example"
 size = "large"
 
 [[ribbon]]
 command = "TARGET"
 label = "Target"
-tab = "Example"
-panel = "Shapes"
+tab = "Plugins"
+panel = "Example"
 size = "large"
 
 # A contextual tab: it is only there while a circle (and nothing else) is selected.

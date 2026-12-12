@@ -6,9 +6,11 @@
 
 use eframe::egui::{self, Align2, FontId, Sense};
 use loricad_core::{LinetypeId, LinetypeTable};
-use loricad_ui::{widgets, Theme};
+use loricad_ui::{icon_set, icons, widgets, Theme};
 
 use super::LoriCADApp;
+use crate::content_manager::shelf::ShelfPlace;
+use crate::content_manager::Place;
 use crate::linetype_ui;
 
 mod load;
@@ -23,6 +25,12 @@ const ROW_HEIGHT: f32 = 24.0;
 /// Where the picture and the description start in a row.
 const SAMPLE_AT: f32 = 190.0;
 const DESCRIPTION_AT: f32 = SAMPLE_AT + linetype_ui::SAMPLE_WIDTH + 12.0;
+/// The Content Manager button's column, left of the Details box.
+const LIBRARY_WIDTH: f32 = 40.0;
+/// The button's icon: the ribbon's large icon size.
+const LIBRARY_ICON: f32 = 32.0;
+/// The Details box's frame around its contents: 14 above, 10 below.
+const DETAILS_PADDING: f32 = 24.0;
 
 /// The working copy the dialog edits.
 pub(in crate::app) struct Draft {
@@ -47,6 +55,8 @@ enum Choice {
     LoadStock,
     /// Offer the user's Content Manager library.
     LoadLibrary,
+    /// Open the Content Manager on the linetypes of the user's library.
+    OpenLibrary,
 }
 
 impl LoriCADApp {
@@ -79,12 +89,7 @@ impl LoriCADApp {
                 ui.add_enabled_ui(!loading, |ui| {
                 widgets::group_box(ui, theme, &t!("Linetypes"), |ui| list(ui, theme, &mut draft));
                 ui.add_space(6.0);
-                widgets::group_box(ui, theme, &t!("Details"), |ui| {
-                    ui.horizontal(|ui| {
-                        widgets::field_label(ui, theme, &t!("Global scale factor:"));
-                        widgets::number_field(ui, theme, &mut draft.scale, "", 0.05);
-                    });
-                });
+                details(ui, theme, &mut draft.scale, &mut choice);
                 draft.scale = draft.scale.max(1e-6);
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
@@ -159,8 +164,94 @@ impl LoriCADApp {
                 draft.load = None;
                 self.linetype_draft = Some(draft);
             }
+            Some(Choice::OpenLibrary) => {
+                let place = Place::Linetypes(ShelfPlace::Mine(String::new()));
+                self.state.command_dialogs.content.open_on(place);
+                self.linetype_draft = Some(draft);
+            }
             None => self.linetype_draft = Some(draft),
         }
+    }
+}
+
+/// The Details box, with the Content Manager button in a column to its left,
+/// as tall as the box. The box's height is the one it had last frame (its
+/// contents do not change height), so the button is sized before the box is
+/// drawn; a change of height asks for one more frame.
+fn details(ui: &mut egui::Ui, theme: &Theme, scale: &mut f64, choice: &mut Option<Choice>) {
+    let id = egui::Id::unique("linetype_details_body_height");
+    let body = ui
+        .ctx()
+        .data(|d| d.get_temp::<f32>(id))
+        .unwrap_or(ui.spacing().interact_size.y);
+    // The title straddles the top border: group_box leaves half its height above the frame.
+    let title = ui
+        .painter()
+        .layout_no_wrap(
+            t!("Details").into_owned(),
+            FontId::proportional(theme.font_size_body),
+            theme.colors.text,
+        )
+        .size()
+        .y
+        / 2.0;
+    ui.horizontal_top(|ui| {
+        let height = title + body + DETAILS_PADDING;
+        let (column, _) = ui.allocate_exact_size(egui::vec2(LIBRARY_WIDTH, height), Sense::hover());
+        let button = egui::Rect::from_min_size(
+            egui::pos2(column.left(), column.top() + title),
+            egui::vec2(LIBRARY_WIDTH, body + DETAILS_PADDING),
+        );
+        library_button(ui, theme, button, choice);
+        ui.vertical(|ui| {
+            let measured = widgets::group_box(ui, theme, &t!("Details"), |ui| {
+                ui.horizontal(|ui| {
+                    widgets::field_label(ui, theme, &t!("Global scale factor:"));
+                    widgets::number_field(ui, theme, scale, "", 0.05);
+                });
+                ui.min_rect().height()
+            });
+            if (measured - body).abs() > 0.5 {
+                ui.ctx().data_mut(|d| d.insert_temp(id, measured));
+                ui.ctx().request_repaint();
+            }
+        });
+    });
+}
+
+/// The Content Manager button: the library icon, lit while pressed; a click
+/// opens the Content Manager on the linetypes.
+fn library_button(ui: &mut egui::Ui, theme: &Theme, rect: egui::Rect, choice: &mut Option<Choice>) {
+    let enabled = ui.is_enabled();
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let response = ui
+        .interact(rect, egui::Id::unique("linetype_content_manager"), sense)
+        .on_hover_text(t!("Content Manager"));
+    let c = &theme.colors;
+    if enabled && response.is_pointer_button_down_on() {
+        ui.painter().rect_filled(rect, 4.0, c.pressed);
+    } else if enabled && response.hovered() {
+        ui.painter().rect_filled(rect, 4.0, c.hover);
+    }
+    let colour = if enabled {
+        c.text_weak
+    } else {
+        c.text_disabled
+    };
+    icon_set::paint(
+        ui.painter(),
+        rect.center(),
+        Align2::CENTER_CENTER,
+        icons::BLOCK_LIBRARY,
+        LIBRARY_ICON,
+        colour,
+    );
+    if response.clicked() {
+        *choice = Some(Choice::OpenLibrary);
     }
 }
 

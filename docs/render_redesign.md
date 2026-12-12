@@ -106,6 +106,25 @@ Built as faint-plus-thinning, not faint alone: drawing every sub-pixel object (s
 - A bug found while building it: a tile finished but not yet taken by the screen was asked for again; the pool now remembers it.
 - Not done: viewports, sheets, large selections, and a by-hand look in the running app (the tiles are placed by the same maths as the tests, but nobody has looked).
 
+## Phase 4 result and the go/no-go gate (12-12-2026)
+
+Built: the generation shown moved is the last one that covered the whole screen (a burst of wheel notches no longer loses it); a new generation's tiles wait out the settle delay unless the old tiles cover under half the screen; `CacheStats.moved` and `rebuilding` report tiles shown moved and the percent of the screen made. `render_baseline` now paces wheel notches 20 ms apart and takes `--tiles` and `--settle=N`.
+
+Measured (`render_baseline`, image path against `--tiles`, run-to-run noise about 20%; times in ms):
+
+| | image: slowest frame (pan / zoom / edit) | tiles: slowest frame | image: sharp after zoom | tiles: sharp after zoom |
+|---|---|---|---|---|
+| mixed, 100,000 | 115 to 199 / 186 / 122 | 0.1 to 0.4 / 1.2 / 0.3 | 102 | 200 to 280 |
+| 1,000 x 1,000 polylines | 155 to 252 / 177 / 87 | 0.3 to 0.5 / 0.5 to 2.2 / 0.2 | 67 | 40 to 70 |
+| real, 417,000 objects | 97 to 238 / 145 / 155 | 1 to 2 / 4.6 to 7 / 0.1 to 0.3 | 74 | 110 to 170 |
+| mixed, 10,000 | 25 / 1 / 25 | 0.1 / 1.2 / 0.2 | 3 | 23 |
+
+- **Pan and edit:** clearly better. The image path blocks a frame for 100 to 250 ms; tiles never hold a frame over 7 ms, and a pan frame is 0.1 to 2 ms because it draws the tiles that are there.
+- **Wheel zoom:** no frame is held at all (the image path hitches 145 to 186 ms on the large drawings), and the old picture is scaled at once. Time to a sharp picture is longer on the largest drawings (110 to 280 ms against 74 to 102) and on small ones (23 against 3 ms, the settle wait and thread hand-off).
+- **Why sharp takes longer, from profiling one tile on the 100,000-object drawing:** query 1.5 ms, paint and tessellate 6 ms, rasterise 35 ms on one thread. The rasteriser's work is the same as the image path's (the same triangles), spread over at most six workers instead of eight rasteriser threads, plus the 16 px overscan (about 1.27x the objects) and triangles of an object counted again in each tile it crosses. More workers did not help (11 workers on 16 logical cores: same times); the settle delay hardly matters (0, 20 and 50 ms: same). The lever left is fewer triangles at far zoom (a circle 30 px across does not need 60 triangles): that is level of detail, phase 7, and cheaper tessellation.
+
+**Recommendation: go.** The goal was a responsive app at high element counts: nothing blocks, a pan is instant, and the picture is sharp after the motion stops in about the time the old path blocked for. The cost is a blurry picture for 100 to 280 ms after a zoom or edit on drawings of 100,000 objects and more. If that blur is unacceptable, the next lever is triangle count, not the tile structure. Not tried by hand in the running app yet.
+
 ## Decisions made (12-12-2026)
 
 - CPU rasteriser is the end state unless the phase 4 gate fails.

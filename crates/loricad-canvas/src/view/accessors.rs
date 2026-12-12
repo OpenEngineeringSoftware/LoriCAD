@@ -164,6 +164,8 @@ impl View {
         let tiles = self.tile_store.borrow();
         stats.builds += tiles.builds;
         stats.bytes += tiles.bytes();
+        stats.moved += tiles.moved;
+        stats.rebuilding = stats.rebuilding.or(tiles.rebuilding);
         stats
     }
 

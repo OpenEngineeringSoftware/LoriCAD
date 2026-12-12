@@ -39,6 +39,8 @@ mod raster_tests;
 mod selected;
 mod slots;
 pub(crate) mod tiles;
+#[cfg(test)]
+mod tiles_tests;
 
 pub(crate) use bitmap::{
     make as make_image, make_on as make_image_on, rasterise_pieces, Bitmap, Geometry,

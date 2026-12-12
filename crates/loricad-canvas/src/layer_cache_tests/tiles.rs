@@ -12,6 +12,8 @@ fn tiles_config() -> CacheConfig {
     CacheConfig {
         mode: CacheMode::On,
         render: Render::Tiles,
+        // No wait before tiles are made, so a test need not sleep.
+        settle_ms: 0,
         ..CacheConfig::default()
     }
 }
@@ -115,4 +117,63 @@ fn other_ways_of_drawing_are_not_touched_by_tiles() {
     });
     rig.frame(&doc, &none());
     assert_eq!(rig.builds(), 1, "one image, no tiles");
+}
+
+fn settling_rig(delay_ms: u32) -> Rig {
+    let mut rig = Rig::new(CacheMode::On, Some((1, 0)));
+    rig.view.set_cache_config(CacheConfig {
+        settle_ms: delay_ms,
+        ..tiles_config()
+    });
+    rig.pointer = -2000.0;
+    rig
+}
+
+#[test]
+fn a_burst_of_zoom_notches_makes_tiles_once_after_the_view_stands_still() {
+    let doc = drawing(300);
+    let mut rig = settling_rig(200);
+    settle(&mut rig, &doc);
+    let before = rig.builds();
+    // Four notches in a few frames, each a new generation.
+    for _ in 0..4 {
+        rig.view.camera.zoom *= 1.1;
+        assert!(!rig.frame(&doc, &none()).is_empty(), "the old tiles show");
+    }
+    assert_eq!(rig.builds(), before, "nothing is made while it moves");
+    assert!(rig.view.cache_stats().moved > 0, "shown moved meanwhile");
+    std::thread::sleep(Duration::from_millis(220));
+    // One generation's tiles: not four.
+    assert_eq!(settle(&mut rig, &doc), before + WANTED);
+}
+
+#[test]
+fn a_zoom_before_the_new_tiles_are_made_still_shows_the_last_whole_picture() {
+    let doc = drawing(300);
+    let mut rig = settling_rig(60);
+    settle(&mut rig, &doc);
+    rig.view.camera.zoom *= 1.2;
+    rig.frame(&doc, &none());
+    std::thread::sleep(Duration::from_millis(80));
+    // The second generation has begun making tiles (some made, not all)...
+    rig.frame(&doc, &none());
+    // ...and a third starts. The first, whole, is what is shown moved.
+    rig.view.camera.zoom *= 1.2;
+    let moved = rig.view.cache_stats().moved;
+    assert!(!rig.frame(&doc, &none()).is_empty());
+    assert!(rig.view.cache_stats().moved > moved, "not a blank screen");
+}
+
+#[test]
+fn a_zoom_out_that_leaves_the_old_tiles_covering_little_is_not_waited_for() {
+    let doc = drawing(300);
+    let mut rig = settling_rig(5_000);
+    settle(&mut rig, &doc);
+    let before = rig.builds();
+    // Out by a factor of ten: the old tiles cover a tenth of each side.
+    rig.view.camera.zoom *= 0.1;
+    for _ in 0..30 {
+        rig.frame(&doc, &none());
+    }
+    assert!(rig.builds() > before, "tiles are made at once");
 }

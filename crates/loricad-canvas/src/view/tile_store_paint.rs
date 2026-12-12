@@ -20,6 +20,9 @@ use crate::layer_cache::{Bitmap, Coord, Entry, LayerKey, Tess, TileStore};
 
 /// How long a frame may spend making tiles itself, when no thread does.
 const SLICE: Duration = Duration::from_millis(8);
+/// The old tiles, moved, must cover this part of the screen for the new ones to
+/// wait out the settle delay; with less, the holes would show for that long.
+const MIN_COVERED: f32 = 0.5;
 
 impl View {
     /// The lines of the model tab from tiles, with the highlights over them.
@@ -44,7 +47,20 @@ impl View {
             .copied()
             .filter(|c| store.needs(*c, token))
             .collect();
-        if let (Some(generation), false) = (store.current(), missing.is_empty()) {
+        // A zoom, a turn or a new colour waits for the view to stand still, as
+        // the picture of the image path does, so that a burst of wheel notches
+        // makes tiles once; the old tiles, moved, show meanwhile.
+        let settle = Duration::from_millis(self.cache_config.settle_ms.into());
+        let age = store.age();
+        let waiting = age < settle && store.previous_coverage(&self.camera, rect) >= MIN_COVERED;
+        if waiting {
+            ctx.request_repaint_after(settle - age);
+        }
+        let on_screen = wanted.visible.len();
+        let pending = wanted.visible.iter().filter(|c| store.needs(**c, token));
+        let pending = pending.count();
+        store.rebuilding = (pending > 0).then(|| (100 - pending * 100 / on_screen.max(1)) as u8);
+        if let (Some(generation), false, false) = (store.current(), missing.is_empty(), waiting) {
             let tess = Tess::of(ctx);
             let work = |c: Coord| TileWork {
                 token,
@@ -105,7 +121,9 @@ impl View {
                 ctx.request_repaint();
             }
         }
-        self.draw_tiles(painter, rect, &store, &wanted.visible);
+        if self.draw_tiles(painter, rect, &store, &wanted.visible) {
+            store.moved += 1;
+        }
         let keep: Vec<Coord> = wanted
             .visible
             .iter()
@@ -184,10 +202,18 @@ impl View {
 
     /// Draw the tiles of the screen; where one is not made yet, the generation
     /// before, moved.
-    fn draw_tiles(&self, painter: &Painter, rect: Rect, store: &TileStore, visible: &[Coord]) {
+    /// True if any came from the generation before.
+    fn draw_tiles(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        store: &TileStore,
+        visible: &[Coord],
+    ) -> bool {
         let Some(now) = store.current() else {
-            return;
+            return false;
         };
+        let mut from_before = false;
         let by = now.shift(&self.camera, rect);
         for &c in visible {
             let place = now.rect_of(c).translate(by);
@@ -198,18 +224,20 @@ impl View {
                         image.draw(&clipped, Some(TSTransform::from_translation(by)));
                     }
                 }
-                None => self.draw_previous(&clipped, rect, store.previous()),
+                None => from_before |= self.draw_previous(&clipped, rect, store.previous()),
             }
         }
+        from_before
     }
 
-    fn draw_previous(&self, painter: &Painter, rect: Rect, previous: Option<&Generation>) {
+    fn draw_previous(&self, painter: &Painter, rect: Rect, previous: Option<&Generation>) -> bool {
         let Some(old) = previous else {
-            return;
+            return false;
         };
         let Some(by) = moved(old, &self.camera, rect) else {
-            return;
+            return false;
         };
+        let mut drew = false;
         // Only the old tiles that reach the region being filled.
         let region = painter.clip_rect();
         for (c, entry) in old.entries() {
@@ -217,8 +245,10 @@ impl View {
             let there = Rect::from_min_max(by * place.min, by * place.max);
             if let (true, Some(image)) = (there.intersects(region), &entry.image) {
                 image.draw(painter, Some(by));
+                drew = true;
             }
         }
+        drew
     }
 
     /// Whether threads are making tiles (tests wait for them).

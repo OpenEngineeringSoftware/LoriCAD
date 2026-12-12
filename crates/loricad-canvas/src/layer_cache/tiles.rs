@@ -12,11 +12,12 @@
 //! moved, until the new tiles are made.
 
 use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use egui::emath::TSTransform;
 use egui::{Pos2, Rect, Vec2};
 
-use super::{Bitmap, LayerKey};
+use super::{covered, Bitmap, LayerKey};
 use crate::camera::Camera;
 
 /// Side of a tile, in pixels.
@@ -48,6 +49,7 @@ pub(crate) struct Generation {
     pub scale: f32,
     pub key: LayerKey,
     tiles: HashMap<Coord, Entry>,
+    created: Instant,
 }
 
 impl Generation {
@@ -85,6 +87,14 @@ impl Generation {
                 .all(|v| (v - v.round()).abs() < WHOLE)
     }
 
+    /// The box round the tiles, as drawn on `rect` when they were made.
+    fn extent(&self) -> Option<Rect> {
+        self.tiles
+            .keys()
+            .map(|c| self.rect_of(*c))
+            .reduce(|a, b| a.union(b))
+    }
+
     fn bytes(&self) -> usize {
         self.tiles
             .values()
@@ -112,6 +122,13 @@ pub(crate) struct TileStore {
     /// Tiles the threads could not make (they need the screen's fonts), made
     /// on the screen's thread instead; as old as the generation.
     pub screen_only: HashSet<Coord>,
+    /// Whether the current generation has a tile for everything on screen
+    /// (an old one, after an edit, counts): then it is worth showing moved.
+    covers_screen: bool,
+    /// Frames drawn from the generation before, moved.
+    pub moved: u64,
+    /// How much of what is on screen is made, in percent, while it is not all.
+    pub rebuilding: Option<u8>,
 }
 
 impl TileStore {
@@ -154,11 +171,17 @@ impl TileStore {
             scale,
             key: key.clone(),
             tiles: HashMap::new(),
+            created: Instant::now(),
         };
         if let Some(old) = self.current.replace(new) {
-            // A generation with nothing in it is not worth showing.
-            self.previous = (!old.tiles.is_empty()).then_some(old);
+            // What is shown moved is the last generation that had the whole
+            // screen: one zoomed on before its tiles were made would show
+            // holes, and a burst of wheel notches makes several.
+            if self.covers_screen && !old.tiles.is_empty() {
+                self.previous = Some(old);
+            }
         }
+        self.covers_screen = false;
     }
 
     /// The tiles to have for `canvas` under `camera`: those it shows and a ring
@@ -205,6 +228,25 @@ impl TileStore {
         Wanted { visible, around }
     }
 
+    /// How long the current generation has been going.
+    pub fn age(&self) -> Duration {
+        self.current
+            .as_ref()
+            .map_or(Duration::MAX, |g| g.created.elapsed())
+    }
+
+    /// How much of the screen the previous generation covers once moved, 0 to
+    /// 1; 0 if there is none.
+    pub fn previous_coverage(&self, camera: &Camera, canvas: Rect) -> f32 {
+        let Some(old) = &self.previous else {
+            return 0.0;
+        };
+        let (Some(by), Some(extent)) = (moved(old, camera, canvas), old.extent()) else {
+            return 0.0;
+        };
+        covered(by, extent, canvas)
+    }
+
     /// Whether tile `c` is to be made (again) for the drawing as `token`.
     pub fn needs(&self, c: Coord, token: (u64, u64)) -> bool {
         self.current
@@ -232,6 +274,7 @@ impl TileStore {
             return;
         };
         g.tiles.retain(|c, _| keep.contains(c));
+        self.covers_screen = visible.iter().all(|c| g.tiles.contains_key(c));
         let ready = visible
             .iter()
             .all(|c| g.tiles.get(c).is_some_and(|e| e.token == token));
@@ -259,170 +302,4 @@ pub(crate) fn moved(from: &Generation, camera: &Camera, canvas: Rect) -> Option<
         now.to_vec2() - was.to_vec2() * scale,
         scale,
     ))
-}
-
-#[cfg(test)]
-mod tests {
-    use loricad_core::Point;
-
-    use super::super::key::{Inputs, LayerKey};
-    use super::*;
-
-    fn key(token: (u64, u64), canvas: Rect, camera: &Camera) -> LayerKey {
-        LayerKey::new(Inputs {
-            token,
-            space: None,
-            frozen: &[],
-            camera,
-            canvas,
-            clip: canvas,
-            line: egui::Color32::WHITE,
-            point_style: loricad_core::PointStyle::default(),
-            lineweights: false,
-            hidden: None,
-            hidden_cell: None,
-            pixels_per_point: 1.0,
-            tessellation: egui::epaint::TessellationOptions::default(),
-        })
-    }
-
-    fn canvas() -> Rect {
-        Rect::from_min_size(Pos2::new(40.0, 30.0), Vec2::new(800.0, 600.0))
-    }
-
-    fn camera() -> Camera {
-        Camera {
-            center: Point::new(100.0, 50.0),
-            zoom: 2.0,
-            twist: 0.0,
-        }
-    }
-
-    fn entry(token: (u64, u64)) -> Entry {
-        Entry { image: None, token }
-    }
-
-    #[test]
-    fn a_pan_of_whole_pixels_keeps_the_generation_and_moves_the_wanted_tiles() {
-        let (canvas, mut cam) = (canvas(), camera());
-        let mut store = TileStore::default();
-        store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
-        let id = store.current().expect("a generation").id;
-        let before = store.wanted(&cam, canvas);
-        // Dragging 300 pixels right moves the drawing 300 px right, so the
-        // camera's centre goes 150 units left.
-        cam.center.x -= 150.0;
-        store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
-        assert_eq!(store.current().expect("a generation").id, id);
-        let after = store.wanted(&cam, canvas);
-        assert_ne!(before.visible, after.visible);
-        // Tiles the two have in common are the same tiles.
-        let common = before
-            .visible
-            .iter()
-            .filter(|c| after.visible.contains(c))
-            .count();
-        assert!(common > 0 && common < before.visible.len());
-    }
-
-    #[test]
-    fn a_pan_between_pixels_zoom_and_a_new_canvas_start_a_generation() {
-        let (canvas, cam) = (canvas(), camera());
-        let mut store = TileStore::default();
-        store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
-        let first = store.current().expect("a generation").id;
-        store.install(first, Coord { x: 0, y: 0 }, entry((1, 0)));
-        let mut by_a_half = cam;
-        by_a_half.center.x += 0.25; // a quarter pixel at zoom 2
-        store.sync(&key((1, 0), canvas, &by_a_half), &by_a_half, canvas, 1.0);
-        let second = store.current().expect("a generation").id;
-        assert_ne!(second, first);
-        assert!(store.previous().is_some(), "the old tiles stay to be shown");
-        let mut zoomed = cam;
-        zoomed.zoom = 3.0;
-        store.sync(&key((1, 0), canvas, &zoomed), &zoomed, canvas, 1.0);
-        assert_ne!(store.current().expect("a generation").id, second);
-        let moved_canvas = canvas.translate(Vec2::new(10.0, 0.0));
-        let id = store.current().expect("a generation").id;
-        store.sync(
-            &key((1, 0), moved_canvas, &zoomed),
-            &zoomed,
-            moved_canvas,
-            1.0,
-        );
-        assert_ne!(store.current().expect("a generation").id, id);
-    }
-
-    #[test]
-    fn an_edit_keeps_the_tiles_and_asks_for_them_again() {
-        let (canvas, cam) = (canvas(), camera());
-        let mut store = TileStore::default();
-        store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
-        let id = store.current().expect("a generation").id;
-        let c = Coord { x: 0, y: 0 };
-        store.install(id, c, entry((1, 0)));
-        assert!(!store.needs(c, (1, 0)));
-        // The next revision of the drawing: the same generation.
-        store.sync(&key((1, 1), canvas, &cam), &cam, canvas, 1.0);
-        assert_eq!(store.current().expect("a generation").id, id);
-        assert!(store.needs(c, (1, 1)), "made again");
-        assert!(store.current().expect("a generation").entry(c).is_some());
-    }
-
-    #[test]
-    fn the_tiles_wanted_cover_the_canvas_nearest_the_middle_first() {
-        let (canvas, cam) = (canvas(), camera());
-        let mut store = TileStore::default();
-        store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
-        let wanted = store.wanted(&cam, canvas);
-        // 800 x 600 at 256 px: the grid is laid with the canvas's middle at a
-        // tile corner, so it takes 4 x 4 tiles to cover it.
-        assert_eq!(wanted.visible.len(), 16);
-        assert_eq!(wanted.around.len(), 36 - 16);
-        let g = store.current().expect("a generation");
-        let shown: f32 = wanted.visible.iter().map(|c| g.rect_of(*c).area()).sum();
-        assert!(shown >= canvas.area());
-        // The first is one of the four round the middle.
-        let first = wanted.visible[0];
-        assert!(first.x.abs() <= 1 && first.y.abs() <= 1, "{first:?}");
-    }
-
-    #[test]
-    fn tiles_far_from_the_screen_are_let_go_and_the_old_generation_with_them() {
-        let (canvas, cam) = (canvas(), camera());
-        let mut store = TileStore::default();
-        store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
-        let old = store.current().expect("a generation").id;
-        store.install(old, Coord { x: 0, y: 0 }, entry((1, 0)));
-        let mut zoomed = cam;
-        zoomed.zoom = 4.0;
-        store.sync(&key((1, 0), canvas, &zoomed), &zoomed, canvas, 1.0);
-        let id = store.current().expect("a generation").id;
-        let wanted = store.wanted(&zoomed, canvas);
-        for c in &wanted.visible {
-            store.install(id, *c, entry((1, 0)));
-        }
-        store.install(id, Coord { x: 90, y: 90 }, entry((1, 0)));
-        let keep: Vec<Coord> = wanted
-            .visible
-            .iter()
-            .chain(&wanted.around)
-            .copied()
-            .collect();
-        store.trim(&keep, &wanted.visible, (1, 0), usize::MAX);
-        assert_eq!(store.tile_count(), wanted.visible.len());
-        assert!(store.previous().is_none(), "every visible tile is made");
-    }
-
-    #[test]
-    fn a_tile_made_for_another_generation_is_let_go() {
-        let (canvas, cam) = (canvas(), camera());
-        let mut store = TileStore::default();
-        store.sync(&key((1, 0), canvas, &cam), &cam, canvas, 1.0);
-        let old = store.current().expect("a generation").id;
-        let mut zoomed = cam;
-        zoomed.zoom = 4.0;
-        store.sync(&key((1, 0), canvas, &zoomed), &zoomed, canvas, 1.0);
-        assert!(!store.install(old, Coord { x: 0, y: 0 }, entry((1, 0))));
-    }
 }

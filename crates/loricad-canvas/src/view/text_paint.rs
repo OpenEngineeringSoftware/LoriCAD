@@ -153,7 +153,9 @@ pub fn paint_text(
     }
     // Only lines that reach the screen are built: zoomed in on a long text,
     // that is a few lines, not all of them.
-    let view = rect.intersect(painter.clip_rect()).expand(2.0);
+    // The painter's clip alone: a tile far from the canvas the view began on
+    // has its own clip, and `rect` would cull all of it.
+    let view = painter.clip_rect().expand(2.0);
     let across = layout.frame_width.max(layout.actual_width);
     let mut mesh = Mesh::default();
     for line in &layout.lines {

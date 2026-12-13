@@ -261,3 +261,25 @@ fn a_block_reference_far_outside_the_canvas_is_drawn_in_its_tile() {
     });
     assert!(image.pixels.iter().any(|&b| b != 0), "the block has ink");
 }
+
+#[test]
+fn text_far_outside_the_canvas_is_drawn_in_its_tile() {
+    // Large text builds only the lines that reach the screen; a tile uncovered
+    // by a pan must not be judged against the canvas the generation began on.
+    let mut s = setup(2.0, 0.0);
+    let at = Point::new(2000.0, 1500.0);
+    s.document
+        .add(Entity::MText(Box::new(loricad_core::MText::new(
+            at,
+            20.0,
+            String::from("Note"),
+            loricad_core::TextStyleId::STANDARD,
+        ))));
+    let on_screen = s.view.camera.world_to_screen(at, s.canvas);
+    assert!(!s.canvas.contains(on_screen), "it is off the canvas");
+    let tile = Rect::from_min_size(on_screen + Vec2::new(0.0, -64.0), Vec2::splat(256.0));
+    let image = with_frame(&s, |frame| {
+        s.view.make_tile(frame, tile, 1.0).rastered.image
+    });
+    assert!(image.pixels.iter().any(|&b| b != 0), "the text has ink");
+}

@@ -27,6 +27,12 @@ const SLICE: Duration = Duration::from_millis(8);
 /// wait out the settle delay; with less, the holes would show for that long.
 const MIN_COVERED: f32 = 0.5;
 
+/// Whether the old picture alone is shown: some tile of the new one is not
+/// made yet and the old one still covers the whole screen.
+fn holds_back(waiting: usize, coverage: f32) -> bool {
+    waiting > 0 && coverage >= 0.999
+}
+
 impl View {
     /// The lines of a space from tiles, with the highlights over them: a large
     /// selection's from tiles of their own (made as the lines' are, and made
@@ -282,9 +288,18 @@ impl View {
         };
         let mut from_before = false;
         let by = now.shift(&self.camera, rect);
+        // A picture that is part new and part old flickers as each new tile
+        // lands: while the old one covers the whole screen, show it alone and
+        // swap to the new one in a single frame, when every tile is there.
+        let waiting = visible.iter().filter(|c| now.entry(**c).is_none()).count();
+        let hold = holds_back(waiting, store.previous_coverage(&self.camera, rect));
         for &c in visible {
             let place = now.rect_of(c).translate(by);
             let clipped = painter.with_clip_rect(place.intersect(painter.clip_rect()));
+            if hold {
+                from_before |= self.draw_previous(&clipped, rect, store.previous());
+                continue;
+            }
             match now.entry(c) {
                 Some(entry) => {
                     if let Some(image) = &entry.image {
@@ -333,5 +348,17 @@ impl View {
     /// Forget the tiles (REGEN, a change of setting).
     pub(super) fn clear_tiles(&self) {
         self.tile_stores.borrow_mut().clear();
+    }
+}
+
+#[cfg(test)]
+mod hold_tests {
+    use super::holds_back;
+
+    #[test]
+    fn the_old_picture_is_shown_alone_until_every_new_tile_is_made() {
+        assert!(holds_back(3, 1.0), "some new tiles are missing");
+        assert!(!holds_back(0, 1.0), "all there: swap");
+        assert!(!holds_back(3, 0.6), "the old picture would leave holes");
     }
 }

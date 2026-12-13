@@ -53,6 +53,7 @@ mod text_paint;
 #[cfg(test)]
 mod text_paint_tests;
 pub(crate) mod text_raster;
+mod tile_draw;
 mod tile_edits;
 mod tile_paint;
 #[cfg(test)]

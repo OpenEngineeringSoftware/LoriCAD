@@ -49,6 +49,10 @@ pub struct CommandDefaults {
     pub purge: Slot<purge_memory::Memory>,
     pub rect: Slot<rect_memory::Memory>,
     pub spline: Slot<spline_memory::Memory>,
+    /// The spelling check: its language, options and the user's own words.
+    pub spell: Slot<crate::spell_memory::Memory>,
+    /// The spelling dictionaries (English built in; the rest as they are added).
+    pub dictionaries: loricad_files::spell::Dictionaries,
     pub text: Slot<text_memory::Memory>,
     pub trim: Slot<trim_memory::Memory>,
     /// The margin of every side of a new layout, in mm: the user setting
@@ -75,6 +79,8 @@ impl CommandDefaults {
             purge: Slot::new(purge_memory::load(storage)),
             rect: Slot::new(rect_memory::load(storage)),
             spline: Slot::new(spline_memory::load(storage)),
+            spell: Slot::new(crate::spell_memory::load(storage)),
+            dictionaries: Default::default(),
             text: Slot::new(text_memory::load(storage)),
             trim: Slot::new(trim_memory::load(storage)),
             plot_margins: Slot::default(),
@@ -92,6 +98,7 @@ impl CommandDefaults {
         purge_memory::save(&self.purge.get(), storage);
         rect_memory::save(&self.rect.get(), storage);
         spline_memory::save(&self.spline.get(), storage);
+        crate::spell_memory::save(&self.spell.get(), storage);
         text_memory::save(&self.text.get(), storage);
         trim_memory::save(&self.trim.get(), storage);
         crate::blocks_palette::recent::save(&self.recent_blocks.get(), storage);

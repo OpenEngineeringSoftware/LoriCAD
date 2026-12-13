@@ -393,6 +393,7 @@ mod tests {
             image_attach: None,
             image_adjust: None,
             table_insert: None,
+            spell: None,
             allow_empty: false,
             pick_locked: false,
             esc_backs: false,

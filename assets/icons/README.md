@@ -35,16 +35,17 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 |---|---|---|---|
 | ![](annotate-leader.svg) | `annotate-leader.svg` | arrow-up-right | Leader |
 | ![](annotate-mleader.svg) | `annotate-mleader.svg` | move-up-right | Multileader |
-| ![](annotate-mleaderstyle.svg) | `annotate-mleaderstyle.svg` | message-square-text | Multileader Style |
+| ![](annotate-mleaderstyle.svg) | `annotate-mleaderstyle.svg` | message-square-text | Multileader Style, content_manager/mleader_styles.rs |
 | ![](annotate-mleader-add.svg) | `annotate-mleader-add.svg` | plus | Add Leader |
 | ![](annotate-mleader-align.svg) | `annotate-mleader-align.svg` | align-left | Align |
 | ![](annotate-mleader-collect.svg) | `annotate-mleader-collect.svg` | merge | Collect |
 | ![](annotate-mleader-remove.svg) | `annotate-mleader-remove.svg` | minus | Remove Leader |
 | ![](annotate-mtext.svg) | `annotate-mtext.svg` | type | Multiline Text |
 | ![](annotate-table.svg) | `annotate-table.svg` | table | Table |
-| ![](annotate-tablestyle.svg) | `annotate-tablestyle.svg` | table | Table Style |
+| ![](annotate-tablestyle.svg) | `annotate-tablestyle.svg` | table | Table Style, content_manager/table_styles.rs |
 | ![](annotate-text.svg) | `annotate-text.svg` | text-cursor-input | Single Line, Single Line Text |
-| ![](annotate-textstyle.svg) | `annotate-textstyle.svg` | case-sensitive | Text Style |
+| ![](annotate-textstyle.svg) | `annotate-textstyle.svg` | case-sensitive | Text Style, content_manager/text_styles.rs |
+| ![](annotate-spell.svg) | `annotate-spell.svg` | spell-check | Check Spelling |
 | ![](assistant-add.svg) | `assistant-add.svg` | plus | (not used) |
 | ![](assistant-burger.svg) | `assistant-burger.svg` | menu | assistant/panel/composer.rs |
 | ![](assistant-history.svg) | `assistant-history.svg` | history | assistant/panel/mod.rs |
@@ -58,15 +59,15 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](block-attedit.svg) | `block-attedit.svg` | pen-line | Edit Attributes, Single |
 | ![](block-attribute-invisible.svg) | `block-attribute-invisible.svg` | eye-off | attribute_form.rs |
 | ![](block-attsync.svg) | `block-attsync.svg` | refresh-cw | Synchronize |
-| ![](block-close.svg) | `block-close.svg` | x | Close Block Editor |
+| ![](block-close.svg) | `block-close.svg` | x | Close Block Editor, Close Reference Edit |
 | ![](block-create.svg) | `block-create.svg` | component | Create |
 | ![](block-eattedit.svg) | `block-eattedit.svg` | list | Multiple |
-| ![](block-edit.svg) | `block-edit.svg` | pencil | Clip, Edit |
+| ![](block-edit.svg) | `block-edit.svg` | pencil | Clip, Edit, app/context_menu_blocks.rs |
 | ![](block-insert.svg) | `block-insert.svg` | box | Attach, Blocks, Insert |
-| ![](block-library.svg) | `block-library.svg` | library | Content Manager, External References, blocks_palette/mod.rs, content_manager/list.rs |
+| ![](block-library.svg) | `block-library.svg` | library | Content Manager, External References, app/linetype_dialog.rs, blocks_palette/mod.rs, content_manager/list.rs |
 | ![](block-parameter.svg) | `block-parameter.svg` | ruler | Parameter |
 | ![](block-purge.svg) | `block-purge.svg` | eraser | Purge |
-| ![](block-reset.svg) | `block-reset.svg` | rotate-ccw | Reset |
+| ![](block-reset.svg) | `block-reset.svg` | rotate-ccw | Reset, app/context_menu_blocks.rs |
 | ![](raster-adjust.svg) | `raster-adjust.svg` | sliders-horizontal | Adjust |
 | ![](raster-align.svg) | `raster-align.svg` | move-diagonal | Align |
 | ![](raster-attach.svg) | `raster-attach.svg` | image-plus | Attach |
@@ -78,24 +79,26 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](raster-threshold.svg) | `raster-threshold.svg` | scan-line | Threshold |
 | ![](raster-trace.svg) | `raster-trace.svg` | route | Trace |
 | ![](raster-frame.svg) | `raster-frame.svg` | frame | Frame |
-| ![](raster-scale.svg) | `raster-scale.svg` | scaling | Scale |
 | ![](raster-manager.svg) | `raster-manager.svg` | images | Image Manager |
 | ![](raster-quality.svg) | `raster-quality.svg` | gauge | Quality |
+| ![](raster-scale.svg) | `raster-scale.svg` | maximize | Scale |
 | ![](raster-transparency.svg) | `raster-transparency.svg` | blend | Transparency |
 | ![](block-save.svg) | `block-save.svg` | save | Save Block |
-| ![](colour-reset.svg) | `colour-reset.svg` | rotate-ccw | colour_row.rs |
+| ![](block-save-as.svg) | `block-save-as.svg` | save-all | Save Block As |
+| ![](block-rename.svg) | `block-rename.svg` | pencil | block_editor_ribbon.rs |
+| ![](colour-reset.svg) | `colour-reset.svg` | rotate-ccw | colour_row.rs (Back to the default colour, beside a colour setting.) |
 | ![](combo-arrow.svg) | `combo-arrow.svg` | chevron-down | menu.rs |
 | ![](command-line-collapse.svg) | `command-line-collapse.svg` | chevron-down | app/command_line.rs |
 | ![](command-line-expand.svg) | `command-line-expand.svg` | chevron-right | app/command_line.rs |
-| ![](content-back.svg) | `content-back.svg` | arrow-left | content_manager/mod.rs |
-| ![](content-drawing.svg) | `content-drawing.svg` | file-box | content_manager/tree.rs |
-| ![](content-favourite.svg) | `content-favourite.svg` | star | content_manager/contents.rs, content_manager/tree.rs |
-| ![](content-folder.svg) | `content-folder.svg` | folder | content_manager/contents.rs, content_manager/tree.rs |
-| ![](content-forward.svg) | `content-forward.svg` | arrow-right | content_manager/mod.rs |
-| ![](content-recent.svg) | `content-recent.svg` | history | content_manager/tree.rs |
+| ![](content-back.svg) | `content-back.svg` | arrow-left | content_manager/toolbar.rs |
+| ![](content-drawing.svg) | `content-drawing.svg` | file-box | content_manager/patterns/tree.rs, content_manager/shelf/tree.rs, content_manager/tree.rs |
+| ![](content-favourite.svg) | `content-favourite.svg` | star | content_manager/contents.rs, content_manager/patterns/pane.rs, content_manager/patterns/tree.rs, content_manager/shelf/pane.rs, content_manager/shelf/tree.rs, content_manager/tree.rs |
+| ![](content-folder.svg) | `content-folder.svg` | folder | content_manager/contents.rs, content_manager/patterns/pane.rs, content_manager/patterns/tree.rs, content_manager/shelf/pane.rs, content_manager/shelf/tree.rs, content_manager/tree.rs |
+| ![](content-forward.svg) | `content-forward.svg` | arrow-right | content_manager/toolbar.rs |
+| ![](content-recent.svg) | `content-recent.svg` | history | content_manager/patterns/tree.rs, content_manager/shelf/tree.rs, content_manager/tree.rs |
 | ![](content-rename.svg) | `content-rename.svg` | pencil | content_manager/name_edit.rs, content_manager/unit_menu.rs |
-| ![](content-trash.svg) | `content-trash.svg` | trash-2 | content_manager/tree.rs |
-| ![](content-up.svg) | `content-up.svg` | arrow-up | content_manager/mod.rs |
+| ![](content-trash.svg) | `content-trash.svg` | trash-2 | content_manager/patterns/tree.rs, content_manager/shelf/tree.rs, content_manager/tree.rs |
+| ![](content-up.svg) | `content-up.svg` | arrow-up | content_manager/toolbar.rs |
 | ![](context-deselect-all.svg) | `context-deselect-all.svg` | square-x | app/context_menu.rs |
 | ![](context-edit-select-all.svg) | `context-edit-select-all.svg` | mouse-pointer-2 | app/context_menu.rs |
 | ![](context-find.svg) | `context-find.svg` | search | app/context_menu.rs |
@@ -107,7 +110,7 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](context-view-panel-properties.svg) | `context-view-panel-properties.svg` | sliders-horizontal | app/context_menu.rs |
 | ![](context-view-zoom-extents.svg) | `context-view-zoom-extents.svg` | zoom-in | app/context_menu.rs |
 | ![](dialog-close.svg) | `dialog-close.svg` | x | widgets/containers.rs |
-| ![](dialog-warning.svg) | `dialog-warning.svg` | triangle-alert | Theme page (colour that may be hard to see) |
+| ![](dialog-warning.svg) | `dialog-warning.svg` | triangle-alert | colour_row.rs |
 | ![](dim-aligned.svg) | `dim-aligned.svg` | move-diagonal | Aligned |
 | ![](dim-angular.svg) | `dim-angular.svg` | triangle-right | Angular |
 | ![](dim-arc.svg) | `dim-arc.svg` | circle-dashed | Arc Length |
@@ -126,7 +129,7 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](dim-dim.svg) | `dim-dim.svg` | ruler | Dimension |
 | ![](dim-linear.svg) | `dim-linear.svg` | move-horizontal | Linear |
 | ![](dim-radius.svg) | `dim-radius.svg` | radius | Radius |
-| ![](dim-style.svg) | `dim-style.svg` | ruler | Dimension Style |
+| ![](dim-style.svg) | `dim-style.svg` | ruler | Dimension Style, content_manager/dim_styles.rs |
 | ![](document-tab-close.svg) | `document-tab-close.svg` | x | doc_tabs.rs |
 | ![](document-tab-home.svg) | `document-tab-home.svg` | house | doc_tabs.rs |
 | ![](document-tab-new.svg) | `document-tab-new.svg` | plus | doc_tabs.rs |
@@ -143,7 +146,7 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](draw-donut.svg) | `draw-donut.svg` | donut | Donut (Lucide's donut.) |
 | ![](draw-ellipse.svg) | `draw-ellipse.svg` | egg | Ellipse (Lucide has no ellipse; its egg is the nearest single oval outline.) |
 | ![](draw-gradient.svg) | `draw-gradient.svg` | blend | Gradient |
-| ![](draw-hatch.svg) | `draw-hatch.svg` | square-slash | Hatch (A square with a diagonal: the nearest Lucide has to hatching.) |
+| ![](draw-hatch.svg) | `draw-hatch.svg` | square-slash | Hatch, content_manager/patterns/tree.rs (A square with a diagonal: the nearest Lucide has to hatching.) |
 | ![](draw-line.svg) | `draw-line.svg` | minus | Line |
 | ![](draw-line-middle.svg) | `draw-line-middle.svg` | minus | From Middle |
 | ![](draw-line-single.svg) | `draw-line-single.svg` | minus | Single Lines |
@@ -159,7 +162,7 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](draw-rectangle-center.svg) | `draw-rectangle-center.svg` | square | Rectangle, Center |
 | ![](draw-spline.svg) | `draw-spline.svg` | spline | Spline |
 | ![](draw-xline.svg) | `draw-xline.svg` | slash | Construction Line (Lucide's slash: a line that runs on both ways.) |
-| ![](dropdown-arrow.svg) | `dropdown-arrow.svg` | chevron-down | app/panels/xref_panel/layout.rs, widgets.rs |
+| ![](dropdown-arrow.svg) | `dropdown-arrow.svg` | chevron-down | app/panels/xref_panel/layout.rs, hatch_gallery.rs, hatch_pattern_row.rs, widgets.rs |
 | ![](dynamic-input-locked.svg) | `dynamic-input-locked.svg` | lock | app/dynamic_overlay/boxes.rs |
 | ![](dynamic-input-options.svg) | `dynamic-input-options.svg` | chevron-down | app/dynamic_overlay/boxes.rs |
 | ![](edit-copy-base.svg) | `edit-copy-base.svg` | copy-plus | Copy with Base Point |
@@ -187,7 +190,7 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](file-menu-plot-preview.svg) | `file-menu-plot-preview.svg` | eye | app/file_menu/keys.rs |
 | ![](file-menu-recent-file.svg) | `file-menu-recent-file.svg` | file-text | app/file_menu/pane.rs |
 | ![](file-menu-save-as.svg) | `file-menu-save-as.svg` | save-all | app/file_menu/entries.rs, app/file_menu/keys.rs |
-| ![](format-linetype.svg) | `format-linetype.svg` | ellipsis | Linetypes |
+| ![](format-linetype.svg) | `format-linetype.svg` | ellipsis | Linetypes, content_manager/linetypes.rs |
 | ![](format-properties.svg) | `format-properties.svg` | file-text | Properties |
 | ![](format-units.svg) | `format-units.svg` | ruler | Units, app/file_menu/entries.rs |
 | ![](gallery-landscape.svg) | `gallery-landscape.svg` | rectangle-horizontal | crates/loricad-ui/examples/gallery.rs |
@@ -206,8 +209,8 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](home-more.svg) | `home-more.svg` | ellipsis | app/home_page/controls.rs |
 | ![](home-pin.svg) | `home-pin.svg` | pin | app/home_page/cards.rs, app/home_page/controls.rs |
 | ![](home-template.svg) | `home-template.svg` | layout-template | app/file_menu.rs, app/file_menu/keys.rs, app/home_page/start.rs |
-| ![](home-view-grid.svg) | `home-view-grid.svg` | layout-grid | app/home_page/recent.rs, blocks_palette/mod.rs, content_manager/mod.rs |
-| ![](home-view-list.svg) | `home-view-list.svg` | list | app/home_page/recent.rs, content_manager/mod.rs |
+| ![](home-view-grid.svg) | `home-view-grid.svg` | layout-grid | app/home_page/recent.rs, blocks_palette/mod.rs, content_manager/import_folder/window.rs, content_manager/import_window.rs, content_manager/patterns/import_window.rs, content_manager/shelf/import_window.rs, content_manager/toolbar.rs |
+| ![](home-view-list.svg) | `home-view-list.svg` | list | app/home_page/recent.rs, content_manager/import_folder/window.rs, content_manager/import_window.rs, content_manager/patterns/import_window.rs, content_manager/shelf/import_window.rs, content_manager/toolbar.rs |
 | ![](inquiry-angle.svg) | `inquiry-angle.svg` | triangle-right | Angle |
 | ![](inquiry-area.svg) | `inquiry-area.svg` | square | Area |
 | ![](inquiry-distance.svg) | `inquiry-distance.svg` | ruler | Distance |
@@ -249,7 +252,7 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](layout-new.svg) | `layout-new.svg` | file-plus | New |
 | ![](layout-page-setup.svg) | `layout-page-setup.svg` | file-cog | Page Setup |
 | ![](layout-vplayer.svg) | `layout-vplayer.svg` | layers | Viewport Layers |
-| ![](layout-vplock.svg) | `layout-vplock.svg` | lock | Lock |
+| ![](layout-vplock.svg) | `layout-vplock.svg` | lock | Lock, nav_gizmo.rs |
 | ![](layout-vpscale.svg) | `layout-vpscale.svg` | scaling | Viewport Scale |
 | ![](layout-vpclip.svg) | `layout-vpclip.svg` | crop | viewport: Clip (Clip a viewport (VPCLIP): crop marks, as for clipping an image.) |
 | ![](layout-vpclip-delete.svg) | `layout-vpclip-delete.svg` | square-x | Remove Clipping |
@@ -313,9 +316,9 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](panel-section-closed.svg) | `panel-section-closed.svg` | chevron-right | properties_ui.rs |
 | ![](panel-section-open.svg) | `panel-section-open.svg` | chevron-down | properties_ui.rs |
 | ![](power-select-pick.svg) | `power-select-pick.svg` | mouse-pointer-2 | app/power_select_dialog.rs |
-| ![](properties-color.svg) | `properties-color.svg` | palette | ribbon_slots.rs |
-| ![](properties-linetype.svg) | `properties-linetype.svg` | equal | ribbon_slots.rs |
-| ![](properties-lineweight.svg) | `properties-lineweight.svg` | align-justify | ribbon_slots.rs |
+| ![](properties-color.svg) | `properties-color.svg` | palette | ribbon_property_lists.rs |
+| ![](properties-linetype.svg) | `properties-linetype.svg` | equal | ribbon_property_lists.rs |
+| ![](properties-lineweight.svg) | `properties-lineweight.svg` | align-justify | ribbon_property_lists.rs |
 | ![](ribbon-panel-close.svg) | `ribbon-panel-close.svg` | chevron-up | ribbon/panel.rs |
 | ![](ribbon-panel-open.svg) | `ribbon-panel-open.svg` | chevron-down | ribbon/collapse.rs, ribbon/panel.rs |
 | ![](ribbon-split-arrow.svg) | `ribbon-split-arrow.svg` | chevron-down | app/home_page/start.rs, ribbon/split.rs |
@@ -346,7 +349,7 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](view-ccs.svg) | `view-ccs.svg` | axis-3d | Coordinate System (The CCS command (custom coordinate system).) |
 | ![](view-ccs-previous.svg) | `view-ccs-previous.svg` | history | Previous |
 | ![](view-ccs-world.svg) | `view-ccs-world.svg` | globe | World |
-| ![](view-command-line.svg) | `view-command-line.svg` | rectangle-horizontal | Command Line |
+| ![](view-command-line.svg) | `view-command-line.svg` | rectangle-horizontal | Command Line, Plugin Panels, plugins/ribbon.rs |
 | ![](view-grid.svg) | `view-grid.svg` | grid-3x3 | Grid |
 | ![](view-layout-paper.svg) | `view-layout-paper.svg` | sun | Light Paper (Light Paper, on the Layout tab.) |
 | ![](view-pan.svg) | `view-pan.svg` | hand | Pan |

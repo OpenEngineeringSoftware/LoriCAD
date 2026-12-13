@@ -1305,3 +1305,5 @@
 "Editing reference \"%{name}\" in place. Use REFCLOSE to save or discard changes.": "“%{name}” referansı yerinde düzenleniyor. Değişiklikleri kaydetmek veya atmak için REFCLOSE kullanın."
 "Close reference editing": "Referans düzenlemeyi kapat"
 "Closed reference editing for \"%{name}\".": "“%{name}” için referans düzenleme kapatıldı."
+# SPELL
+"Check Spelling": "Yazım Denetimi"

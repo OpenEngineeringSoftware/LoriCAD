@@ -70,6 +70,8 @@ pub enum Reply {
     ImageAdjust(Box<ImageAdjustDraft>),
     /// The Insert Table dialog, accepted.
     TableInsert(Box<TableInsertDraft>),
+    /// The Check Spelling dialog: what was chosen for the word.
+    Spell(loricad_core::spell::SpellChoice),
     /// The label of a chosen keyword.
     Keyword(String),
     Selection(Vec<EntityId>),

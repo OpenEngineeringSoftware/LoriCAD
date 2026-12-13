@@ -373,15 +373,13 @@ pub struct Prompt {
     pub tip: Option<String>,
     /// For [`Wants::MTextEditor`]: the text to edit.
     pub mtext: Option<Box<MText>>,
-    /// For [`Wants::MTextEditor`]: the text object being edited, if there is
-    /// one, so the drawing can leave it out while its draft is shown.
+    /// For [`Wants::MTextEditor`]: the object being edited, left out of the drawing while shown.
     pub mtext_of: Option<EntityId>,
     /// For [`Wants::MTextEditor`]: the editor takes one line of plain text
     /// (single-line TEXT): Enter accepts, and it has no formatting.
     pub single_line: bool,
-    /// For [`Wants::MTextEditor`] on a table (`mtext_of`): the cell being
-    /// edited. The drawing leaves out only that cell's text, and a draft
-    /// emptied of words is accepted (it clears the cell).
+    /// For [`Wants::MTextEditor`] on a table (`mtext_of`): the cell being edited. Only that
+    /// cell's text is left out of the drawing, and a draft emptied of words clears the cell.
     pub mtext_cell: Option<(usize, usize)>,
     /// For [`Wants::OverkillDialog`]: the settings to start from.
     pub overkill: Option<overkill::Settings>,
@@ -399,10 +397,11 @@ pub struct Prompt {
     pub xref_load: Option<Box<XrefLoadRequest>>,
     /// For [`Wants::XrefAttachDialog`]: what it opens with.
     pub xref_attach: Option<Box<XrefAttachDraft>>,
-    /// For the Image Attach, Image Adjust and Insert Table dialogs: what each opens with.
+    /// For the Image Attach, Image Adjust, Insert Table and (`spell`) Check Spelling dialogs.
     pub image_attach: Option<Box<ImageAttachDraft>>,
     pub image_adjust: Option<Box<ImageAdjustDraft>>,
     pub table_insert: Option<Box<TableInsertDraft>>,
+    pub spell: Option<Box<loricad_core::spell::SpellStep>>,
 }
 
 impl Prompt {
@@ -445,6 +444,7 @@ impl Prompt {
             image_attach: None,
             image_adjust: None,
             table_insert: None,
+            spell: None,
         }
     }
 }

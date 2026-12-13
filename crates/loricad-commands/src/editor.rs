@@ -56,6 +56,7 @@ mod group_selection;
 mod image_asks;
 mod modify_settings;
 mod number_asks;
+mod spell_ask;
 mod steps;
 mod sweep_ask;
 mod xref_asks;

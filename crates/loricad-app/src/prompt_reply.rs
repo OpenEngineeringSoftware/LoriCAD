@@ -137,6 +137,7 @@ pub(crate) fn typed_reply_with_mode(
         | Wants::XrefAttachDialog
         | Wants::ImageAttachDialog
         | Wants::ImageAdjustDialog
+        | Wants::SpellDialog
         | Wants::TableInsertDialog => None,
     };
     answer.or_else(|| keyword_reply(ask, text))

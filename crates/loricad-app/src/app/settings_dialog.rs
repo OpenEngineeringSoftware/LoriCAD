@@ -44,6 +44,7 @@ impl LoriCADApp {
         self.image_adjust_window(ctx);
         self.image_manager_window(ctx);
         self.table_insert_window(ctx);
+        self.spell_window(ctx);
         self.table_style_manager_window(ctx);
         self.layer_state_manager_window(ctx);
         self.purge_window(ctx);

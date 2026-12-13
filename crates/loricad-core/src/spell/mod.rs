@@ -12,6 +12,7 @@ mod gather;
 mod language;
 mod slot;
 mod speller;
+mod step;
 mod tokenise;
 
 #[cfg(test)]
@@ -22,6 +23,7 @@ pub use gather::{gather, Item, Scope};
 pub use language::Language;
 pub use slot::{slots_of, with_slot_text, Place, Slot, TextForm};
 pub use speller::Speller;
+pub use step::{context_of, SpellChoice, SpellStep};
 pub use tokenise::{
     has_unchecked_script, is_unspaced_script, lookup_form, words, TokenOptions, Word,
 };

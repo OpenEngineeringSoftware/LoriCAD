@@ -146,6 +146,27 @@ fn image_adjust_keeps_to_its_width() {
 }
 
 #[test]
+fn spell_keeps_to_its_width() {
+    use loricad_core::{Entity, MText, Point, TextStyleId};
+    let mut app = app();
+    let long = "A long line of words with one mistaek in it that has to wrap rather than widen the window, however many words it holds.";
+    let _ = app.state.docs[0].session.transaction("test", |tx| {
+        tx.add(Entity::MText(Box::new(MText::new(
+            Point::new(0.0, 0.0),
+            2.5,
+            long,
+            TextStyleId(0),
+        ))));
+        Ok::<_, ()>(())
+    });
+    app.state.select_all();
+    app.state
+        .start_command("SPELL", |ed| crate::cmd::spell_cmd::spell(ed, None));
+    app.state.settle_command();
+    keeps_to_its_width(&mut app, "Check Spelling");
+}
+
+#[test]
 fn a_plugin_window_keeps_to_its_width() {
     use loricad_api::plugin_ops::{PanelItem, PanelSetArgs};
     let mut app = app();

@@ -104,6 +104,8 @@ const EDITOR_ONLY: &[&str] = &[
     "rectangle.rs",
     "scale_rotate.rs",
     "single_line_text_cmd.rs",
+    "spell_cmd.rs",
+    "spell_scope.rs",
     "spline_cmd.rs",
     "stretch.rs",
     "text_edit_cmd.rs",

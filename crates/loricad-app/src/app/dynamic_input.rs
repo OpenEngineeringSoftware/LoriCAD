@@ -127,6 +127,7 @@ fn bare_prompt(wants: Wants, message: String) -> Prompt {
         image_attach: None,
         image_adjust: None,
         table_insert: None,
+        spell: None,
         dynamic_dimensions: DynamicDimensions::None,
     }
 }

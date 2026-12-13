@@ -65,6 +65,8 @@ pub struct CommandDialogs {
     pub image_adjust: Option<crate::app::image_adjust_dialog::Adjusting>,
     /// The Insert Table dialog's working copy, while it is open.
     pub table_insert: Option<loricad_core::TableInsertDraft>,
+    /// The Check Spelling dialog's correction box, while it is open.
+    pub spell: Option<crate::app::spell_dialog::Spelling>,
     /// The Table Style Manager, while it is open.
     pub table_styles: Option<crate::app::table_style_manager::Manager>,
     /// The Layer States Manager, while it is open.
@@ -119,6 +121,7 @@ impl AppState {
             || self.command_dialogs.image_adjust.is_some()
             || self.command_dialogs.image_manager.is_some()
             || self.command_dialogs.table_insert.is_some()
+            || self.command_dialogs.spell.is_some()
             || self.command_dialogs.table_styles.is_some()
             || self.command_dialogs.layer_states.is_some()
             || (self.command_dialogs.purge.open && !self.command_running())

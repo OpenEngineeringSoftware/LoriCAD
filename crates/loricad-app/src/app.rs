@@ -67,6 +67,7 @@ mod screen_pointer;
 mod settings_dialog;
 mod shortcuts;
 mod snap_menu;
+pub(crate) mod spell_dialog;
 mod status_toggles;
 pub(crate) mod table_insert_dialog;
 mod table_style_cells;

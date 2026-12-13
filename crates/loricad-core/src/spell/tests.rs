@@ -315,3 +315,16 @@ fn a_correction_is_written_back_into_its_slot() {
     // A slot the entity does not have changes nothing.
     assert!(with_slot_text(entity, Slot::MText, String::new()).is_none());
 }
+
+#[test]
+fn the_context_is_one_line_and_cut_to_a_few_words() {
+    let (before, after) = context_of("the door\nand a wal here", 15..18);
+    assert_eq!(before, "the door and a ");
+    assert_eq!(after, " here");
+    let long = format!("{} wal {}", "a ".repeat(40), "b ".repeat(40));
+    let at = long.find("wal").unwrap();
+    let (before, after) = context_of(&long, at..at + 3);
+    assert!(before.starts_with('\u{2026}') && before.ends_with(' '));
+    assert!(after.ends_with('\u{2026}'));
+    assert!(before.chars().count() <= 42 && after.chars().count() <= 42);
+}

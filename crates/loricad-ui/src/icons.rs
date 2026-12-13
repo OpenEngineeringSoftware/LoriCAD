@@ -5,7 +5,6 @@
 //! The value of a constant identifies the icon and is not a character of the icon font;
 //! [`glyph`] gives the font's glyph (Lucide, lucide-static 0.469.0, ISC licence, see
 //! assets/fonts/LICENSE-Lucide.txt) drawn when an icon has no SVG file. Two may share a glyph.
-//!
 //! To add one, add a line below with its Lucide glyph, then run `python scripts/export_icons.py`.
 
 /// Where icon identifiers start, in a Unicode private use plane.
@@ -58,6 +57,7 @@ icons! {
     ANNOTATE_TABLESTYLE = '\u{e180}';
     ANNOTATE_TEXT = '\u{e264}';
     ANNOTATE_TEXTSTYLE = '\u{e3dc}';
+    ANNOTATE_SPELL = '\u{e49e}';
     ASSISTANT_ADD = '\u{e140}';
     ASSISTANT_BURGER = '\u{e118}';
     ASSISTANT_COPY ='\u{e0a2}';

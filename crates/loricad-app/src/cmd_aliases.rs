@@ -28,6 +28,8 @@ pub const ALIASES: &[(&str, &str, &str)] = &[
     ("DT", "DTEXT", "annotate.text"),
     ("DTEXT", "DTEXT", "annotate.text"),
     ("MTEDIT", "MTEDIT", "annotate.mtedit"),
+    ("SP", "SPELL", "annotate.spell"),
+    ("SPELL", "SPELL", "annotate.spell"),
     ("TEXTEDIT", "TEXTEDIT", "annotate.textedit"),
     ("ED", "TEXTEDIT", "annotate.textedit"),
     ("DDEDIT", "TEXTEDIT", "annotate.textedit"),

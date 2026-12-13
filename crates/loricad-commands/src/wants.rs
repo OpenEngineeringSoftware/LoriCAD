@@ -60,6 +60,8 @@ pub enum Wants {
     ImageAdjustDialog,
     /// The Insert Table dialog, opened on [`Prompt::table_insert`].
     TableInsertDialog,
+    /// The Check Spelling dialog, opened on [`Prompt::spell`].
+    SpellDialog,
 }
 
 /// The default a prompt offers, left as a value so the UI can write it in the

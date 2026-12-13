@@ -46,6 +46,7 @@ mod database;
 mod drawing;
 mod entities;
 mod error;
+mod face;
 mod flat;
 mod framed;
 mod geometry;

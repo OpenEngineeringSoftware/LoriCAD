@@ -94,6 +94,9 @@ fn item_with(
         Shape::Hatch(h) => Entity::Hatch(Box::new(
             super::hatch::entity(h).map_err(|_| Refused::Hatch)?,
         )),
+        Shape::Face { corners, hidden } => {
+            loricad_core::face::plan_outline(*corners, *hidden).ok_or(Refused::EdgeOn)?
+        }
         Shape::Point { at } => Entity::Point { at: point(*at) },
         Shape::Circle { center, radius } => Entity::Circle {
             center: point(*center),
@@ -422,6 +425,23 @@ mod tests {
             sweep: None,
         };
         assert!(matches!(entity_of(&shape), Err(Refused::EdgeOn)));
+    }
+
+    #[test]
+    fn a_face_is_its_outline_and_a_collapsed_one_is_refused() {
+        let quad = Shape::Face {
+            corners: [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]],
+            hidden: 0,
+        };
+        assert!(matches!(
+            entity_of(&quad),
+            Ok(Entity::Polyline { closed: true, .. })
+        ));
+        let point = Shape::Face {
+            corners: [[1.0, 1.0]; 4],
+            hidden: 0,
+        };
+        assert!(matches!(entity_of(&point), Err(Refused::EdgeOn)));
     }
 
     fn frame(knots: Vec<f64>, weights: Vec<f64>) -> Shape {

@@ -18,6 +18,7 @@ pub(crate) enum Stored {
     Hatch(Box<crate::hatch::DwgHatch>),
     Point(PointData),
     Line(LineData),
+    Face3d(crate::face::Face3dData),
     Circle(CircleData),
     Arc(ArcData),
     Ellipse(EllipseData),

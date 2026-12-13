@@ -40,6 +40,12 @@ pub enum Shape {
         start: [f64; 2],
         end: [f64; 2],
     },
+    /// A 3D face in plan: its four corners (the fourth repeats the third for
+    /// a triangle) and the hidden-edge flags.
+    Face {
+        corners: [[f64; 2]; 4],
+        hidden: u8,
+    },
     Circle {
         center: [f64; 2],
         radius: f64,

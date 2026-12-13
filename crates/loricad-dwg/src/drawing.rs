@@ -164,6 +164,7 @@ fn decode(
         },
         FixedType::Point => Stored::Point(entities::read_point(s)?),
         FixedType::Line => Stored::Line(entities::read_line(s)?),
+        FixedType::Face3d => Stored::Face3d(crate::face::read_face3d(s)?),
         FixedType::Circle => Stored::Circle(entities::read_circle(s)?),
         FixedType::Arc => Stored::Arc(entities::read_arc(s)?),
         FixedType::Ellipse => Stored::Ellipse(entities::read_ellipse(s)?),
@@ -217,6 +218,7 @@ fn shape_of(record: &Record, pass: &Pass, report: &mut ImportReport) -> Result<S
         }
         Stored::Point(d) => shapes::point(d, report),
         Stored::Line(d) => shapes::line(d, report),
+        Stored::Face3d(d) => crate::face::face3d(d, report),
         Stored::Circle(d) => shapes::circle(d, report),
         Stored::Arc(d) => shapes::arc(d, report),
         Stored::Ellipse(d) => shapes::ellipse(d, report),

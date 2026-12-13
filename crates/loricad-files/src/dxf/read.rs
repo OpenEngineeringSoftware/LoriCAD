@@ -18,6 +18,7 @@ mod clips;
 mod dimension;
 pub(super) mod dynamic;
 mod ellipse;
+mod face;
 mod groups;
 mod hatch;
 mod hatch_sources;
@@ -296,6 +297,7 @@ impl Importer {
                 }
             }
             "LINE" | "CIRCLE" | "ARC" | "POINT" => self.basic(record),
+            "3DFACE" => self.face(record),
             "XLINE" | "RAY" => self.infinite_line(record),
             "ELLIPSE" => self.ellipse(record),
             "SPLINE" => self.spline(record),
@@ -847,12 +849,12 @@ mod tests {
         let loaded = load(
             &[],
             &[
-                (0, "3DFACE"),
+                (0, "TRACE"),
                 (8, "0"),
                 (10, "0"),
                 (20, "0"),
                 (1, "hi"),
-                (0, "3DFACE"),
+                (0, "TRACE"),
                 (8, "0"),
                 (10, "0"),
                 (20, "0"),
@@ -874,7 +876,7 @@ mod tests {
         assert_eq!(
             loaded.warnings,
             [
-                "Skipped 2 unsupported objects: 2 3DFACE.",
+                "Skipped 2 unsupported objects: 2 TRACE.",
                 "Skipped 1 block reference to blocks that are not in the file."
             ]
         );

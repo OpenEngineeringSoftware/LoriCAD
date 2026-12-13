@@ -45,6 +45,7 @@ mod entity_kind;
 mod explode;
 mod extend;
 pub mod extrusion;
+pub mod face;
 mod fillet;
 mod fillet_ellipse;
 mod fillet_parallel;

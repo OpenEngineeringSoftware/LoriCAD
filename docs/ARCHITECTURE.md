@@ -336,7 +336,13 @@ Rules that follow:
   readers call the module directly; the DWG reader (`loricad-dwg`, which depends on
   nothing) hands over `Shape::TiltedArc` and `Shape::TiltedEllipse` with the raw
   extrusion and `loricad-files/src/dwg/convert.rs` projects them. Nothing keeps the
-  original heights, so saving the drawing writes it flat. `Loaded::flattened` counts
+  original heights, so saving the drawing writes it flat. A 3D face (DXF `3DFACE`, DWG
+  `Shape::Face`) becomes the plan outline of its visible edges, one object per face
+  (`loricad_core::face::plan_outline`, shared by both readers): a closed polyline, an open one when
+  edges are hidden, a line for a face seen edge-on, and nothing (counted as skipped) for a
+  face over one point or with every edge hidden; two opposite visible edges are drawn as the
+  whole outline, since one polyline cannot show them apart. Neighbouring faces of a terrain
+  share edges, which are drawn twice. `Loaded::flattened` counts
   the objects shown from above; the app keeps it as `Doc::flattened_on_open`, and
   Export DXF to the very file such a drawing was imported from asks first ("Export
   over the original?", `AppState::export_over`) because that is the one way to lose

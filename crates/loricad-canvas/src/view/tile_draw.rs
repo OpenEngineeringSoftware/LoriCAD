@@ -9,11 +9,24 @@ use crate::layer_cache::tiles::{moved, Generation};
 use crate::layer_cache::{Coord, TileStore};
 
 /// The opacity of the new and of the old picture `t` (0 to 1) into the fade.
-/// Both at half opacity, one over the other, leave three quarters of the ink
-/// and the picture dips: the old one stays whole while the new one comes in,
-/// then goes as the new one is whole.
+/// The old picture is drawn with the ink the new one has (`ink_matched`), so a
+/// straight cross-fade keeps the drawing as bright as it is; stacking them at
+/// full opacity would flash.
 fn cross_fade(t: f32) -> (f32, f32) {
-    ((2.0 * t).min(1.0), (2.0 * (1.0 - t)).min(1.0))
+    (t, 1.0 - t)
+}
+
+/// The opacity to draw an old picture scaled by `scale` at, so that it holds
+/// the ink the new one will: a line scaled up is wider, so it is fainter; one
+/// scaled down is thinner, so it is drawn a second time over itself. Without
+/// this a zoom dims or brightens the whole drawing, then it snaps back.
+fn ink_matched(scale: f32) -> (f32, f32) {
+    let scale = scale.clamp(0.1, 10.0);
+    if scale >= 1.0 {
+        (1.0 / scale, 0.0)
+    } else {
+        (1.0, (1.0 / scale - 1.0).min(1.0))
+    }
 }
 
 /// Whether the old picture alone is shown: some tile of the new one is not
@@ -97,7 +110,11 @@ impl View {
             let place = old.rect_of(c);
             let there = Rect::from_min_max(by * place.min, by * place.max);
             if let (true, Some(image)) = (there.intersects(region), &entry.image) {
-                image.draw(painter, Some(by), opacity);
+                let (first, second) = ink_matched(by.scaling);
+                image.draw(painter, Some(by), opacity * first);
+                if second > 0.0 {
+                    image.draw(painter, Some(by), opacity * second);
+                }
                 drew = true;
             }
         }
@@ -107,15 +124,14 @@ impl View {
 
 #[cfg(test)]
 mod hold_tests {
-    use super::{cross_fade, holds_back};
+    use super::{cross_fade, holds_back, ink_matched};
 
     #[test]
-    fn a_cross_fade_never_leaves_less_than_a_whole_picture() {
-        for step in 0..=20 {
-            let (new, old) = cross_fade(step as f32 / 20.0);
-            // Ink where both draw, over each other: 1 - (1 - new)(1 - old).
-            assert!(1.0 - (1.0 - new) * (1.0 - old) >= 0.99, "{step}");
-        }
+    fn an_old_picture_scaled_keeps_the_ink_of_the_new_one() {
+        assert_eq!(ink_matched(1.0), (1.0, 0.0));
+        assert_eq!(ink_matched(2.0), (0.5, 0.0), "wider lines, fainter");
+        let (first, second) = ink_matched(0.5);
+        assert_eq!((first, second), (1.0, 1.0), "thinner lines, drawn twice");
         assert_eq!(cross_fade(0.0), (0.0, 1.0));
         assert_eq!(cross_fade(1.0), (1.0, 0.0));
     }

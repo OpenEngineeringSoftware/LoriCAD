@@ -65,6 +65,7 @@ mod track_drawn_tests;
 mod twist;
 mod wheel;
 mod xref_paint;
+mod zoom_ahead;
 pub use text_paint::paint_text;
 mod reference_context;
 mod types;
@@ -183,6 +184,9 @@ pub struct View {
     /// The selection as the tile jobs hold it, with its hash.
     selected_set:
         std::cell::RefCell<Option<(u64, std::sync::Arc<std::collections::BTreeSet<EntityId>>)>>,
+    /// Where the pointer is and how far a wheel notch zooms, to make the next
+    /// zoom's tiles beforehand.
+    zoom_guess: zoom_ahead::Guess,
 }
 
 impl View {
@@ -223,6 +227,7 @@ impl View {
         let pointer = ui
             .input(|i| i.pointer.latest_pos())
             .filter(|p| rect.contains(*p) && !self.blocked(*p) && !Self::covered(ui.ctx(), *p));
+        self.zoom_guess.point_at(pointer);
         if !in_layout {
             self.wheel_zoom(ui, rect, response.hovered(), pointer);
         }

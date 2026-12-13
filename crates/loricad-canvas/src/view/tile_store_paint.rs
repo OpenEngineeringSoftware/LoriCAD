@@ -14,9 +14,10 @@ use loricad_core::{Document, EntityId, LayerId, LayoutId};
 use super::entity_paint::Highlights;
 use super::tile_paint::Made;
 use super::tile_pool::{TileJob, TilePool, TileWork};
+use super::zoom_ahead;
 use super::{CanvasStyle, View};
 use crate::layer_cache::{
-    selection_hash, Coord, Entry, LayerKey, Place, Slot, Tess, TileStores, KEEP_FROM,
+    selection_hash, Coord, Entry, LayerKey, Place, Slot, Tess, TileStore, TileStores, KEEP_FROM,
 };
 
 /// How long a frame may spend making tiles itself, when no thread does.
@@ -180,6 +181,14 @@ impl View {
                 ctx.request_repaint();
             }
         }
+        let idle = missing.is_empty() && !waiting && store.settled();
+        if idle && store.bytes() < self.cache_config.memory_limit / 2 {
+            self.make_tiles_ahead(
+                (place, token, scale),
+                (store, rect, shown, key),
+                (painter, style, document, space, frozen),
+            );
+        }
         if self.draw_tiles(painter, rect, store, &wanted.visible) {
             store.moved += 1;
         }
@@ -195,6 +204,42 @@ impl View {
             token,
             self.cache_config.memory_limit,
         );
+    }
+
+    /// Have the threads make the tiles of the next zoom while nothing else is
+    /// wanted of them.
+    fn make_tiles_ahead(
+        &self,
+        (place, token, scale): (Place, (u64, u64), f32),
+        (store, rect, shown, key): (&mut TileStore, Rect, Rect, &LayerKey),
+        (painter, style, document, space, frozen): (
+            &Painter,
+            &CanvasStyle,
+            &Document,
+            Option<LayoutId>,
+            &[LayerId],
+        ),
+    ) {
+        let ctx = painter.ctx();
+        let Some(shared) = self.shared_for_tiles(ctx, document) else {
+            return;
+        };
+        let tess = Tess::of(ctx);
+        let pool = self.tile_pool.borrow();
+        let Some(pool) = pool.as_ref() else {
+            return;
+        };
+        let common = zoom_ahead::Shared {
+            place,
+            token,
+            scale,
+            style,
+            space,
+            frozen,
+            tess: &tess,
+            document: shared,
+        };
+        self.make_ahead(pool, store, (rect, shown), key, &common);
     }
 
     /// The drawing, shared, when tiles can be made on threads: the app has

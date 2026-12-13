@@ -217,3 +217,40 @@ fn a_part_of_the_canvas_wants_fewer_tiles_and_none_wants_none() {
     let nothing = store.wanted(&cam, canvas, Rect::NOTHING);
     assert!(nothing.visible.is_empty() && nothing.around.is_empty());
 }
+
+#[test]
+fn a_zoom_to_the_camera_made_ahead_takes_its_tiles_with_it() {
+    let (canvas, cam) = (canvas(), camera());
+    let mut store = TileStore::default();
+    let k = key((1, 0), canvas, &cam);
+    store.sync(&k, &cam, canvas, 1.0);
+    let mut next = cam;
+    next.zoom_at(Pos2::new(300.0, 200.0), canvas, 1.1);
+    store.plan_ahead(&[next], &k, canvas, 1.0);
+    let id = store.ahead()[0].id;
+    let wanted = store.ahead()[0].wanted(&next, canvas, canvas);
+    for c in &wanted.visible {
+        assert!(
+            store.install(id, *c, entry((1, 0))),
+            "kept for the ahead one"
+        );
+    }
+    assert_eq!(store.tile_count(), 0, "not the current generation's");
+    // The same prediction again keeps what was made.
+    store.plan_ahead(&[next], &k, canvas, 1.0);
+    assert_eq!(store.ahead()[0].id, id);
+    store.sync(&k, &next, canvas, 1.0);
+    assert_eq!(store.current().expect("a generation").id, id);
+    assert_eq!(
+        store.tile_count(),
+        wanted.visible.len(),
+        "its tiles are there"
+    );
+    assert!(store.ahead().is_empty());
+    assert!(store.previous().is_none(), "nothing to fade from");
+    // Another camera is not a prediction: a new generation, none made.
+    let mut other = next;
+    other.zoom_at(Pos2::new(10.0, 10.0), canvas, 1.3);
+    store.sync(&k, &other, canvas, 1.0);
+    assert_eq!(store.tile_count(), 0);
+}

@@ -221,6 +221,7 @@ impl View {
         let factor = f64::from((scroll * self.wheel_rate()).exp() * pinch);
         if (factor - 1.0).abs() > 1e-9 {
             self.camera.zoom_at(pos, rect, factor);
+            self.zoom_guess.learn(factor);
         }
     }
 

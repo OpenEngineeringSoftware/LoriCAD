@@ -24,6 +24,7 @@
 //! used for grips, snaps and highlights, which are drawn live (or, for a
 //! large selection, from tiles of their own).
 
+mod ahead;
 mod bitmap;
 mod capture;
 mod covered;

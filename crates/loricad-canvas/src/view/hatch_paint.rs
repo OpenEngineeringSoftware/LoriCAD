@@ -83,7 +83,7 @@ impl View {
             .hatch_cache
             .borrow_mut()
             .get_keyed(id, hatch, tolerance, &limits);
-        let visible = self.camera.visible_world(rect);
+        let visible = self.visible_in(rect);
         match &*outcome {
             Outcome::Worked(w) => {
                 let tint = highlight.map_or(color, |h| h.edge);

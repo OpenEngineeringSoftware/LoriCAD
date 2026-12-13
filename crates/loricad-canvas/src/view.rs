@@ -185,6 +185,9 @@ pub struct View {
     /// each store of tiles when it next judges which are still right.
     edits: std::cell::RefCell<Option<tile_edits::Edits>>,
     /// The selection as the tile jobs hold it, with its hash.
+    /// While a tile is painted: the world box of the tile (and its overscan),
+    /// which painting culls by in place of the canvas's.
+    cull: std::cell::Cell<Option<loricad_core::Bounds>>,
     selected_set:
         std::cell::RefCell<Option<(u64, std::sync::Arc<std::collections::BTreeSet<EntityId>>)>>,
 }

@@ -131,7 +131,7 @@ impl View {
             }
             Entity::Insert(i) => {
                 // Pieces off screen are left out, those under a pixel are faint.
-                let visible = self.camera.visible_world(rect);
+                let visible = self.visible_in(rect);
                 for (index, piece) in i.picture().into_iter().enumerate() {
                     let key = super::insert_paint::piece_key(EntityId(0), index);
                     let Some(strength) = self.coverage_of(&piece, &visible, key) else {

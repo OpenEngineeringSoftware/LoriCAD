@@ -265,7 +265,7 @@ impl View {
             let mut kept = self.insert_pieces.borrow_mut();
             kept.of(self.document_token, document, object)
         });
-        let visible = self.camera.visible_world(rect);
+        let visible = self.visible_in(rect);
         // A linetype cuts the line into dashes; the glow follows them.
         // The pieces of a block reference each keep their own lineweight.
         let draw = |stroke: Stroke, weighted: bool| match kept.as_ref().and_then(|k| k.as_ref()) {

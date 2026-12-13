@@ -54,7 +54,7 @@ impl View {
         (id, pieces): (EntityId, &[loricad_core::Object]),
         frozen: &[LayerId],
     ) {
-        let visible = self.camera.visible_world(rect);
+        let visible = self.visible_in(rect);
         for (index, piece) in pieces
             .iter()
             .enumerate()

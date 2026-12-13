@@ -90,12 +90,16 @@ impl View {
         let none = BTreeSet::new();
         // The highlight of a selection is the selected objects drawn as selected.
         let look = only.unwrap_or(&none);
+        // The tile may be anywhere on the grid, far from the canvas the
+        // generation began on: cull by the tile, not by that canvas.
+        self.cull.set(Some(world));
         let (shapes, textures) = capture(f.painter.ctx(), area, |p| {
             for object in objects {
                 let (rect, style, document) = (f.rect, f.style, f.document);
                 self.paint_object(p, rect, style, document, object, f.frozen, look, None);
             }
         });
+        self.cull.set(None);
         (Piece::new(tessellate(f.tess, shapes), textures), ids)
     }
 

@@ -9,7 +9,7 @@ impl View {
     /// its two ends; `None` for any other entity or when it is off screen.
     pub(super) fn visible_part(&self, rect: Rect, entity: &Entity) -> Option<(Point, Point)> {
         let (origin, direction, ray) = entity.infinite_line()?;
-        let window = self.camera.visible_world(rect);
+        let window = self.visible_in(rect);
         infinite::clipped(origin, direction, ray, &window)
     }
 

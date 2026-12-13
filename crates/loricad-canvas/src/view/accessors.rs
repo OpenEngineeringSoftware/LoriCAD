@@ -155,6 +155,14 @@ impl View {
         self.shared_document = document;
     }
 
+    /// The world box painting leaves out what is outside of: the visible part
+    /// of `rect`, or, while a tile is painted, the tile's own box.
+    pub(super) fn visible_in(&self, rect: Rect) -> loricad_core::Bounds {
+        self.cull
+            .get()
+            .unwrap_or_else(|| self.camera.visible_world(rect))
+    }
+
     /// Draw lines at their lineweight (`LWDISPLAY`).
     pub fn set_show_lineweights(&mut self, on: bool) {
         self.lineweights = on;

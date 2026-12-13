@@ -230,3 +230,50 @@ fn a_view_on_another_thread_makes_the_same_tile() {
     assert!(here.pixels.iter().any(|&b| b != 0), "the tile has ink");
     assert_eq!(here, there);
 }
+
+/// A reference to a block of three crossing lines, centred on `at`.
+fn cross(at: Point) -> Entity {
+    use loricad_core::{
+        Attributes, BlockDef, BlockEntity, BlockId, BlockObjectId, Insert, LayerId,
+    };
+    let line = |i: u64, a: (f64, f64), b: (f64, f64)| BlockEntity {
+        id: BlockObjectId(i),
+        entity: Entity::Line {
+            start: Point::new(a.0, a.1),
+            end: Point::new(b.0, b.1),
+        },
+        attrs: Attributes::on_layer(LayerId::DEFAULT),
+    };
+    let block = BlockDef {
+        unit: Default::default(),
+        id: loricad_core::BlockId(7),
+        name: "Cross".into(),
+        base: Point::new(0.0, 0.0),
+        description: String::new(),
+        entities: vec![
+            line(0, (-20.0, 0.0), (20.0, 0.0)),
+            line(1, (0.0, -20.0), (0.0, 20.0)),
+            line(2, (-15.0, -15.0), (15.0, 15.0)),
+        ],
+        dynamic: None,
+    };
+    let _ = BlockId(0);
+    Entity::Insert(Box::new(Insert::new(std::sync::Arc::new(block), at)))
+}
+
+#[test]
+fn a_block_reference_far_outside_the_canvas_is_drawn_in_its_tile() {
+    // The tiles of a generation lie anywhere on the grid, however far the view
+    // has been panned from the canvas it began on: what is culled is what is
+    // outside the tile, not outside that canvas.
+    let mut s = setup(1.0, 0.0);
+    let at = Point::new(2000.0, 1500.0);
+    s.document.add(cross(at));
+    let on_screen = s.view.camera.world_to_screen(at, s.canvas);
+    assert!(!s.canvas.contains(on_screen), "it is off the canvas");
+    let tile = Rect::from_center_size(on_screen, Vec2::splat(64.0));
+    let image = with_frame(&s, |frame| {
+        s.view.make_tile(frame, tile, 1.0).rastered.image
+    });
+    assert!(image.pixels.iter().any(|&b| b != 0), "the block has ink");
+}

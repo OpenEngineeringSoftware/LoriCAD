@@ -1,9 +1,6 @@
-//! The kept picture: used when it should be, rebuilt when anything it
-//! depends on changes, and the same picture as painting directly.
-//!
-//! In debug builds every frame drawn from a kept layer is also checked against
-//! a fresh one (`entity_paint.rs`), so any frame run here that reuses a stale
-//! layer panics.
+//! The kept picture (tiles): used when it should be, made again when anything
+//! it depends on changes. That a tile is the pixels of the whole picture is
+//! tested in `view/tile_paint_tests.rs`.
 
 use std::collections::BTreeSet;
 
@@ -12,9 +9,7 @@ use egui::{Color32, Context, Event, Pos2, RawInput, Rect, Vec2};
 use loricad_core::{Document, Entity, EntityId, MText, Point, PointStyle, TextStyleId};
 
 use crate::layer_cache::AUTO_MIN_OBJECTS;
-use crate::{
-    CacheConfig, CacheMode, Camera, CanvasStyle, GridSettings, Motion, Render, SnapModes, View,
-};
+use crate::{CacheConfig, CacheMode, Camera, CanvasStyle, GridSettings, SnapModes, View};
 
 const SCREEN: Vec2 = Vec2::new(1000.0, 700.0);
 
@@ -67,12 +62,11 @@ fn camera() -> Camera {
     }
 }
 
-/// A new picture at once, whatever the camera does: slicing has tests of its own.
-fn exact(mode: CacheMode) -> CacheConfig {
+/// Tiles in `mode`, made without waiting for the view to stand still.
+fn config(mode: CacheMode) -> CacheConfig {
     CacheConfig {
-        render: Render::Triangles,
         mode,
-        motion: Motion::Exact,
+        settle_ms: 0,
         ..CacheConfig::default()
     }
 }
@@ -91,7 +85,7 @@ impl Rig {
     fn new(mode: CacheMode, token: Option<(u64, u64)>) -> Self {
         let mut view = View::default();
         view.camera = camera();
-        view.set_cache_config(exact(mode));
+        view.set_cache_config(config(mode));
         view.set_document_token(token);
         Self {
             ctx: Context::default(),
@@ -155,17 +149,40 @@ fn none() -> BTreeSet<EntityId> {
     BTreeSet::new()
 }
 
+/// Frames until no tile is made any more; the tiles made in all.
+fn settle(rig: &mut Rig, doc: &Document) -> u64 {
+    settle_selecting(rig, doc, &none())
+}
+
+/// Frames until no tile is made any more, with `selection` held.
+fn settle_selecting(rig: &mut Rig, doc: &Document, selection: &BTreeSet<EntityId>) -> u64 {
+    let started = std::time::Instant::now();
+    let (mut last, mut quiet) = (rig.builds(), 0);
+    while quiet < 5 {
+        rig.frame(doc, selection);
+        let now = rig.builds();
+        let still = now == last && !rig.view.tiles_busy();
+        quiet = if still { quiet + 1 } else { 0 };
+        last = now;
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(30),
+            "it settles"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    last
+}
+
 #[test]
-fn frames_where_only_the_pointer_moves_do_not_rebuild() {
+fn frames_where_only_the_pointer_moves_make_no_tiles() {
     let doc = drawing(200);
     let mut rig = Rig::new(CacheMode::On, Some((1, 0)));
+    let made = settle(&mut rig, &doc);
+    assert!(made > 0 && rig.view.cache_stats().bytes > 0);
     for _ in 0..6 {
         rig.frame(&doc, &none());
     }
-    let stats = rig.view.cache_stats();
-    assert_eq!(stats.builds, 1);
-    assert_eq!(stats.hits, 6);
-    assert!(stats.bytes > 0);
+    assert_eq!(rig.builds(), made);
 }
 
 #[test]
@@ -190,38 +207,24 @@ fn off_keeps_nothing_and_automatic_waits_for_a_big_drawing() {
     assert_eq!(off.builds(), 0);
     assert_eq!(auto.builds(), 0, "a small drawing is painted directly");
     let big = drawing(AUTO_MIN_OBJECTS);
-    auto.frame(&big, &none());
-    assert_eq!(auto.builds(), 1);
+    settle(&mut auto, &big);
+    assert!(auto.builds() > 0);
 }
 
 #[test]
-fn the_kept_picture_is_the_picture_painted_directly() {
-    let doc = drawing(300);
-    let mut kept = Rig::new(CacheMode::On, Some((1, 0)));
-    let mut direct = Rig::new(CacheMode::Off, Some((1, 0)));
-    for _ in 0..3 {
-        let (a, b) = (kept.frame(&doc, &none()), direct.frame(&doc, &none()));
-        assert!(!a.is_empty());
-        assert_eq!(a, b);
-    }
-    assert!(kept.view.cache_stats().hits >= 2);
-}
-
-#[test]
-fn anything_the_picture_depends_on_rebuilds_it() {
+#[allow(unused_assignments)]
+fn anything_the_picture_depends_on_makes_the_tiles_again() {
     let doc = drawing(200);
     let mut rig = Rig::new(CacheMode::On, Some((1, 0)));
-    rig.frame(&doc, &none());
-    assert_eq!(rig.builds(), 1);
-    // Each change below must add exactly one build, then settle.
-    let mut count = rig.builds();
+    let mut count = settle(&mut rig, &doc);
+    // An edit not told to the view, a pan between pixels, a zoom: each makes
+    // tiles again, then settles.
     macro_rules! changes {
         ($what:expr, $change:expr) => {{
             $change;
-            rig.frame(&doc, &none());
-            rig.frame(&doc, &none());
-            count += 1;
-            assert_eq!(rig.builds(), count, "{} rebuilds the picture once", $what);
+            let now = settle(&mut rig, &doc);
+            assert!(now > count, "{} makes tiles again", $what);
+            count = now;
         }};
     }
     changes!(
@@ -229,7 +232,7 @@ fn anything_the_picture_depends_on_rebuilds_it() {
         rig.view.set_document_token(Some((1, 1)))
     );
     changes!("another drawing", rig.view.set_document_token(Some((2, 1))));
-    changes!("panning", rig.view.camera.center = Point::new(410.0, 300.0));
+    changes!("panning", rig.view.camera.center = Point::new(410.5, 300.0));
     changes!("zooming", rig.view.camera.zoom = 1.25);
     changes!("a bigger window", rig.screen = Vec2::new(1100.0, 700.0));
     changes!("the line colour", rig.style.entity = Color32::YELLOW);
@@ -246,65 +249,41 @@ fn the_point_style_is_part_of_the_key() {
         at: Point::new(5.0, 5.0),
     });
     let mut rig = Rig::new(CacheMode::On, Some((1, 0)));
-    rig.frame(&doc, &none());
-    rig.frame(&doc, &none());
-    assert_eq!(rig.builds(), 1);
+    let made = settle(&mut rig, &doc);
     doc.set_point_style(PointStyle {
         mode: 35,
         size: 6.0,
     });
-    rig.frame(&doc, &none());
-    assert_eq!(rig.builds(), 2);
+    assert!(settle(&mut rig, &doc) > made);
 }
 
 #[test]
-fn a_selected_or_hovered_entity_is_drawn_over_the_kept_picture_without_a_rebuild() {
+fn a_selected_or_hovered_entity_is_drawn_over_the_tiles_without_making_them_again() {
     let doc = drawing(200);
     let first = doc.objects()[0].id;
     let mut rig = Rig::new(CacheMode::On, Some((1, 0)));
     // Off the canvas, so that nothing is hovered.
     rig.pointer = -2000.0;
+    let made = settle(&mut rig, &doc);
     let plain = rig.frame(&doc, &none());
     let selected = rig.frame(&doc, &BTreeSet::from([first]));
-    assert_eq!(rig.builds(), 1, "selecting does not rebuild");
+    assert_eq!(rig.builds(), made, "selecting makes no tile");
     assert!(selected.len() > plain.len(), "the highlight is drawn");
     let back = rig.frame(&doc, &none());
     assert_eq!(back.len(), plain.len());
-    assert_eq!(rig.builds(), 1);
+    assert_eq!(rig.builds(), made);
 }
 
 #[test]
-fn a_layer_over_the_memory_limit_is_not_kept_and_is_still_drawn() {
-    let doc = drawing(300);
-    let mut small = Rig::new(CacheMode::On, Some((1, 0)));
-    small.view.set_cache_config(CacheConfig {
-        memory_limit: 1_000,
-        ..exact(CacheMode::On)
-    });
-    let mut direct = Rig::new(CacheMode::Off, Some((1, 0)));
-    for _ in 0..3 {
-        let (a, b) = (small.frame(&doc, &none()), direct.frame(&doc, &none()));
-        assert_eq!(a, b);
-    }
-    let stats = small.view.cache_stats();
-    assert_eq!((stats.builds, stats.hits, stats.bytes), (1, 0, 0));
-}
-
-#[test]
-fn clearing_the_cache_builds_it_again() {
+fn clearing_the_tiles_makes_them_again() {
     let doc = drawing(100);
     let mut rig = Rig::new(CacheMode::On, Some((1, 0)));
-    rig.frame(&doc, &none());
+    let made = settle(&mut rig, &doc);
     rig.view.clear_layer_cache();
-    rig.frame(&doc, &none());
-    assert_eq!(rig.builds(), 2);
+    assert_eq!(rig.builds(), 0);
+    assert_eq!(settle(&mut rig, &doc), made);
 }
 
-mod background;
 mod coverage;
-mod highlights;
-mod image;
 mod layouts;
-mod motion;
-mod spikes;
 mod tiles;

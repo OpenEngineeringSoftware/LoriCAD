@@ -1,8 +1,7 @@
-//! The kept layer as an image (see `raster.rs`): once the triangles of a new
-//! layer are made they are drawn into an image, and the triangles are let go.
-//! A frame is then one rectangle however many objects the drawing has, and a
-//! pan or zoom moves the rectangle. What cannot be drawn into an image (small
-//! text pictures) stays as triangles, drawn over it.
+//! A picture as an image (see `raster.rs`): once the triangles of a tile are
+//! made they are drawn into an image, and the triangles are let go. What
+//! cannot be drawn into an image (small text pictures) stays as triangles,
+//! drawn over it.
 
 use std::sync::Arc;
 
@@ -13,9 +12,8 @@ use egui::{
     Vec2,
 };
 
-use super::chunks::{LayerCache, Piece};
+use super::piece::Piece;
 use super::raster::{rasterise, Rastered};
-use super::LayerKey;
 
 /// Where an image lands and how fine it is.
 #[derive(Clone, Copy, Debug)]
@@ -39,7 +37,7 @@ impl Geometry {
     }
 }
 
-/// The image of a layer.
+/// The image of a tile.
 pub(crate) struct Bitmap {
     texture: TextureHandle,
     /// Where it is drawn, in points.
@@ -47,70 +45,13 @@ pub(crate) struct Bitmap {
     /// Triangles to draw over it, and the textures they use.
     leftover: Vec<Arc<Mesh>>,
     _textures: Vec<TextureHandle>,
-    /// The pixels, to check against a fresh picture.
-    #[cfg(debug_assertions)]
-    image: super::raster::Image,
 }
 
 /// Worker threads for drawing an image: the cores there are, but not more
 /// than eight (past that, tiles are too few to share).
+#[cfg(test)]
 fn threads() -> usize {
     std::thread::available_parallelism().map_or(4, |n| n.get().min(8))
-}
-
-impl LayerCache {
-    /// Keep the layer for `key` as an image, made from `pieces` (one for each
-    /// chunk); the triangles are not kept.
-    pub fn store_image(
-        &mut self,
-        ctx: &Context,
-        name: &str,
-        key: LayerKey,
-        pieces: Vec<Piece>,
-        geometry: Geometry,
-    ) {
-        let bitmap = make(ctx, name, &pieces, geometry);
-        self.install_image(key, bitmap);
-    }
-
-    /// Keep `bitmap`, made for `key` (perhaps on another thread), as the layer.
-    pub fn install_image(&mut self, key: LayerKey, bitmap: Bitmap) {
-        self.stats.builds += 1;
-        self.stats.bytes = bitmap.bytes();
-        self.key = Some(key);
-        self.layer = Some(Vec::new());
-        self.selected = None;
-        self.excluded = None;
-        self.bitmap = Some(bitmap);
-    }
-
-    /// Note a frame drawn from the kept layer.
-    pub fn note_hit(&mut self) {
-        self.stats.hits += 1;
-    }
-
-    /// Whether the layer is kept as an image.
-    pub fn has_bitmap(&self) -> bool {
-        self.bitmap.is_some()
-    }
-
-    /// Draw the image, moved by `by` if it is, then the triangles over it;
-    /// false when there is none.
-    pub fn draw_bitmap(&self, painter: &Painter, by: Option<TSTransform>) -> bool {
-        let Some(bitmap) = &self.bitmap else {
-            return false;
-        };
-        bitmap.draw(painter, by);
-        true
-    }
-
-    /// Whether the image is the one a fresh picture of `pieces` gives.
-    #[cfg(debug_assertions)]
-    pub fn bitmap_matches(&self, pieces: &[Piece], geometry: Geometry) -> bool {
-        self.bitmap
-            .as_ref()
-            .is_some_and(|kept| kept.matches(pieces, geometry))
-    }
 }
 
 impl Bitmap {
@@ -128,26 +69,13 @@ impl Bitmap {
         let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         painter.image(self.texture.id(), rect, whole, Color32::WHITE);
         match by {
-            Some(by) => super::draw_moved(painter, &self.leftover, by),
+            Some(by) => super::covered::draw_moved(painter, &self.leftover, by),
             None => {
                 for mesh in &self.leftover {
                     painter.add(Shape::Mesh(mesh.clone()));
                 }
             }
         }
-    }
-
-    /// Whether this is the image a fresh picture of `pieces` gives.
-    #[cfg(debug_assertions)]
-    pub(super) fn matches(&self, pieces: &[Piece], geometry: Geometry) -> bool {
-        let (origin, size) = geometry.placed();
-        let meshes = meshes_of(pieces);
-        let fresh = rasterise(&meshes, size, origin, geometry.scale, threads());
-        self.image == fresh.image
-            && super::same_triangles(
-                self.leftover.iter().map(|m| &**m),
-                fresh.leftover.iter().map(|m| &**m),
-            )
     }
 }
 
@@ -160,6 +88,7 @@ fn meshes_of(pieces: &[Piece]) -> Vec<Arc<Mesh>> {
 
 /// The pixels of `pieces` over `geometry`, and the triangles that cannot be
 /// drawn into them; no texture is made, so this can run on any thread.
+#[cfg(test)]
 pub(crate) fn rasterise_pieces(pieces: &[Piece], geometry: Geometry) -> Rastered {
     rasterise_on(pieces, geometry, threads())
 }
@@ -170,11 +99,7 @@ pub(crate) fn rasterise_on(pieces: &[Piece], geometry: Geometry, threads: usize)
     rasterise(&meshes_of(pieces), size, origin, geometry.scale, threads)
 }
 
-pub(crate) fn make(ctx: &Context, name: &str, pieces: &[Piece], geometry: Geometry) -> Bitmap {
-    make_on(ctx, name, pieces, geometry, threads())
-}
-
-/// [`make`] on `threads` threads.
+/// A tile's image, loaded into `ctx` as a texture (made on `threads` threads).
 pub(crate) fn make_on(
     ctx: &Context,
     name: &str,
@@ -197,7 +122,5 @@ pub(crate) fn make_on(
             .iter()
             .flat_map(|p| p.textures().iter().cloned())
             .collect(),
-        #[cfg(debug_assertions)]
-        image: done.image,
     }
 }

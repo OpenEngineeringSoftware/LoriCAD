@@ -11,7 +11,7 @@ use crate::grid::{grid_step, line_indices};
 use crate::grips::{grip_at, keep_selected, press_grip, with_shared, GripHit};
 use crate::hatch_cache::HatchCache;
 use crate::hit::{pick_here, pick_visible_here};
-use crate::layer_cache::{CacheConfig, LayerCaches};
+use crate::layer_cache::CacheConfig;
 use crate::snap::SnapModes;
 use crate::snap_axis::Ortho;
 use crosshair::CursorShape;
@@ -19,8 +19,6 @@ use crosshair::CursorShape;
 mod accessors;
 mod acquire;
 mod backdrop;
-mod background;
-mod builder;
 mod constants;
 mod crosshair;
 mod dash_paint;
@@ -29,7 +27,6 @@ use constants::{BOX_MIN_PX, GRID_MAJOR_EVERY, GRID_MIN_PX, HIGHLIGHT_WIDTH, WHEE
 mod entity_paint;
 mod group_paint;
 mod hatch_paint;
-mod image_paint;
 mod infinite_paint;
 #[cfg(test)]
 mod input_tests;
@@ -160,11 +157,6 @@ pub struct View {
     pan_viewport: Option<bool>,
     /// What each hatch draws, kept between frames (see `hatch_cache.rs`).
     hatch_cache: std::cell::RefCell<HatchCache>,
-    /// The plain entities as kept triangles (see `layer_cache`).
-    layer_cache: std::cell::RefCell<LayerCaches>,
-    /// What the slots have spent so far this frame making new layers, which
-    /// they share (see `layer_paint.rs`).
-    slice_spent: std::cell::Cell<std::time::Duration>,
     /// What each block reference draws, kept while the drawing is as it was.
     insert_pieces: std::cell::RefCell<insert_pieces::InsertPieces>,
     pictures: raster_paint::Pictures,
@@ -172,22 +164,22 @@ pub struct View {
     /// What the drawing is now, as `Session::draw_token` says; none until the
     /// app gives it, and then nothing is kept.
     document_token: Option<(u64, u64)>,
-    /// The drawing, for making its picture in the background (`builder.rs`);
-    /// weak, so that an edit while no picture is being made copies nothing.
+    /// The drawing, for making tiles on other threads (`tile_pool.rs`); weak,
+    /// so that an edit while no tile is being made copies nothing.
     shared_document: std::sync::Weak<Document>,
-    builder: std::cell::RefCell<Option<builder::Builder>>,
-    /// The model tab's lines as tiles (`Render::Tiles`, see `tile_store_paint.rs`),
-    /// the threads that make them, and a `View` to make them on this one.
+    /// The lines of each place the drawing is painted as tiles (see
+    /// `tile_store_paint.rs`), the threads that make them, and a `View` to
+    /// make them on this one.
     tile_stores: std::cell::RefCell<crate::layer_cache::TileStores>,
     tile_pool: std::cell::RefCell<Option<tile_pool::TilePool>>,
     tile_worker: std::cell::RefCell<Option<Box<View>>>,
     /// What edits touched, up to the drawing `set_edits` last named; read by
     /// each store of tiles when it next judges which are still right.
     edits: std::cell::RefCell<Option<tile_edits::Edits>>,
-    /// The selection as the tile jobs hold it, with its hash.
     /// While a tile is painted: the world box of the tile (and its overscan),
     /// which painting culls by in place of the canvas's.
     cull: std::cell::Cell<Option<loricad_core::Bounds>>,
+    /// The selection as the tile jobs hold it, with its hash.
     selected_set:
         std::cell::RefCell<Option<(u64, std::sync::Arc<std::collections::BTreeSet<EntityId>>)>>,
 }
@@ -205,7 +197,6 @@ impl View {
         snap_modes: &SnapModes,
     ) -> CanvasOutput {
         let rect = ui.available_rect_before_wrap();
-        self.slice_spent.set(std::time::Duration::ZERO);
         self.point_style = document.point_style();
         self.ccs = document.ccs();
         let response = ui.allocate_rect(rect, Sense::click_and_drag());

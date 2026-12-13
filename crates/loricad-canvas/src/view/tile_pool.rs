@@ -1,4 +1,4 @@
-//! Making tiles on threads of their own (`Render::Tiles`), so a pan or an edit
+//! Making tiles on threads of their own, so a pan or an edit
 //! never waits for them. A worker has a `View` of its own, as the background
 //! picture thread does (`builder.rs`): its hatch, text and block caches are
 //! its own and need no locking, and it paints on an egui context of its own
@@ -201,7 +201,6 @@ fn next(queue: &Shared) -> Option<TileJob> {
 /// What painting one tile reads, borrowed: from a job on a worker, from the
 /// frame on the screen's thread.
 pub(super) struct TileWork<'a> {
-    pub place: Place,
     pub token: (u64, u64),
     pub document: &'a Document,
     pub camera: Camera,
@@ -222,7 +221,6 @@ pub(super) struct TileWork<'a> {
 impl TileJob {
     fn work(&self) -> TileWork<'_> {
         TileWork {
-            place: self.place,
             token: self.token,
             document: &self.document,
             camera: self.camera,
@@ -263,15 +261,10 @@ impl View {
         let frame = Frame {
             painter: &painter,
             rect: work.rect,
-            canvas: work.rect,
-            clip: work.rect,
             style: work.style,
             document: work.document,
-            slot: work.place.slot,
             space: work.space,
             frozen: work.frozen,
-            visible: work.camera.visible_world(work.rect),
-            pass: 0,
             tess: work.tess,
         };
         hatch_paint::took_font();

@@ -49,16 +49,15 @@ impl Readout {
                 frame_dt * 1e3
             ),
             format!(
-                "cache {:.1} MB, {}, {}, {}",
+                "tiles {:.1} MB, {} made, {} frames moved",
                 stats.bytes as f64 / 1e6,
-                crate::text::plural(stats.builds as usize, "build"),
-                crate::text::plural(stats.variant_builds as usize, "chunk rebuild"),
-                crate::text::plural(stats.hits as usize, "frame"),
+                stats.builds,
+                stats.moved,
             ),
             crate::text::plural(objects, "object"),
         ];
         if let Some(percent) = stats.rebuilding {
-            lines.push(format!("making the new picture: {percent}%"));
+            lines.push(format!("making the new tiles: {percent}%"));
         }
         lines
     }
@@ -110,18 +109,14 @@ mod tests {
         let mut readout = Readout::default();
         readout.finish(Readout::start(true));
         let stats = CacheStats {
-            builds: 1,
-            variant_builds: 3,
-            hits: 40,
+            builds: 36,
+            moved: 40,
             bytes: 26_000_000,
             ..CacheStats::default()
         };
         let lines = readout.lines(0.01, stats, 1);
         assert!(lines[0].contains("ms") && lines[0].contains("100 fps"));
-        assert_eq!(
-            lines[1],
-            "cache 26.0 MB, 1 build, 3 chunk rebuilds, 40 frames"
-        );
+        assert_eq!(lines[1], "tiles 26.0 MB, 36 made, 40 frames moved");
         assert_eq!(lines[2], "1 object");
         assert_eq!(lines.len(), 3);
         let making = CacheStats {
@@ -129,7 +124,7 @@ mod tests {
             ..stats
         };
         let lines = readout.lines(0.01, making, 1);
-        assert_eq!(lines[3], "making the new picture: 40%");
+        assert_eq!(lines[3], "making the new tiles: 40%");
     }
 
     #[test]

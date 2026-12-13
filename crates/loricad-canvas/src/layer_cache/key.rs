@@ -1,39 +1,14 @@
-//! Everything the cached picture depends on. The cache is reused only while
-//! its key equals the one for the frame being drawn, so a new input to the
-//! painting of plain entities must be added here (see the audit note in
-//! `layer_cache/mod.rs`).
-//!
-//! The key has two parts. The content is what the picture shows: the drawing
-//! and everything that changes how its entities are drawn. The view is where
-//! it is looked at from: the camera, and the clip (a viewport's window moves
-//! with the sheet). A layer whose content is still right but whose view is not
-//! can be drawn moved until a new one is made (see `moved.rs`).
+//! Everything the tiles depend on, besides the camera (a generation holds
+//! that, see `tiles.rs`). Tiles are reused only while the key is the same, so
+//! a new input to the painting of plain entities must be added here (see the
+//! audit note in `layer_cache/mod.rs`): the drawing and everything that
+//! changes how its entities are drawn.
 
 use egui::epaint::TessellationOptions;
 use egui::{Color32, Rect};
 use loricad_core::{EntityId, LayerId, LayoutId, PointStyle};
 
-use crate::camera::Camera;
-
-/// The camera and clip as exact bits, so that equal means identical, never
-/// "close".
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct View {
-    camera: [u64; 4],
-    clip: [u32; 4],
-}
-
-/// The camera of `view`.
-pub(crate) fn camera_of(view: View) -> Camera {
-    let [x, y, zoom, twist] = view.camera;
-    Camera {
-        center: loricad_core::Point::new(f64::from_bits(x), f64::from_bits(y)),
-        zoom: f64::from_bits(zoom),
-        twist: f64::from_bits(twist),
-    }
-}
-
-/// What a layer shows, besides the camera. Floats are kept as their bits.
+/// What the tiles show. Floats are kept as their bits.
 #[derive(Clone, Debug, PartialEq)]
 struct Content {
     /// The drawing: its session and revision (`Session::draw_token`).
@@ -54,7 +29,6 @@ struct Content {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LayerKey {
     content: Content,
-    view: View,
 }
 
 fn bits(rect: Rect) -> [u32; 4] {
@@ -71,9 +45,7 @@ pub(crate) struct Inputs<'a> {
     pub token: (u64, u64),
     pub space: Option<LayoutId>,
     pub frozen: &'a [LayerId],
-    pub camera: &'a Camera,
     pub canvas: Rect,
-    pub clip: Rect,
     pub line: Color32,
     pub point_style: PointStyle,
     pub lineweights: bool,
@@ -99,15 +71,6 @@ impl LayerKey {
                 pixels_per_point: i.pixels_per_point.to_bits(),
                 tessellation: i.tessellation,
             },
-            view: View {
-                camera: [
-                    i.camera.center.x.to_bits(),
-                    i.camera.center.y.to_bits(),
-                    i.camera.zoom.to_bits(),
-                    i.camera.twist.to_bits(),
-                ],
-                clip: bits(i.clip),
-            },
         }
     }
 
@@ -117,10 +80,6 @@ impl LayerKey {
         let mut key = self.clone();
         key.content.line = line;
         key
-    }
-
-    pub fn view(&self) -> View {
-        self.view
     }
 
     /// The state of the drawing the key is for.
@@ -134,10 +93,5 @@ impl LayerKey {
         let mut mine = self.content.clone();
         mine.token = other.content.token;
         mine == other.content
-    }
-
-    /// Whether `other` shows the same thing, from perhaps another camera.
-    pub fn same_content(&self, other: &LayerKey) -> bool {
-        self.content == other.content
     }
 }

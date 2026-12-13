@@ -1,15 +1,12 @@
 #![allow(clippy::print_stdout, clippy::print_stderr)] // a command-line tool
-//! Baseline for the render pipeline redesign (`docs/render_redesign.md`, phase 0).
-//!
-//! Unlike `bench`, the view is given a document token, so the picture is kept
-//! and what is measured is what a user feels: a pan, a wheel zoom and an edit,
-//! each as the slowest frame during the motion and the wall-clock time until
-//! the picture stops changing ("settle"). GPU time is not included.
+//! Times what a user feels with the drawing kept as tiles: a pan, a wheel zoom
+//! and an edit, each as the slowest frame during the motion and the wall-clock
+//! time until the picture stops changing ("settle"). The view is given a
+//! document token, as the app does. GPU time is not included.
 //!
 //!   cargo run --release -p loricad-app --example render_baseline
 //!   cargo run --release -p loricad-app --example render_baseline -- drawing.dxf other.dwg
-//!   cargo run --release -p loricad-app --example render_baseline -- --tiles   (as tiles)
-//!   ... -- --tiles --settle=20   (tiles, 20 ms wait before a new zoom's tiles)
+//!   ... -- --settle=20   (20 ms wait before a new zoom's tiles)
 //!
 //! Files given as arguments are measured too, and their entity kinds and
 //! polyline vertex counts are listed. Anything unreadable is skipped.
@@ -20,7 +17,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Event, Pos2, RawInput, Rect, Vec2};
-use loricad_canvas::{CacheConfig, CacheMode, CanvasStyle, GridSettings, Render, SnapModes, View};
+use loricad_canvas::{CacheConfig, CacheMode, CanvasStyle, GridSettings, SnapModes, View};
 use loricad_core::{Document, Entity, EntityId, Point};
 use loricad_files::{DwgFormat, DxfFormat, FileFormat};
 
@@ -42,17 +39,15 @@ struct Rig {
     grid: GridSettings,
     snap: SnapModes,
     clock: Instant,
-    tiles: bool,
     revision: u64,
     frames: u32,
 }
 
 impl Rig {
-    fn new(tiles: bool, settle_ms: u32) -> Self {
+    fn new(settle_ms: u32) -> Self {
         let mut view = View::default();
         view.set_cache_config(CacheConfig {
             mode: CacheMode::On,
-            render: if tiles { Render::Tiles } else { Render::Image },
             settle_ms,
             ..CacheConfig::default()
         });
@@ -68,7 +63,6 @@ impl Rig {
             },
             snap: SnapModes::default(),
             clock: Instant::now(),
-            tiles,
             revision: 0,
             frames: 0,
         }
@@ -118,8 +112,7 @@ impl Rig {
             let now = self.view.cache_stats();
             // A tile is made for the ring round the screen too, which the eye
             // does not wait for: tiles are sharp when nothing is shown moved.
-            let built = now.builds != last.builds && !self.tiles;
-            if built || now.moved != last.moved || now.rebuilding.is_some() {
+            if now.moved != last.moved || now.rebuilding.is_some() {
                 last_change = Instant::now();
             }
             last = now;
@@ -150,9 +143,9 @@ fn cell((settle, worst): (Option<f64>, f64)) -> String {
 }
 
 /// One row of the table for `doc`.
-fn measure(name: &str, doc: Document, tiles: bool, settle_ms: u32) {
+fn measure(name: &str, doc: Document, settle_ms: u32) {
     let mut doc = Arc::new(doc);
-    let mut rig = Rig::new(tiles, settle_ms);
+    let mut rig = Rig::new(settle_ms);
     rig.view.set_shared_document(Arc::downgrade(&doc));
     let first = rig.frame(&doc);
     let first_settle = rig.settle(&doc);
@@ -288,13 +281,12 @@ fn main() {
             Document::from_entities(long_polylines(1_000, 1_000)),
         ),
     ];
-    let tiles = std::env::args().any(|a| a == "--tiles");
     let settle_ms = std::env::args()
         .find_map(|a| a.strip_prefix("--settle=").and_then(|v| v.parse().ok()))
         .unwrap_or(CacheConfig::default().settle_ms);
     for arg in std::env::args()
         .skip(1)
-        .filter(|a| a != "--tiles" && !a.starts_with("--settle="))
+        .filter(|a| !a.starts_with("--settle="))
     {
         match read(Path::new(&arg)) {
             Some(doc) => scenes.push((arg, doc)),
@@ -305,7 +297,7 @@ fn main() {
         let short = Path::new(name)
             .file_name()
             .map_or_else(|| name.clone(), |f| f.to_string_lossy().into_owned());
-        measure(&short, doc.clone(), tiles, settle_ms);
+        measure(&short, doc.clone(), settle_ms);
     }
     println!();
     for (name, doc) in &scenes {

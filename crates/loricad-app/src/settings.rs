@@ -579,9 +579,7 @@ mod tests {
             performance: crate::performance_settings::PerformanceSettings {
                 drawing_cache: loricad_canvas::CacheMode::Off,
                 memory_limit_mb: 1024,
-                while_moving: loricad_canvas::Motion::Exact,
                 settle_delay_ms: 250,
-                draw_as: loricad_canvas::Render::Triangles,
                 show_frame_time: true,
             },
             language: Some("tr".into()),

@@ -1,13 +1,13 @@
 //! Tiles are the picture: the pixels of every tile are the pixels of the same
-//! rectangle of the picture made whole.
+//! rectangle of the picture made as one tile over the whole canvas.
 
 use egui::{Context, Painter, Pos2, RawInput, Rect, Vec2};
 use loricad_core::{Document, Entity, Point};
 
 use super::layer_paint::Frame;
-use super::tile_paint::{corner_of, OVERSCAN_PX};
+use super::tile_paint::corner_of;
 use super::*;
-use crate::layer_cache::{chunk_count, rasterise_pieces, Geometry, Slot, Tess};
+use crate::layer_cache::Tess;
 
 const CANVAS: Vec2 = Vec2::new(300.0, 200.0);
 
@@ -116,17 +116,10 @@ fn with_frame<R>(s: &Setup, check: impl FnOnce(&Frame<'_>) -> R) -> R {
     let frame = Frame {
         painter: &painter,
         rect: s.canvas,
-        canvas: s.canvas,
-        clip: s.canvas.expand(100.0),
         style: &s.style,
         document: &s.document,
-        slot: Slot::Model,
         space: None,
         frozen: &[],
-        // An object reaches past its box, so the whole picture takes in the
-        // ones just outside it, as a tile does (the app's picture has a margin).
-        visible: s.view.camera.visible_world(s.canvas.expand(OVERSCAN_PX)),
-        pass: 0,
         tess: &s.tess,
     };
     check(&frame)
@@ -135,17 +128,8 @@ fn with_frame<R>(s: &Setup, check: impl FnOnce(&Frame<'_>) -> R) -> R {
 /// Every tile of `side` points equals the same pixels of the whole picture.
 fn tiles_equal_the_whole(s: &Setup, side: f32) {
     with_frame(s, |frame| {
-        let pieces: Vec<_> = (0..chunk_count(s.document.objects().len()))
-            .map(|n| s.view.make_chunk(frame, n, &[]))
-            .collect();
-        let whole = rasterise_pieces(
-            &pieces,
-            Geometry {
-                canvas: s.canvas,
-                scale: 1.0,
-            },
-        )
-        .image;
+        // The whole picture is one tile as big as the canvas.
+        let whole = s.view.make_tile(frame, s.canvas, 1.0).rastered.image;
         let origin = corner_of(s.canvas, 1.0);
         let mut ink = 0;
         let mut y = s.canvas.min.y;

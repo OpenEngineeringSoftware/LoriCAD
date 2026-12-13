@@ -1,4 +1,4 @@
-//! The kept picture as tiles (`Render::Tiles`, see `docs/render_redesign.md`):
+//! The kept picture as tiles (the only kept picture):
 //! the model tab's lines in square tiles of [`TILE_PX`] pixels, each made
 //! alone (`view/tile_paint.rs`), so a pan makes only the tiles it uncovers, an
 //! edit marks tiles to be made again while the old ones still show, and the

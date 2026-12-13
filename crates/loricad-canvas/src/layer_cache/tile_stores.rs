@@ -3,10 +3,23 @@
 
 use std::collections::HashMap;
 
-use super::{CacheStats, Slot, TileStore};
+use loricad_core::{LayoutId, ViewportId};
+
+use super::{CacheStats, TileStore};
+
+/// Where the drawing is painted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Slot {
+    /// The model tab, or model space reached through a viewport.
+    Model,
+    /// The model as one viewport of a sheet shows it.
+    Viewport(ViewportId),
+    /// What is drawn on the sheet itself.
+    Sheet(LayoutId),
+}
 
 /// A store not painted for this many passes is let go, so a sheet that is no
-/// longer shown does not keep its memory (as `slots.rs`).
+/// longer shown does not keep its memory .
 const IDLE_PASSES: u64 = 600;
 
 /// Where tiles are kept: a place the drawing is painted, and either its

@@ -56,7 +56,7 @@ fn tree(n: usize) -> Document {
 /// Triangles drawn for `doc` with each leaf 0.2 pixels across (zoom 5); the
 /// leaves' patch is about 60 pixels wide, so it is on screen.
 fn drawn(doc: &Document) -> usize {
-    let mut rig = Rig::new(CacheMode::On, Some((1, 0)));
+    let mut rig = Rig::new(CacheMode::Off, Some((1, 0)));
     rig.view.camera = Camera {
         center: Point::new(6.0, 2.0),
         zoom: 5.0,

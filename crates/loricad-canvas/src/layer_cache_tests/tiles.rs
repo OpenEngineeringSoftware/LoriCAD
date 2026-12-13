@@ -1,10 +1,10 @@
-//! The model tab drawn as tiles (`Render::Tiles`): the first picture makes the
+//! The model tab drawn as tiles: the first picture makes the
 //! tiles of the screen and a ring round it, a pan makes only what it uncovers,
 //! an edit and a zoom make them again, and threads make them when the drawing
 //! is shared.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use loricad_core::dirty::Dirty;
 
@@ -13,7 +13,6 @@ use super::*;
 fn tiles_config() -> CacheConfig {
     CacheConfig {
         mode: CacheMode::On,
-        render: Render::Tiles,
         // No wait before tiles are made, so a test need not sleep.
         settle_ms: 0,
         ..CacheConfig::default()
@@ -26,22 +25,6 @@ fn rig() -> Rig {
     rig.view.set_edits((1, 0), Dirty::default());
     rig.pointer = -2000.0;
     rig
-}
-
-/// Frames until no tile is made any more; the tiles made in all.
-fn settle(rig: &mut Rig, doc: &Document) -> u64 {
-    let started = Instant::now();
-    let (mut last, mut quiet) = (rig.builds(), 0);
-    while quiet < 5 {
-        rig.frame(doc, &none());
-        let now = rig.builds();
-        let still = now == last && !rig.view.tiles_busy();
-        quiet = if still { quiet + 1 } else { 0 };
-        last = now;
-        assert!(started.elapsed() < Duration::from_secs(30), "it settles");
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    last
 }
 
 /// Tiles on screen at `camera()` over `SCREEN`: the grid is laid with the
@@ -108,18 +91,6 @@ fn threads_make_the_tiles_when_the_drawing_is_shared() {
     assert_eq!(settle(&mut rig, &doc), WANTED);
     rig.view.set_document_token(Some((1, 1)));
     assert_eq!(settle(&mut rig, &doc), 2 * WANTED);
-}
-
-#[test]
-fn other_ways_of_drawing_are_not_touched_by_tiles() {
-    let doc = drawing(300);
-    let mut rig = Rig::new(CacheMode::On, Some((1, 0)));
-    rig.view.set_cache_config(CacheConfig {
-        render: Render::Image,
-        ..tiles_config()
-    });
-    rig.frame(&doc, &none());
-    assert_eq!(rig.builds(), 1, "one image, no tiles");
 }
 
 fn settling_rig(delay_ms: u32) -> Rig {
@@ -275,22 +246,6 @@ fn an_edit_told_to_a_sheet_makes_again_only_what_it_touched() {
 
 fn selecting(doc: &Document, from: usize, n: usize) -> BTreeSet<EntityId> {
     doc.objects()[from..from + n].iter().map(|o| o.id).collect()
-}
-
-/// Frames until no tile is made any more, with `selection` held.
-fn settle_selecting(rig: &mut Rig, doc: &Document, selection: &BTreeSet<EntityId>) -> u64 {
-    let started = Instant::now();
-    let (mut last, mut quiet) = (rig.builds(), 0);
-    while quiet < 5 {
-        rig.frame(doc, selection);
-        let now = rig.builds();
-        let still = now == last && !rig.view.tiles_busy();
-        quiet = if still { quiet + 1 } else { 0 };
-        last = now;
-        assert!(started.elapsed() < Duration::from_secs(30), "it settles");
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    last
 }
 
 #[test]

@@ -37,19 +37,6 @@ impl View {
         }
     }
 
-    /// The selected and hovered entities, over the kept layer.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn paint_highlighted(
-        &self,
-        args: (&egui::Painter, Rect, &CanvasStyle, &Document),
-        space: Option<LayoutId>,
-        frozen: &[LayerId],
-        selection: &BTreeSet<EntityId>,
-        hover: Option<EntityId>,
-    ) {
-        self.paint_highlights(args, space, frozen, selection, hover, Highlights::All);
-    }
-
     /// The part of the highlights `which` names.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_highlights(

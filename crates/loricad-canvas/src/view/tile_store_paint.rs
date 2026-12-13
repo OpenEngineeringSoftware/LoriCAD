@@ -1,4 +1,4 @@
-//! Painting the model tab's lines from tiles (`Render::Tiles`): see
+//! Painting the model tab's lines from tiles: see
 //! `layer_cache/tiles.rs` for what is kept and `tile_pool.rs` for the threads
 //! that make it. A frame takes in the tiles that came back, asks for those the
 //! screen wants and has not got (or has from before an edit), draws what there
@@ -120,7 +120,6 @@ impl View {
         if let (Some(generation), false, false) = (store.current(), missing.is_empty(), waiting) {
             let tess = Tess::of(ctx);
             let work = |c: Coord| TileWork {
-                place,
                 only: only.as_deref(),
                 token,
                 document,

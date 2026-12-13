@@ -143,14 +143,14 @@ impl View {
     /// The tiles then make again only what that touched; a drawing whose edits
     /// are not told this way has every tile made again.
     pub fn set_edits(&mut self, token: (u64, u64), dirty: loricad_core::dirty::Dirty) {
-        if self.cache_config.render != crate::layer_cache::Render::Tiles {
+        if self.cache_config.mode == crate::layer_cache::CacheMode::Off {
             return;
         }
         tile_edits::note(&mut self.edits.borrow_mut(), token, dirty);
     }
 
     /// The drawing `show` is given, shared, so that its picture can be made
-    /// on another thread (see `builder.rs`). Without it, it is made here.
+    /// on another thread (see `tile_pool.rs`). Without it, it is made here.
     pub fn set_shared_document(&mut self, document: std::sync::Weak<loricad_core::Document>) {
         self.shared_document = document;
     }
@@ -171,7 +171,6 @@ impl View {
     /// How the kept picture behaves (the Performance settings).
     pub fn set_cache_config(&mut self, config: CacheConfig) {
         if config != self.cache_config {
-            self.layer_cache.get_mut().clear();
             self.tile_stores.get_mut().clear();
         }
         self.cache_config = config;
@@ -179,14 +178,13 @@ impl View {
 
     /// What the kept picture has done so far.
     pub fn cache_stats(&self) -> crate::layer_cache::CacheStats {
-        let mut stats = self.layer_cache.borrow().stats();
+        let mut stats = crate::layer_cache::CacheStats::default();
         self.tile_stores.borrow().add_to(&mut stats);
         stats
     }
 
     /// Forget the kept picture, so the next frame builds it again (REGEN).
     pub fn clear_layer_cache(&self) {
-        self.layer_cache.borrow_mut().clear();
         self.clear_tiles();
     }
 

@@ -1243,119 +1243,60 @@ ignored by equality. Code that has an `Object` asks it; code with only a
 detached `Dimension` (previews, tests) uses `Dimension::picture`. Block
 references are not cached (see `docs/history.md`, "Picture cache").
 
-## Entity layer cache (built; the detail controls are not)
+## Entity layer cache (built)
 
 Painting is immediate-mode, so a drawing of hundreds of thousands of entities cost
 tens of milliseconds a frame even when only the pointer moved. `loricad-canvas`
-(`layer_cache/`, `view/entity_paint.rs`) keeps the plain entities (neither selected nor
-hovered) of the space being edited as tessellated egui meshes and draws those instead;
-selected and hovered entities are painted live over them, as AutoCAD draws highlights.
+(`layer_cache/`, `view/entity_paint.rs`) keeps the lines of every place the drawing is
+painted as tiles (square pictures of 256 pixels) and draws those instead. Selected and
+hovered entities are painted live over them, as AutoCAD draws highlights, except a
+large selection, which has tiles of its own. This is the only kept picture: the earlier
+kept triangles, whole-layer image, chunks, moved layers, background picture thread and
+their motion and draw-as settings were removed in phase 8 of the render redesign
+(13-12-2026).
 - **Used only when told**: the app gives each view `Session::draw_token()` (session id,
   unique in the process, plus the revision, which moves on every edit, undo, redo and
   viewport pan) with `View::set_document_token`. Without a token nothing is kept, so any
   other caller of `View::show` paints as before.
-- **Key** (`layer_cache/key.rs`): token, space, frozen layers, camera, canvas and clip
-  rectangles, line colour, point style, the hidden entity, display scale and egui's
-  tessellation options, compared as exact bits. The audit of what plain painting reads is
-  in `layer_cache/mod.rs`; a new input to painting must be added to the key.
-- **Chunks** (`layer_cache/chunks.rs`): the plain entities are kept in chunks, each a fixed
-  range of 2,048 objects of the drawing's object list (so an object's chunk is its position
-  divided by 2,048, and a chunk can be made again alone from `objects()[n * 2048..]`, keeping
-  those that show through the view). A chunk holding a selected or hovered entity is drawn from a variant made without
-  it (kept while the highlight stays, dropped when it goes), and the highlight is drawn live
-  over the layer, so nothing sits under it. Hovering therefore remakes one small chunk, not
-  the layer. Variants count against the memory limit; one that does not fit is not kept and
-  the chunk is drawn whole, as without a variant.
-- **Capture**: a chunk's entities are painted through the normal code into a scratch egui
-  layer, taken out, tessellated once with `epaint::Tessellator` and kept as `Arc<Mesh>`.
-  Small text is drawn as textures held in the picture cache of `text_raster.rs`; the layer
-  holds those handles so the cache evicting one cannot free a texture it still points at.
+- **Key** (`layer_cache/key.rs`, `LayerKey`): token, space, frozen layers, canvas,
+  line colour, point style, the hidden entity, display scale and egui's tessellation
+  options, compared as exact bits. The camera is not in it: a zoom starts a new generation
+  of tiles (below). The audit of what plain painting reads is in `layer_cache/mod.rs`; a
+  new input to painting must be added to the key.
+- **Capture**: a tile's objects are painted through the normal code into a scratch egui
+  layer, taken out, tessellated with `epaint::Tessellator` and drawn into the tile's pixels
+  by a software rasteriser (`layer_cache/raster.rs`, `bitmap.rs`: the triangles egui would
+  draw, their soft edges as the anti-aliasing, blended as egui blends: premultiplied, "over",
+  in gamma space). What cannot be drawn flat (small text pictures, held in the picture cache
+  of `text_raster.rs`) stays as triangles over the tile, in a `Piece` that holds the texture
+  handles so the cache evicting one cannot free a texture it still points at.
 - **Settings** (`CacheConfig`, `View::set_cache_config`): mode Automatic (drawings of
-  5,000 objects or more), On or Off, motion Exact, Smooth or Automatic with a settle delay
-  (0 to 500 ms), and a memory limit (default 512 MB, 64 MB to 2 GB); a
-  layer over the limit is not kept and is painted directly. They are the user's, on the
-  Performance page of Settings (`performance_settings.rs`, saved with `Settings`, never in a
-  drawing); the panel passes them to each view every frame. An optional readout over the
-  canvas (`frame_readout.rs`, off by default, nothing timed while off) shows the paint time,
-  the frame time, the cache's size, builds, chunk rebuilds and frames, and the object count.
-- **Checks**: in debug builds a kept layer is compared with a fresh one every 256th frame
-  it is drawn (every frame in tests) and a difference is an assertion; the tests also show
-  the kept picture equals the directly painted one, that each key input rebuilds it, and
-  that a pointer-only frame builds nothing.
-- **Pan and zoom** (`layer_cache/moved.rs`, `pending.rs`, `view/layer_paint.rs`): the key has
-  a content part (drawing, space, canvas, colours, ...) and a view part (the camera). When
-  only the view differs and the motion setting allows (Smooth, or Automatic when the last
-  layer took over 24 ms to make), the old layer is drawn moved (egui's `transform_range`, with
-  the clip rectangles put back) and the new one is made a slice of chunks a frame (8 ms) once
-  the view has stood still for the settle delay (50 ms); moving again starts it over, and
-  when done it replaces the old one. Anything in the content part changing (an edit, a
-  resize, a colour) still makes the new layer at once, because an old picture would show
-  what is no longer there. If the old and the new together would pass the memory limit, the
-  new is made at once. Exact motion makes a new layer every frame, as before.
-- **Slots** (`layer_cache/slots.rs`): each place the drawing is painted has its own kept
-  layer: the model tab, each viewport of a sheet (with that viewport's frozen layers left
-  out) and the sheet's own objects. They share the memory limit (a slot may use what the
-  others leave) and the 8 ms slice of a frame, and a slot not painted for 600 passes is let
-  go. A viewport's clip rectangle is part of the key's view, not its content, because it moves
-  with the sheet, so zooming or panning the sheet moves every viewport's picture.
-- **Image mode** (`layer_cache/raster.rs`, `bitmap.rs`, `view/image_paint.rs`; `Render::Image`, the
-  default): once a layer's triangles are made they are drawn into an image by a software
-  rasteriser (the triangles egui would draw, with their soft edges as the anti-aliasing, blended
-  as egui blends: premultiplied, "over", in gamma space; tiles shared by up to eight threads, the
-  same result for any number), shown as one rectangle in a frame, and let go, so a layer costs
-  the screen's pixels in memory and a frame costs one rectangle whatever the drawing holds. A
-  pan or zoom moves the rectangle while a new one is made. What cannot be drawn flat (small text
-  pictures) stays as triangles over the image. Selected and hovered entities are drawn over the
-  image, not in place of what they cover (no chunk variants are made); a large selection has an
-  image of its own. `Render::Triangles` keeps the triangles and draws them as before; a change of
-  setting makes the layer again. Debug builds compare the image with a fresh one like the chunks.
-  Each row of a triangle is drawn only between where its edges cross it (widened by two pixels,
-  the exact test deciding them), not across its whole box, which for a slanted line is mostly empty.
-  The meshes are cut into one run per thread, each readied and sorted into tiles on its thread,
-  and a tile draws the runs in order, so the picture is the same for any number of threads.
-  An image reaches past each side of the canvas by a tenth of it (`IMAGE_MARGIN`; the `Frame`
-  carries the wider rectangle and clip, centred so the camera's mapping is unchanged), so a pan
-  shows drawing, not a blank strip, until the new picture comes; whether an old picture covers
-  enough of the screen to be shown moved counts the margin.
-- **Background pictures** (`view/builder.rs`, `view/background.rs`): when the app shares the
-  drawing (`View::set_shared_document`, a `Weak` of `Session::shared_document`) and the layer is
-  kept as an image, a new picture for a moved view is made on a thread of its own, at once (no
-  settle delay), while the old one is shown moved; Automatic motion then always shows it moved.
-  The thread keeps its own `View` (so its hatch and block reference caches stay warm) and paints
-  on an egui context of its own, because a context's shapes are taken by the frame that ends
-  next; the triangles are made with the screen context's tessellator (`Tess`), small text
-  pictures are loaded into the screen's context (`text_raster::load_into`), and so is the image,
-  which is all that comes back. Only the newest picture asked for each slot is made; one being
-  made is finished, so a pan that never stands still still gets new pictures, and one that comes
-  back for a view other than the current one is kept if it shows the same content. A picture
-  that needed egui's fonts (a hatch's "not drawn" note: its glyphs are in the other context's
-  atlas) comes back empty and that content is made on the screen's thread from then on, as is a
-  picture whose job panicked. Edits, the first picture and a zoom out too far to show moved are
-  still made at once on the screen's thread. `Session` keeps the drawing as `Arc<Document>`
-  and edits through `Arc::make_mut`: the view holds it weakly, so an edit copies the drawing
-  (about 34 ms for 417,000 objects) only when it lands while a picture is being made from it.
+  5,000 objects or more), On or Off; a memory limit (default 512 MB, 64 MB to 2 GB), over
+  which tiles are not kept and the lines are painted directly; and the settle delay (0 to
+  500 ms, default 50). They are the user's, on the Performance page of Settings
+  (`performance_settings.rs`, saved with `Settings`, never in a drawing); the panel passes
+  them to each view every frame. An optional readout over the canvas (`frame_readout.rs`,
+  off by default, nothing timed while off) shows the paint time, the frame time, the
+  tiles' size, how many were made and how many frames were shown moved, and the object count.
+- **Checks**: the tests show a tile equals the same rectangle of the picture made whole
+  (see "Tile pixels"), that each key input makes the tiles again, that a pointer-only frame
+  makes nothing, and that an edit remakes only the tiles it touched.
+- **Tile pixels** (`view/tile_paint.rs`, built 12-12-2026): `View::make_tile(frame, tile, scale)` gives the pixels of one rectangle of the screen from the objects touching it widened by `OVERSCAN_PX` (16 px), found through the spatial index (`Document::visible_in_rect`, in draw order), so its cost follows what is in the rectangle, not the drawing. Its pixels are, to the bit, those of the same rectangle of the picture made whole (tests: several zooms, a turned view, tile sizes that do not divide the canvas, a `View` on another thread). That needs the rasteriser to be translation-invariant: corners are put on a 1/64 pixel grid before the image's whole-pixel corner is taken off (`raster.rs`, `snap`). Each worker thread has a `View` of its own, so its hatch, text and block caches are its own and need no locking. The picture made whole culls objects by their exact box, so one just outside it loses its soft edge; a tile has overscan, so that does not show.
+- **Tiles** (`layer_cache/tiles.rs`, `view/tile_store_paint.rs`, `view/tile_pool.rs`, built 12-12-2026): the drawing's lines kept as square tiles of 256 pixels, each made alone by `View::make_tile_bitmap` (see "Tile pixels" above). A *generation* is the camera, canvas and colours the tiles were made for; its grid is laid on the screen as it was when it began (tile 0,0 starts at the canvas middle put on a whole pixel, `Generation.origin`, while the camera is laid on the canvas itself, so a canvas whose middle is between pixels, as most real ones are, still has every tile on whole pixels and does not start a new generation every frame), so a pan of whole pixels only moves where tiles are drawn and a tile made stays right. A zoom, a turn, a new colour or a moved canvas starts a new generation, and the old one is drawn moved, clipped to each tile not yet made. The screen wants the tiles it shows and a ring of one tile round them (so a pan finds them made), nearest the middle first; tiles outside that are let go. An edit keeps every tile and, while the old ones show, makes again only the tiles it touched (**commit hook**, 12-12-2026): each tile records the sorted ids of the objects it was painted from (`Made.ids`), `Session` adds what each edit touched to a log at every move of its revision (`Changes::dirty`, `loricad_core::dirty::Dirty`; any change that is not about objects, a hidden-objects or viewport-view change, or more than 20,000 ids, is "everything"), the app takes it each frame (`Session::take_dirty`) and tells the view beside the token (`View::set_edits`), and `View::judge_edits` lets a tile stand for the new drawing if none of the touched ids is in it and no touched object that still exists has a box reaching the tile (`TileStore::keep_clean`). The old position of a removed or changed object is found through the tile's ids, as the drawing before the edit is not kept. A view not told, or told of another token, makes every tile again; so does a new document, a zoom (a new generation), or an edit with `all`. Worker threads (one fewer than the cores, at most six, each with a `View` of its own and a one-thread rasteriser) make the tiles when the app has shared the drawing (`set_shared_document`); otherwise the screen thread makes them, 8 ms a frame, at least one. A tile that needs egui's fonts is made on the screen thread from then on. **Zoom** (12-12-2026): what is shown moved is the last generation that had a tile for the whole screen, so a burst of wheel notches (each a new generation) never shows holes; a new generation's tiles wait for the settle delay (Settings, Performance; default 50 ms) so a burst makes tiles once, unless the old tiles, moved, cover under half the screen (a big zoom out), when they are made at once. A tile asked for is not asked for again before the screen has taken it. Painting culls by the tile's own world box, not the canvas the generation began on (`View::visible_in`, `cull`): a tile can be anywhere on the grid after a long pan, and culling blocks, hatches and construction lines by the old canvas left them out of tiles that were uncovered later. A frame costs the tiles drawn, not the drawing: on the 417,000-object sample every frame measured under 5 ms in a pan, a zoom and an edit (`render_baseline`), and the picture is sharp about 150 to 200 ms after the motion stops. **Places** (phase 6, 12-12-2026): every place the drawing is painted has its own store (`layer_cache/tile_stores.rs`, `Place`): the model tab, each viewport of a sheet and each sheet, so a sheet is tiles all through. A store wants only the tiles of the part of the canvas the painter shows (`wanted(camera, canvas, shown)`: a viewport's clip), a store not painted for 600 passes is let go, and tile jobs and results carry their `Place`. A selection of `KEEP_FROM` (256) objects or more has tiles of its own, a `Place` with the selection's hash: the selected objects only, painted with the selected look, over the lines' tiles; they are made as the lines' are, and an edit remakes only those holding a touched id. Another selection replaces them, a small one lets them go and is drawn live as before; the hovered object is always live. The edit log (`View::set_edits`) is read by every store, each judging from the drawing it last saw (`view/tile_edits.rs`); a store that missed edits (not painted for a while) makes every tile again. Not built: keeping tiles across a zoom, and clipping an object that spans many tiles to the tile.
+- **Small objects** (`view/insert_paint.rs`, `strength`): nothing is dropped for being small. An object under 0.75 px across is drawn at a strength in proportion to its size (a one pixel line, fainter); under 0.5 px only a part of such objects is drawn, in proportion to their size and chosen by a hash of the id (and of a block piece's place), so the ink is the same, the set of objects drawn only grows as the view zooms in (no flicker), and a great many tiny objects cost no more than their ink. Selected objects and points are drawn in full. This replaced a per-object cull under 0.75 px (2 px as triangles) that made the leaves of a block of tiny polylines vanish together (issue 550). Cost: the 417,000-object sample drawing's first frame went from 136 to about 220 ms, which tiles take back (a frame costs the tiles drawn).
 - **Outlines through egui** (`view/path_stroke.rs`): the outlines of polylines, arcs, ellipses,
   splines, dashes and hatch boundaries are stroked through `stroke_path`, which drops points within
   0.05 px of the one before and cuts a path where it turns back on itself (within about a degree),
   stroking each part alone. egui joins segments by averaging their sides; at a reversal that average
   is rounding noise and the join's corner can land anywhere, even at infinity: a streak across the
   view that is not in the drawing, cannot be picked and comes and goes with the view.
-- **Small objects** (`view/insert_paint.rs`, `strength`): nothing is dropped for being small. An object under 0.75 px across is drawn at a strength in proportion to its size (a one pixel line, fainter); under 0.5 px only a part of such objects is drawn, in proportion to their size and chosen by a hash of the id (and of a block piece's place), so the ink is the same, the set of objects drawn only grows as the view zooms in (no flicker), and a great many tiny objects cost no more than their ink. Selected objects and points are drawn in full. This replaced a per-object cull under 0.75 px (2 px as triangles) that made the leaves of a block of tiny polylines vanish together (issue 550). Cost: the 417,000-object sample drawing's first frame went from 136 to about 220 ms; tiles (see `docs/render_redesign.md`) are meant to take that back.
-- **Tiles** (`view/tile_paint.rs`, built 12-12-2026, not yet used by the app): `View::make_tile(frame, tile, scale)` gives the pixels of one rectangle of the screen from the objects touching it widened by `OVERSCAN_PX` (16 px), found through the spatial index (`Document::visible_in_rect`, in draw order), so its cost follows what is in the rectangle, not the drawing. Its pixels are, to the bit, those of the same rectangle of the picture made whole (tests: several zooms, a turned view, tile sizes that do not divide the canvas, a `View` on another thread). That needs the rasteriser to be translation-invariant: corners are put on a 1/64 pixel grid before the image's whole-pixel corner is taken off (`raster.rs`, `snap`). Each worker thread has a `View` of its own (as the background picture thread does), so its hatch, text and block caches are its own and need no locking. The picture made whole culls objects by their exact box, so one just outside it loses its soft edge; the app's picture has a margin and a tile has overscan, so neither shows it.
 - **Wheel zoom**: a notch zooms at once (`raw_scroll_delta`), as AutoCAD does, not over egui's
   smoothed delta, which creeps on for about 170 ms and so held back the settle delay and the
   sharp picture.
-- **Large selections** (`layer_cache/selected.rs`): a selection of 256 or more objects has its
-  highlight kept as triangles too, under a key of the layer key, a hash of the selected ids and
-  the two highlight colours, made again only when one of those changes; the exclusion lists are
-  kept by the same hash and the hovered entity. A hovered entity, a small selection and any
-  highlight while an old picture is shown moved are still drawn live. Over the memory limit the
-  highlight is drawn live. The debug check compares it with a fresh one like the chunks.
-- **Tiles** (`Render::Tiles`, experimental, off by default; Settings, Performance, "Draw it in tiles"; `layer_cache/tiles.rs`, `view/tile_store_paint.rs`, `view/tile_pool.rs`, built 12-12-2026): the model tab's lines kept as square tiles of 256 pixels, each made alone by `View::make_tile_bitmap` (see "Tiles" above). A *generation* is the camera, canvas and colours the tiles were made for; its grid is laid on the screen as it was when it began (tile 0,0 starts at the canvas middle put on a whole pixel, `Generation.origin`, while the camera is laid on the canvas itself, so a canvas whose middle is between pixels, as most real ones are, still has every tile on whole pixels and does not start a new generation every frame), so a pan of whole pixels only moves where tiles are drawn and a tile made stays right. A zoom, a turn, a new colour or a moved canvas starts a new generation, and the old one is drawn moved, clipped to each tile not yet made. The screen wants the tiles it shows and a ring of one tile round them (so a pan finds them made), nearest the middle first; tiles outside that are let go. An edit keeps every tile and, while the old ones show, makes again only the tiles it touched (**commit hook**, 12-12-2026): each tile records the sorted ids of the objects it was painted from (`Made.ids`), `Session` adds what each edit touched to a log at every move of its revision (`Changes::dirty`, `loricad_core::dirty::Dirty`; any change that is not about objects, a hidden-objects or viewport-view change, or more than 20,000 ids, is "everything"), the app takes it each frame (`Session::take_dirty`) and tells the view beside the token (`View::set_edits`), and `View::judge_edits` lets a tile stand for the new drawing if none of the touched ids is in it and no touched object that still exists has a box reaching the tile (`TileStore::keep_clean`). The old position of a removed or changed object is found through the tile's ids, as the drawing before the edit is not kept. A view not told, or told of another token, makes every tile again; so does a new document, a zoom (a new generation), or an edit with `all`. Worker threads (one fewer than the cores, at most six, each with a `View` of its own and a one-thread rasteriser) make the tiles when the app has shared the drawing (`set_shared_document`); otherwise the screen thread makes them, 8 ms a frame, at least one. A tile that needs egui's fonts is made on the screen thread from then on. **Zoom** (12-12-2026): what is shown moved is the last generation that had a tile for the whole screen, so a burst of wheel notches (each a new generation) never shows holes; a new generation's tiles wait for the settle delay (Settings, Performance; default 50 ms) so a burst makes tiles once, unless the old tiles, moved, cover under half the screen (a big zoom out), when they are made at once. A tile asked for is not asked for again before the screen has taken it. Painting culls by the tile's own world box, not the canvas the generation began on (`View::visible_in`, `cull`): a tile can be anywhere on the grid after a long pan, and culling blocks, hatches and construction lines by the old canvas left them out of tiles that were uncovered later. A frame costs the tiles drawn, not the drawing: on the 417,000-object sample every frame measured under 5 ms in a pan, a zoom and an edit (`render_baseline --tiles`), and the picture is sharp about 150 to 200 ms after the motion stops. **Places** (phase 6, 12-12-2026): every place the drawing is painted has its own store (`layer_cache/tile_stores.rs`, `Place`): the model tab, each viewport of a sheet and each sheet, so a sheet in tiles mode is tiles all through (the old image path remains for the other modes). A store wants only the tiles of the part of the canvas the painter shows (`wanted(camera, canvas, shown)`: a viewport's clip), a store not painted for 600 passes is let go, and tile jobs and results carry their `Place`. A selection of `KEEP_FROM` (256) objects or more has tiles of its own, a `Place` with the selection's hash: the selected objects only, painted with the selected look, over the lines' tiles; they are made as the lines' are, and an edit remakes only those holding a touched id. Another selection replaces them, a small one lets them go and is drawn live as before; the hovered object is always live. The edit log (`View::set_edits`) is read by every store, each judging from the drawing it last saw (`view/tile_edits.rs`); a store that missed edits (not painted for a while) makes every tile again. Not built: keeping tiles across a zoom, and clipping an object that spans many tiles to the tile.
-- **Not yet**: a pan faster than the margin per picture still shows a blank strip for a
-  moment; kept triangles (`Render::Triangles`) are still made here, a slice a frame.
-  Highlights are drawn live and over everything, so a very large selection (hundreds of
-  thousands) is as slow as it was.
+- **Not yet**: keeping tiles across a zoom; clipping an object that spans many tiles to the
+  tile; level of detail for far zoomed-out objects (phase 7 of the redesign, skipped: tiles
+  and the strength rule were enough); a new large selection shows no highlight for a moment
+  while its tiles are made.
 
 ## Geometry in `loricad-core` (built)
 

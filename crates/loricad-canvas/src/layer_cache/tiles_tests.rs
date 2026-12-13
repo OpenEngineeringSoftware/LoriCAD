@@ -9,14 +9,12 @@ use super::key::{Inputs, LayerKey};
 use super::tiles::*;
 use crate::camera::Camera;
 
-fn key(token: (u64, u64), canvas: Rect, camera: &Camera) -> LayerKey {
+fn key(token: (u64, u64), canvas: Rect, _camera: &Camera) -> LayerKey {
     LayerKey::new(Inputs {
         token,
         space: None,
         frozen: &[],
-        camera,
         canvas,
-        clip: canvas,
         line: egui::Color32::WHITE,
         point_style: loricad_core::PointStyle::default(),
         lineweights: false,

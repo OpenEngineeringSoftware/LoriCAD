@@ -1,8 +1,6 @@
-//! Drawing a layer moved: while a new picture is made, the old one is shown
-//! as if panned and zoomed to the new view. A pan is exact; a zoom scales the
-//! lines too, which is wrong for the moment until the new picture replaces it.
-//! A turn cannot be shown this way (egui moves shapes only by shifting and
-//! scaling), so a picture made at another twist is not shown moved.
+//! Drawing an old picture moved while a new one is made, and how much of the
+//! screen it covers. A pan is exact; a zoom scales the lines too, which is wrong
+//! for the moment until the new picture replaces it.
 
 use std::sync::Arc;
 
@@ -10,23 +8,6 @@ use egui::emath::TSTransform;
 use egui::epaint::Mesh;
 use egui::layers::ShapeIdx;
 use egui::{Painter, Rect, Shape};
-
-use crate::camera::Camera;
-
-/// The move that takes what `from` shows on `rect` to what `to` shows; none
-/// when the two are turned differently.
-pub(crate) fn move_between(from: &Camera, to: &Camera, rect: Rect) -> Option<TSTransform> {
-    if from.twist.to_bits() != to.twist.to_bits() {
-        return None;
-    }
-    let scale = (to.zoom / from.zoom) as f32;
-    let was = from.world_to_screen(from.center, rect);
-    let now = to.world_to_screen(from.center, rect);
-    Some(TSTransform::new(
-        now.to_vec2() - was.to_vec2() * scale,
-        scale,
-    ))
-}
 
 /// The part of the screen `rect` (0 to 1) that the old picture, of `picture`,
 /// covers once moved by `by`: the picture holds only what was in view (and its
@@ -65,7 +46,6 @@ pub(crate) fn draw_moved(painter: &Painter, meshes: &[Arc<Mesh>], transform: TST
 #[cfg(test)]
 mod tests {
     use super::*;
-    use loricad_core::Point;
 
     #[test]
     fn a_zoom_out_leaves_most_of_the_screen_uncovered() {
@@ -85,52 +65,5 @@ mod tests {
         // covers it all after zooming out to a half.
         let wide = rect.expand2(rect.size() / 2.0);
         assert!((covered(out(0.5), wide, rect) - 1.0).abs() < 1e-4);
-    }
-
-    #[test]
-    fn the_move_takes_a_point_to_where_the_new_camera_shows_it() {
-        let rect = Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(800.0, 600.0));
-        let from = Camera {
-            center: Point::new(100.0, 50.0),
-            zoom: 2.0,
-            twist: 0.0,
-        };
-        for to in [
-            from,
-            Camera {
-                center: Point::new(130.0, 40.0),
-                zoom: 2.0,
-                twist: 0.0,
-            },
-            Camera {
-                center: Point::new(100.0, 50.0),
-                zoom: 5.0,
-                twist: 0.0,
-            },
-            Camera {
-                center: Point::new(-20.0, 90.0),
-                zoom: 0.5,
-                twist: 0.0,
-            },
-        ] {
-            let t = move_between(&from, &to, rect).unwrap();
-            for world in [
-                Point::new(100.0, 50.0),
-                Point::new(130.0, 20.0),
-                Point::new(-10.0, 80.0),
-            ] {
-                let moved = t * from.world_to_screen(world, rect);
-                let want = to.world_to_screen(world, rect);
-                assert!((moved - want).length() < 0.01, "{moved:?} vs {want:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn a_picture_at_another_twist_is_not_moved() {
-        let rect = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 300.0));
-        let from = Camera::default();
-        let to = Camera { twist: 0.3, ..from };
-        assert!(move_between(&from, &to, rect).is_none());
     }
 }

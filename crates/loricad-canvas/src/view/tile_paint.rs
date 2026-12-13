@@ -10,10 +10,6 @@
 //! soft edge of a triangle, so the objects of a tile are those touching it
 //! widened by [`OVERSCAN_PX`].
 
-// Nothing but the tests make tiles yet: the tiled store (phase 3 of
-// `docs/render_redesign.md`) will.
-#![cfg_attr(not(test), allow(dead_code))]
-
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -22,9 +18,9 @@ use loricad_core::{Bounds, EntityId, Point};
 
 use super::layer_paint::Frame;
 use super::View;
-use crate::layer_cache::{
-    capture, make_image_on, rasterise_pieces, tessellate, Bitmap, Geometry, Piece, Rastered,
-};
+use crate::layer_cache::{capture, make_image_on, tessellate, Bitmap, Geometry, Piece};
+#[cfg(test)]
+use crate::layer_cache::{rasterise_pieces, Rastered};
 
 /// How far, in pixels, what is drawn may reach past the box of its object:
 /// the widest line drawn plainly (a heavy lineweight is half this) and the
@@ -33,6 +29,7 @@ pub(crate) const OVERSCAN_PX: f32 = 16.0;
 
 /// A tile made: its pixels, and the triangles that could not be drawn into
 /// them (small text pictures), to be drawn over.
+#[cfg(test)]
 pub(crate) struct Tile {
     pub rastered: Rastered,
     /// Keeps the textures the leftover triangles point at.
@@ -127,6 +124,7 @@ impl View {
     }
 
     /// The pixels of `tile` (screen points, on whole pixels of `scale`).
+    #[cfg(test)]
     pub(super) fn make_tile(&self, f: &Frame<'_>, tile: Rect, scale: f32) -> Tile {
         let reach = OVERSCAN_PX / scale;
         let (piece, _) = self.make_tile_piece(f, tile.expand(reach), None);

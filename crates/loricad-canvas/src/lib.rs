@@ -29,7 +29,7 @@ pub use grid::{grid_step, line_indices};
 pub use grips::{grip_at, gripped, keep_selected, press_grip, GripHit};
 pub use hatch_cache::HatchCache;
 pub use hit::{distance_to_entity, pick};
-pub use layer_cache::{CacheConfig, CacheMode, CacheStats, Motion, Render};
+pub use layer_cache::{CacheConfig, CacheMode, CacheStats};
 pub use picture_mesh::{mesh_of, PictureMesh};
 pub use select::{select, select_in, Region};
 pub use snap::{

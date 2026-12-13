@@ -1,2 +1,5 @@
 # Shell scripts must keep LF line endings even when checked out on Windows.
 *.sh text eol=lf
+
+# Dictionary files are read as they are; a CRLF would end up inside words.
+crates/loricad-files/assets/dictionaries/** text eol=lf

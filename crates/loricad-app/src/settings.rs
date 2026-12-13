@@ -163,6 +163,7 @@ pub struct Settings {
     pub templates_dir: Option<std::path::PathBuf>,
     pub recovery_dir: Option<std::path::PathBuf>,
     pub library_dir: Option<std::path::PathBuf>,
+    pub dictionaries_dir: Option<std::path::PathBuf>,
     /// May the program ask GitHub, once a day, whether a newer version
     /// exists? `None` until the user has answered (see `updates`).
     pub update_checks: Option<bool>,
@@ -229,6 +230,7 @@ impl Default for Settings {
             templates_dir: None,
             recovery_dir: None,
             library_dir: None,
+            dictionaries_dir: None,
             update_checks: None,
             performance: Default::default(),
             language: None,
@@ -338,6 +340,7 @@ impl Settings {
             &mut saved.templates_dir,
             &mut saved.recovery_dir,
             &mut saved.library_dir,
+            &mut saved.dictionaries_dir,
         ] {
             if folder.as_ref().is_some_and(|p| p.to_str().is_none()) {
                 *folder = None;
@@ -396,6 +399,7 @@ impl Settings {
             &mut self.templates_dir,
             &mut self.recovery_dir,
             &mut self.library_dir,
+            &mut self.dictionaries_dir,
         ] {
             if folder.as_ref().is_some_and(|p| p.as_os_str().is_empty()) {
                 *folder = None;
@@ -575,6 +579,7 @@ mod tests {
             templates_dir: Some("D:\\Templates".into()),
             recovery_dir: Some("D:\\Recovery".into()),
             library_dir: Some("D:\\Library".into()),
+            dictionaries_dir: Some("D:\\Dictionaries".into()),
             update_checks: Some(true),
             performance: crate::performance_settings::PerformanceSettings {
                 drawing_cache: loricad_canvas::CacheMode::Off,

@@ -38,6 +38,7 @@ fn app() -> LoriCADApp {
     LoriCADApp {
         theme: Default::default(),
         settings_draft: None,
+        spell_draft: None,
         settings_tab: 0,
         plugins_known: Vec::new(),
         plugin_files: Vec::new(),

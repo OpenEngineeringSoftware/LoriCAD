@@ -52,7 +52,7 @@ pub struct CommandDefaults {
     /// The spelling check: its language, options and the user's own words.
     pub spell: Slot<crate::spell_memory::Memory>,
     /// The spelling dictionaries (English built in; the rest as they are added).
-    pub dictionaries: loricad_files::spell::Dictionaries,
+    pub dictionaries: crate::spell_dictionaries::SharedDictionaries,
     pub text: Slot<text_memory::Memory>,
     pub trim: Slot<trim_memory::Memory>,
     /// The margin of every side of a new layout, in mm: the user setting

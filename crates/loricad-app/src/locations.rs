@@ -18,16 +18,24 @@ pub enum Location {
     Recovery,
     /// The Content Manager's library of the user's own blocks.
     Library,
+    /// Spelling dictionaries: `<code>.aff` and `<code>.dic` pairs.
+    Dictionaries,
 }
 
 impl Location {
-    pub const ALL: [Location; 3] = [Location::Templates, Location::Recovery, Location::Library];
+    pub const ALL: [Location; 4] = [
+        Location::Templates,
+        Location::Recovery,
+        Location::Library,
+        Location::Dictionaries,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Templates => key!("Template folder"),
             Self::Recovery => key!("Recovery folder"),
             Self::Library => key!("Block library folder"),
+            Self::Dictionaries => key!("Dictionary folder"),
         }
     }
 
@@ -38,6 +46,9 @@ impl Location {
                 key!("Autosave copies of unsaved drawings. Takes effect the next time the app starts.")
             }
             Self::Library => key!("Your own blocks, kept for use in any drawing. A synced folder works; two people should not write to it at once."),
+            Self::Dictionaries => {
+                key!("Spelling dictionaries for more languages: a .aff and a .dic file for each, such as fr_FR.aff and fr_FR.dic.")
+            }
         }
     }
 
@@ -47,6 +58,7 @@ impl Location {
             Self::Templates => settings.templates_dir.as_ref(),
             Self::Recovery => settings.recovery_dir.as_ref(),
             Self::Library => settings.library_dir.as_ref(),
+            Self::Dictionaries => settings.dictionaries_dir.as_ref(),
         }
     }
 
@@ -55,6 +67,7 @@ impl Location {
             Self::Templates => settings.templates_dir = folder,
             Self::Recovery => settings.recovery_dir = folder,
             Self::Library => settings.library_dir = folder,
+            Self::Dictionaries => settings.dictionaries_dir = folder,
         }
     }
 
@@ -64,6 +77,7 @@ impl Location {
             Self::Templates => app_data().map(|d| d.join("templates")),
             Self::Recovery => app_data().map(|d| d.join("recovery")),
             Self::Library => app_data().map(|d| d.join("library")),
+            Self::Dictionaries => app_data().map(|d| d.join("dictionaries")),
         }
     }
 

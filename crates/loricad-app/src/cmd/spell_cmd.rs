@@ -25,6 +25,8 @@ const SUGGESTIONS: usize = 10;
 struct Check<'a> {
     ed: &'a Editor,
     defaults: std::sync::Arc<CommandDefaults>,
+    /// The dictionaries as the check started.
+    dictionaries: std::sync::Arc<loricad_files::spell::Dictionaries>,
     language: Language,
     /// Words skipped for the rest of the check, in lower case.
     ignored: HashSet<String>,
@@ -47,15 +49,17 @@ pub(crate) fn spell(ed: &mut Editor, view: Option<ZoomSlot>) -> Result<(), Cance
         return Ok(());
     }
     let defaults = ed.defaults();
+    let dictionaries = defaults.dictionaries.get();
     let language = defaults
         .spell
         .get()
         .chosen()
-        .or_else(|| defaults.dictionaries.languages().into_iter().next())
+        .or_else(|| dictionaries.languages().into_iter().next())
         .ok_or(Cancelled)?;
     let mut check = Check {
         ed,
         defaults,
+        dictionaries,
         language,
         ignored: HashSet::new(),
         replace_all: HashMap::new(),
@@ -169,7 +173,7 @@ impl Check<'_> {
             contents,
             item.form,
             &self.language,
-            &self.defaults.dictionaries,
+            &*self.dictionaries,
             memory.token_options(),
             &ignored,
         )?;
@@ -198,14 +202,12 @@ impl Check<'_> {
         let joined = format!("{before}{word}{after}");
         let (before, after) = context_of(&joined, before.len()..before.len() + word.len());
         let suggestions = self
-            .defaults
             .dictionaries
             .suggest(&self.language, &m.word.lookup_form(), SUGGESTIONS)
             .into_iter()
             .map(|s| match_case(&word, &s))
             .collect();
         let languages = self
-            .defaults
             .dictionaries
             .infos()
             .into_iter()

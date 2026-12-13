@@ -6,10 +6,9 @@ use loricad_ui::{widgets, Theme};
 
 use crate::locations::Location;
 use crate::settings::{
-    Settings, AUTOSAVE_CHOICES, CROSSHAIR_SIZE_RANGE, GRID_SPACING_RANGE, GRIP_LIMIT_RANGE,
-    GRIP_SIZE_RANGE, PICK_SIZE_RANGE, SNAP_APERTURE_RANGE, ZOOM_SPEED_RANGE,
+    Settings, CROSSHAIR_SIZE_RANGE, GRID_SPACING_RANGE, GRIP_LIMIT_RANGE, GRIP_SIZE_RANGE,
+    PICK_SIZE_RANGE, SNAP_APERTURE_RANGE, ZOOM_SPEED_RANGE,
 };
-use loricad_ui::key;
 use rust_i18n::t;
 
 /// A folder the user asked to pick on the page; the dialog shows the picker
@@ -26,8 +25,10 @@ pub enum FolderRequest {
 pub const DRAFTING_TAB: usize = 2;
 /// The Plugins page, whose pending changes the dialog's footer says.
 pub const PLUGINS_TAB: usize = 6;
+/// The Spelling page, after Updates.
+pub const SPELLING_TAB: usize = 8;
 
-pub fn tabs() -> [std::borrow::Cow<'static, str>; 8] {
+pub fn tabs() -> [std::borrow::Cow<'static, str>; 9] {
     use rust_i18n::t;
     [
         t!("Display"),
@@ -38,7 +39,16 @@ pub fn tabs() -> [std::borrow::Cow<'static, str>; 8] {
         t!("Automation"),
         t!("Plugins"),
         t!("Updates"),
+        t!("Spelling"),
     ]
+}
+
+/// What the pages besides the plain settings draw from, and what they ask for.
+pub struct Extras<'a, 'p> {
+    pub connections: &'a mut [crate::automation::ConnectionRow],
+    pub plugins: &'a crate::plugins::page::View<'a>,
+    pub request: &'a mut Option<FolderRequest>,
+    pub spell: &'a mut crate::spell_settings_ui::Page<'p>,
 }
 
 pub fn page(
@@ -46,18 +56,23 @@ pub fn page(
     theme: &Theme,
     index: usize,
     draft: &mut Settings,
-    connections: &mut [crate::automation::ConnectionRow],
-    plugins: &crate::plugins::page::View,
-    request: &mut Option<FolderRequest>,
+    x: Extras<'_, '_>,
 ) {
+    let Extras {
+        connections,
+        plugins,
+        request,
+        spell,
+    } = x;
     match index {
         0 => display(ui, theme, draft),
         1 => crate::theme_settings::page(ui, theme, draft),
         DRAFTING_TAB => drafting(ui, theme, draft),
-        3 => files(ui, theme, draft, request),
+        3 => crate::settings_files_ui::files(ui, theme, draft, request),
         4 => crate::performance_settings::page(ui, theme, draft),
         5 => crate::automation::settings_page(ui, theme, draft, connections, request),
         PLUGINS_TAB => crate::plugins::page::page(ui, theme, draft, plugins),
+        SPELLING_TAB => crate::spell_settings_ui::page(ui, theme, spell),
         _ => updates(ui, theme, draft),
     }
 }
@@ -302,138 +317,4 @@ fn dynamic_input(ui: &mut egui::Ui, theme: &Theme, draft: &mut Settings) {
             t!("Show command prompting near crosshairs"),
         );
     });
-}
-
-/// How an autosave interval reads in the list.
-fn autosave_label(minutes: u32) -> String {
-    match minutes {
-        0 => loricad_ui::i18n::tr_in(key!("autosave: Off")).into_owned(),
-        1 => t!("1 minute").into_owned(),
-        n => t!("%{count} minutes", count = n).into_owned(),
-    }
-}
-
-/// Width of the name column of the folder rows.
-const NAME_WIDTH: f32 = 130.0;
-
-/// One folder on one row: its name, where it points now, then Browse and
-/// Default; the note sits beneath.
-fn location_row(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    draft: &mut Settings,
-    location: Location,
-    request: &mut Option<FolderRequest>,
-) {
-    let (text, set) = match location.chosen(draft) {
-        Some(folder) => (folder.display().to_string(), true),
-        None => (
-            location.default_folder().map_or_else(
-                || t!("Chosen by the system").into_owned(),
-                |d| d.display().to_string(),
-            ),
-            false,
-        ),
-    };
-    ui.horizontal(|ui| {
-        ui.add_sized(
-            [NAME_WIDTH, ui.spacing().interact_size.y],
-            egui::Label::new(loricad_ui::i18n::tr(location.label())),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add_enabled_ui(set, |ui| {
-                if widgets::secondary_button(ui, theme, &t!("Default")).clicked() {
-                    location.set(draft, None);
-                }
-            });
-            if widgets::file_button(ui, theme, &t!("Browse...")) {
-                *request = Some(FolderRequest::Choose(location));
-            }
-            let color = if set {
-                theme.colors.text
-            } else {
-                theme.colors.text_weak
-            };
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(text).color(color)).truncate());
-            });
-        });
-    });
-    ui.horizontal(|ui| {
-        ui.add_space(NAME_WIDTH + ui.spacing().item_spacing.x);
-        ui.label(
-            egui::RichText::new(loricad_ui::i18n::tr(location.note()))
-                .size(theme.font_size_small)
-                .color(theme.colors.text_weak),
-        );
-    });
-}
-
-fn files(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    draft: &mut Settings,
-    request: &mut Option<FolderRequest>,
-) {
-    widgets::group_box(ui, theme, &t!("Folders"), |ui| {
-        for (i, location) in Location::ALL.into_iter().enumerate() {
-            if i > 0 {
-                ui.add_space(8.0);
-            }
-            location_row(ui, theme, draft, location, request);
-        }
-    });
-    ui.add_space(6.0);
-    widgets::group_box(ui, theme, &t!("Plugin folders"), |ui| {
-        crate::plugins::page::folders(ui, theme, NAME_WIDTH);
-    });
-    ui.add_space(6.0);
-    widgets::group_box(ui, theme, &t!("Autosave"), |ui| {
-        widgets::field_label(
-            ui,
-            theme,
-            &t!("Keep a recovery copy of unsaved drawings every"),
-        );
-        let width = ui.available_width().min(160.0);
-        widgets::dropdown(
-            ui,
-            theme,
-            "autosave_minutes",
-            &autosave_label(draft.autosave_minutes),
-            width,
-            |ui| {
-                for minutes in AUTOSAVE_CHOICES {
-                    ui.selectable_value(
-                        &mut draft.autosave_minutes,
-                        minutes,
-                        autosave_label(minutes),
-                    );
-                }
-            },
-        );
-        ui.label(
-            egui::RichText::new(t!(
-                "If the app closes unexpectedly, you are offered these copies at the next start."
-            ))
-            .size(theme.font_size_small)
-            .color(theme.colors.text_weak),
-        );
-    });
-    ui.add_space(6.0);
-    widgets::group_box(ui, theme, &t!("Plot"), |ui| {
-        ui.horizontal(|ui| {
-            widgets::field_label(ui, theme, &t!("Default margins"));
-            let margin = &mut draft.plot_margins_mm;
-            widgets::number_field_width(ui, theme, margin, "mm", 0.1, 80.0);
-            *margin = margin.clamp(0.0, 100.0);
-        });
-        ui.label(
-            egui::RichText::new(
-                t!("For PDF and SVG plots of a new drawing, and of a drawing whose printer is not on this computer."),
-            )
-            .size(theme.font_size_small)
-            .color(theme.colors.text_weak),
-        );
-    });
-    crate::file_types::card(ui, theme);
 }

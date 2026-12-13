@@ -112,6 +112,8 @@ pub struct LoriCADApp {
     theme: Theme,
     /// Working copy edited by the Settings dialog while it is open.
     settings_draft: Option<Settings>,
+    /// The Spelling page's working copy, kept while the dialog is open.
+    spell_draft: Option<crate::spell_memory::Memory>,
     settings_tab: usize,
     /// The plugins found at start and each time the Settings dialog opens.
     plugins_known: Vec<crate::plugins::Plugin>,
@@ -239,6 +241,7 @@ impl LoriCADApp {
             file_menu_open: false,
             theme,
             settings_draft: None,
+            spell_draft: None,
             settings_tab: 0,
             plugins_known: crate::plugins::discover(
                 crate::plugins::bundled_dir().as_deref(),

@@ -177,6 +177,9 @@ impl crate::state::AppState {
         self.defaults
             .library
             .set_folder(Location::Library.resolve(settings));
+        self.defaults
+            .dictionaries
+            .reload(Location::Dictionaries.resolve(settings).as_deref());
     }
 }
 

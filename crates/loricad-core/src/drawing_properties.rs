@@ -14,6 +14,9 @@ pub struct DrawingProperties {
     pub comments: String,
     /// The base address relative links in the drawing start from.
     pub hyperlink_base: String,
+    /// The language its text is spell-checked in, as a language code such as
+    /// `fr-FR`; empty to use the user's own choice.
+    pub spell_language: String,
 }
 
 impl DrawingProperties {
@@ -22,7 +25,7 @@ impl DrawingProperties {
         *self == Self::default()
     }
 
-    fn values(&self) -> [&String; 6] {
+    fn values(&self) -> [&String; 7] {
         [
             &self.title,
             &self.subject,
@@ -30,6 +33,7 @@ impl DrawingProperties {
             &self.keywords,
             &self.comments,
             &self.hyperlink_base,
+            &self.spell_language,
         ]
     }
 
@@ -82,6 +86,7 @@ impl DrawingProperties {
             keywords: clean(&self.keywords, false),
             comments: clean(&self.comments, true),
             hyperlink_base: clean(&self.hyperlink_base, false),
+            spell_language: clean(&self.spell_language, false),
         }
     }
 }

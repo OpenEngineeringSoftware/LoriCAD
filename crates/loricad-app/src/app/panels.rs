@@ -360,6 +360,7 @@ impl PanelViewer<'_> {
                 let aids = crate::mtext_editor::Aids {
                     styles: doc.session.document().text_styles(),
                     spell: Some(defaults),
+                    language: &doc.session.document().properties().spell_language,
                 };
                 finished = crate::mtext_editor::show(
                     ui,

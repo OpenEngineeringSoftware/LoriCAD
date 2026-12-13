@@ -2591,6 +2591,8 @@
 "Spelling dictionaries for more languages: a .aff and a .dic file for each, such as fr_FR.aff and fr_FR.dic.": "Dizionari ortografici per altre lingue: un file .aff e un file .dic per ciascuna, come fr_FR.aff e fr_FR.dic."
 "Spelling": "Ortografia"
 "Leave out": "Escludi"
+"Spelling language:": "Lingua ortografica:"
+"Use my setting": "Usa la mia impostazione"
 "Add dictionary...": "Aggiungi dizionario..."
 "Add dictionary": "Aggiungi dizionario"
 "There is no dictionary folder to add to.": "Non c'è una cartella dei dizionari in cui aggiungere."

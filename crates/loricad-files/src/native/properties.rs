@@ -21,6 +21,8 @@ pub(super) struct PropertiesDto {
     comments: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     hyperlink_base: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    spell_language: String,
 }
 
 impl PropertiesDto {
@@ -31,6 +33,7 @@ impl PropertiesDto {
             && self.keywords.is_empty()
             && self.comments.is_empty()
             && self.hyperlink_base.is_empty()
+            && self.spell_language.is_empty()
     }
 
     pub(super) fn of(p: &DrawingProperties) -> Self {
@@ -41,6 +44,7 @@ impl PropertiesDto {
             keywords: p.keywords.clone(),
             comments: p.comments.clone(),
             hyperlink_base: p.hyperlink_base.clone(),
+            spell_language: p.spell_language.clone(),
         }
     }
 
@@ -53,6 +57,7 @@ impl PropertiesDto {
             keywords: self.keywords,
             comments: self.comments,
             hyperlink_base: self.hyperlink_base,
+            spell_language: self.spell_language,
         };
         match properties.validate() {
             Ok(()) => Ok(properties),

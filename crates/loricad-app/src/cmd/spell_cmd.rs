@@ -28,6 +28,9 @@ struct Check<'a> {
     /// The dictionaries as the check started.
     dictionaries: std::sync::Arc<loricad_files::spell::Dictionaries>,
     language: Language,
+    /// Set when the user picks another language in the dialog: the drawing
+    /// is then given it, with the check's other changes.
+    picked: Option<Language>,
     /// Words skipped for the rest of the check, in lower case.
     ignored: HashSet<String>,
     /// Words to change wherever they come up, as written.
@@ -50,17 +53,18 @@ pub(crate) fn spell(ed: &mut Editor, view: Option<ZoomSlot>) -> Result<(), Cance
     }
     let defaults = ed.defaults();
     let dictionaries = defaults.dictionaries.get();
+    let drawing = ed.read(|doc| doc.properties().spell_language.clone())?;
     let language = defaults
         .spell
         .get()
-        .chosen()
-        .or_else(|| dictionaries.languages().into_iter().next())
+        .language_in_use(&drawing, &dictionaries)
         .ok_or(Cancelled)?;
     let mut check = Check {
         ed,
         defaults,
         dictionaries,
         language,
+        picked: None,
         ignored: HashSet::new(),
         replace_all: HashMap::new(),
         edited: BTreeMap::new(),
@@ -144,6 +148,7 @@ impl Check<'_> {
                     self.defaults
                         .spell
                         .change(|memory| memory.language = Some(code));
+                    self.picked = Some(language.clone());
                     self.language = language;
                     from = 0;
                 }
@@ -301,8 +306,16 @@ impl Check<'_> {
                 .or_default()
                 .push((place.slot, contents));
         }
-        if !by_object.is_empty() {
+        let picked = self.picked.take().map(|l| l.code().to_owned());
+        if !by_object.is_empty() || picked.is_some() {
             self.ed.transaction("Spell", move |tx| {
+                if let Some(code) = picked {
+                    let mut properties = tx.document().properties().clone();
+                    if properties.spell_language != code {
+                        properties.spell_language = code;
+                        tx.perform(loricad_commands::SetProperties::new(properties));
+                    }
+                }
                 for (id, slots) in by_object {
                     tx.modify(id, |entity| {
                         let mut now = entity.clone();

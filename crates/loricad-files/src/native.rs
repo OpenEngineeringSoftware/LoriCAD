@@ -1544,9 +1544,11 @@ mod tests {
             title: "Plan".into(),
             author: "Ada".into(),
             comments: "two\nlines".into(),
+            spell_language: "fr-FR".into(),
             ..DrawingProperties::default()
         });
         assert_eq!(roundtrip(&document), document);
+        assert_eq!(roundtrip(&document).properties().spell_language, "fr-FR");
         assert_eq!(roundtrip(&document).properties().author, "Ada");
         let written = String::from_utf8(NativeFormat.write(&document).unwrap().bytes).unwrap();
         assert!(written.contains("\"properties\""));

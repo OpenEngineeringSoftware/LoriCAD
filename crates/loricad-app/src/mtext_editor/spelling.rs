@@ -9,14 +9,12 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use eframe::egui::{self, Color32, Pos2, Shape, Stroke};
-use loricad_core::spell::{misspellings, Language, Place, Slot, Speller, TextForm};
+use loricad_core::spell::{misspellings, Place, Slot, Speller, TextForm};
 use loricad_core::{EntityId, TextStyle};
-use loricad_files::spell::Dictionaries;
 use rust_i18n::t;
 
 use super::state::MTextEditor;
 use crate::defaults::CommandDefaults;
-use crate::spell_memory::Memory;
 use crate::spell_scope::match_case;
 
 /// How many suggestions the menu offers.
@@ -30,6 +28,8 @@ const WAVE_STEP: f32 = 3.0;
 pub struct Aids<'a> {
     pub styles: &'a [TextStyle],
     pub spell: Option<Arc<CommandDefaults>>,
+    /// The drawing's spelling language (a code, or empty).
+    pub language: &'a str,
 }
 
 impl<'a> Aids<'a> {
@@ -39,6 +39,7 @@ impl<'a> Aids<'a> {
         Self {
             styles,
             spell: None,
+            language: "",
         }
     }
 }
@@ -73,26 +74,20 @@ fn target_id() -> egui::Id {
     egui::Id::unique("mtext_spell_target")
 }
 
-/// The language checked: the one chosen, else the first dictionary.
-fn language_of(memory: &Memory, dictionaries: &Dictionaries) -> Option<Language> {
-    memory
-        .chosen()
-        .or_else(|| dictionaries.languages().into_iter().next())
-}
-
 /// The byte ranges of the misspelt words of the draft. Empty when checking
 /// is off or the language has no dictionary.
 fn found(
     ctx: &egui::Context,
     editor: &MTextEditor,
     defaults: &CommandDefaults,
+    drawing: &str,
 ) -> Vec<Range<usize>> {
     let memory = defaults.spell.get();
     if !memory.as_you_type {
         return Vec::new();
     }
     let dictionaries = defaults.dictionaries.get();
-    let Some(language) = language_of(&memory, &dictionaries) else {
+    let Some(language) = memory.language_in_use(drawing, &dictionaries) else {
         return Vec::new();
     };
     let ignored: Ignored = ctx.data(|d| d.get_temp(ignored_id())).unwrap_or_default();
@@ -150,7 +145,7 @@ pub(super) fn paint(
     let Some(defaults) = &aids.spell else { return };
     let layout = editor.layout();
     let caret = layout.carets.get(editor.caret()).map(|c| c.source);
-    for range in found(ctx, editor, defaults) {
+    for range in found(ctx, editor, defaults, aids.language) {
         if caret.is_some_and(|c| (range.start..=range.end).contains(&c)) {
             continue;
         }
@@ -203,7 +198,7 @@ pub(super) fn menu(
     if response.secondary_clicked() {
         let at = editor.layout().carets.get(editor.caret()).map(|c| c.source);
         let target = at.and_then(|at| {
-            found(ctx, editor, defaults)
+            found(ctx, editor, defaults, aids.language)
                 .into_iter()
                 .find(|r| (r.start..=r.end).contains(&at))
         });
@@ -226,20 +221,21 @@ pub(super) fn menu(
     let Some(target) = ctx.data(|d| d.get_temp::<Target>(target_id())) else {
         return;
     };
-    response.context_menu(|ui| menu_items(ui, ctx, editor, defaults, &target, now));
+    response
+        .context_menu(|ui| menu_items(ui, ctx, editor, (defaults, aids.language), &target, now));
 }
 
 fn menu_items(
     ui: &mut egui::Ui,
     ctx: &egui::Context,
     editor: &mut MTextEditor,
-    defaults: &CommandDefaults,
+    (defaults, drawing): (&CommandDefaults, &str),
     target: &Target,
     now: f64,
 ) {
     let memory = defaults.spell.get();
     let dictionaries = defaults.dictionaries.get();
-    let Some(language) = language_of(&memory, &dictionaries) else {
+    let Some(language) = memory.language_in_use(drawing, &dictionaries) else {
         return;
     };
     let word = loricad_core::spell::lookup_form(&target.word);
@@ -292,20 +288,20 @@ mod tests {
                 .map(|r| e.contents()[r.clone()].to_owned())
                 .collect()
         };
-        let first = found(&ctx, &e, &defaults);
+        let first = found(&ctx, &e, &defaults, "");
         assert_eq!(words(&first, &e), ["windw", "agian"]);
         // Asked again with nothing changed: the same answer.
-        assert_eq!(found(&ctx, &e, &defaults), first);
+        assert_eq!(found(&ctx, &e, &defaults, ""), first);
         // An added word is no longer marked.
-        let en = Language::parse("en-US").unwrap();
+        let en = loricad_core::spell::Language::parse("en-US").unwrap();
         defaults.spell.change(|m| m.add(&en, "agian"));
-        assert_eq!(words(&found(&ctx, &e, &defaults), &e), ["windw"]);
+        assert_eq!(words(&found(&ctx, &e, &defaults, ""), &e), ["windw"]);
         // So is one the menu ignored.
         ctx.data_mut(|d| d.insert_temp(ignored_id(), Ignored(["windw".to_owned()].into())));
-        assert!(found(&ctx, &e, &defaults).is_empty());
+        assert!(found(&ctx, &e, &defaults, "").is_empty());
         // Typing changes what is marked.
         e.insert(" wrold", 0.0);
-        assert_eq!(words(&found(&ctx, &e, &defaults), &e), ["wrold"]);
+        assert_eq!(words(&found(&ctx, &e, &defaults, ""), &e), ["wrold"]);
     }
 
     #[test]
@@ -313,7 +309,7 @@ mod tests {
         let ctx = egui::Context::default();
         let defaults = CommandDefaults::default();
         defaults.spell.change(|m| m.as_you_type = false);
-        assert!(found(&ctx, &editor("windw"), &defaults).is_empty());
+        assert!(found(&ctx, &editor("windw"), &defaults, "").is_empty());
     }
 
     #[test]
@@ -339,6 +335,7 @@ mod tests {
         let aids = Aids {
             styles: &[],
             spell: Some(Arc::clone(defaults)),
+            language: "",
         };
         let input = egui::RawInput {
             screen_rect: Some(super::super::window_tests::CANVAS),

@@ -200,3 +200,30 @@ fn match_case_follows_the_word() {
     assert_eq!(match_case("dor", "door"), "door");
     assert_eq!(match_case("Dor", "iPad"), "iPad");
 }
+
+#[test]
+fn the_drawings_language_starts_the_check_and_a_pick_is_kept_in_the_drawing() {
+    let mut state = drawing();
+    assert!(state.drawing_properties().spell_language.is_empty());
+    let mut props = state.drawing_properties();
+    props.spell_language = "en-GB".to_owned();
+    state.set_drawing_properties(props);
+    start(&mut state);
+    assert_eq!(asked(&state).unwrap().language, lang("en-GB"));
+    choose(&mut state, SpellChoice::Language(lang("en-US")));
+    choose(&mut state, SpellChoice::Stop);
+    assert_eq!(state.drawing_properties().spell_language, "en-US");
+    state.undo();
+    assert_eq!(state.drawing_properties().spell_language, "en-GB");
+}
+
+#[test]
+fn a_drawing_language_with_no_dictionary_falls_back_to_the_users() {
+    let mut state = drawing();
+    let mut props = state.drawing_properties();
+    props.spell_language = "fr-FR".to_owned();
+    state.set_drawing_properties(props);
+    start(&mut state);
+    assert_eq!(asked(&state).unwrap().language, lang("en-US"));
+    choose(&mut state, SpellChoice::Stop);
+}

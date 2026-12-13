@@ -52,6 +52,21 @@ impl Memory {
         self.language.as_deref().and_then(Language::parse)
     }
 
+    /// The language to check in: the drawing's own (`drawing`, a code or
+    /// empty) when a dictionary serves it, else the user's choice, else the
+    /// first dictionary.
+    pub fn language_in_use(
+        &self,
+        drawing: &str,
+        dictionaries: &loricad_files::spell::Dictionaries,
+    ) -> Option<Language> {
+        use loricad_core::spell::Speller;
+        Language::parse(drawing)
+            .filter(|l| dictionaries.check(l, "a").is_some())
+            .or_else(|| self.chosen())
+            .or_else(|| dictionaries.languages().into_iter().next())
+    }
+
     /// Whether `word` is in the user's own list for `language`, ignoring case.
     pub fn knows(&self, language: &Language, word: &str) -> bool {
         self.words

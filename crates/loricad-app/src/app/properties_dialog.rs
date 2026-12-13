@@ -21,6 +21,41 @@ fn line(ui: &mut egui::Ui, theme: &Theme, label: &str, value: &mut String) {
     ui.add_space(4.0);
 }
 
+/// The language the drawing's text is spell-checked in: the user's own
+/// choice (empty), or one of the dictionaries installed.
+fn spelling_language(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    languages: &[loricad_files::spell::DictionaryInfo],
+    code: &mut String,
+) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            vec2(LABEL, theme.control_height),
+            egui::Label::new(t!("Spelling language:")),
+        );
+        let shown = languages
+            .iter()
+            .find(|i| i.language.code() == code.as_str())
+            .map_or_else(|| t!("Use my setting").into_owned(), |i| i.name.clone());
+        let width = ui.available_width().min(240.0);
+        widgets::dropdown(ui, theme, "drawing_spell_language", &shown, width, |ui| {
+            if ui
+                .selectable_label(code.is_empty(), t!("Use my setting"))
+                .clicked()
+            {
+                code.clear();
+            }
+            for info in languages {
+                let on = info.language.code() == code.as_str();
+                if ui.selectable_label(on, &info.name).clicked() {
+                    *code = info.language.code().to_owned();
+                }
+            }
+        });
+    });
+}
+
 impl LoriCADApp {
     /// The window opened by `format.properties`.
     pub(super) fn properties_window(&mut self, ctx: &egui::Context) {
@@ -29,6 +64,7 @@ impl LoriCADApp {
         };
         let (mut open, mut ok, mut cancel) = (true, false, false);
         let theme = &self.theme;
+        let languages = self.state.defaults().dictionaries.get().infos();
         widgets::dialog(
             ctx,
             theme,
@@ -54,6 +90,7 @@ impl LoriCADApp {
                     });
                     ui.add_space(4.0);
                     line(ui, theme, &t!("Hyperlink base:"), &mut draft.hyperlink_base);
+                    spelling_language(ui, theme, &languages, &mut draft.spell_language);
                 });
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {

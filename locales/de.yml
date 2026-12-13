@@ -2593,6 +2593,8 @@
 "Spelling dictionaries for more languages: a .aff and a .dic file for each, such as fr_FR.aff and fr_FR.dic.": "Rechtschreibwörterbücher für weitere Sprachen: je eine .aff- und eine .dic-Datei, etwa fr_FR.aff und fr_FR.dic."
 "Spelling": "Rechtschreibung"
 "Leave out": "Auslassen"
+"Spelling language:": "Rechtschreibsprache:"
+"Use my setting": "Meine Einstellung verwenden"
 "Add dictionary...": "Wörterbuch hinzufügen..."
 "Add dictionary": "Wörterbuch hinzufügen"
 "There is no dictionary folder to add to.": "Es gibt keinen Wörterbuchordner, in den hinzugefügt werden kann."

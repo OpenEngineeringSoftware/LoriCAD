@@ -11,8 +11,10 @@ use rust_i18n::t;
 
 use super::LoriCADApp;
 
-const WIDTH: f32 = 460.0;
-const LIST_HEIGHT: f32 = 120.0;
+const WIDTH: f32 = 600.0;
+/// The column of choices on the right.
+const BUTTONS: f32 = 150.0;
+const LIST_HEIGHT: f32 = 170.0;
 
 /// The dialog while it is open: what is typed in the correction box. A new
 /// word (a different step) starts it over with the first suggestion.
@@ -53,75 +55,19 @@ impl LoriCADApp {
         let (mut open, mut choice) = (true, None);
 
         widgets::dialog(ctx, theme, &t!("Check Spelling"), &mut open, WIDTH, |ui| {
-            ui.label(t!("Not in dictionary:"));
-            context_line(ui, &step);
-            ui.add_space(8.0);
-            ui.label(t!("Change to:"));
-            ui.add(
-                egui::TextEdit::singleline(&mut dialog.replacement).desired_width(f32::INFINITY),
-            );
-            ui.add_space(4.0);
-            ui.label(t!("Suggestions:"));
-            egui::Frame::group(ui.style()).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                egui::ScrollArea::vertical()
-                    .max_height(LIST_HEIGHT)
-                    .min_scrolled_height(LIST_HEIGHT)
-                    .show(ui, |ui| {
-                        if step.suggestions.is_empty() {
-                            ui.weak(t!("(no suggestions)"));
-                        }
-                        for suggestion in &step.suggestions {
-                            let on = dialog.replacement == *suggestion;
-                            let row = ui.selectable_label(on, suggestion);
-                            if row.clicked() {
-                                dialog.replacement.clone_from(suggestion);
-                            }
-                            if row.double_clicked() {
-                                choice = Some(SpellChoice::Change(suggestion.clone()));
-                            }
-                        }
-                    });
-            });
-            ui.add_space(6.0);
-            if let Some(picked) = language_row(ui, &step) {
-                choice = Some(SpellChoice::Language(picked));
-            }
-            ui.add_space(6.0);
-            let replacement = dialog.replacement.trim().to_owned();
-            ui.horizontal_wrapped(|ui| {
-                if widgets::secondary_button(ui, theme, &t!("Ignore")).clicked() {
-                    choice = Some(SpellChoice::Ignore);
-                }
-                if widgets::secondary_button(ui, theme, &t!("Ignore All")).clicked() {
-                    choice = Some(SpellChoice::IgnoreAll);
-                }
-                if widgets::secondary_button(ui, theme, &t!("Add to Dictionary")).clicked() {
-                    choice = Some(SpellChoice::Add);
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                ui.add_enabled_ui(!replacement.is_empty(), |ui| {
-                    if widgets::primary_button(ui, theme, &t!("Change")).clicked() {
-                        choice = Some(SpellChoice::Change(replacement.clone()));
-                    }
-                    if widgets::secondary_button(ui, theme, &t!("Change All")).clicked() {
-                        choice = Some(SpellChoice::ChangeAll(replacement.clone()));
-                    }
+            ui.horizontal_top(|ui| {
+                let main =
+                    (ui.available_width() - BUTTONS - ui.spacing().item_spacing.x).max(120.0);
+                ui.vertical(|ui| {
+                    ui.set_width(main);
+                    fields(ui, &step, &mut dialog, &mut choice);
                 });
-                if widgets::secondary_button(ui, theme, &t!("Close")).clicked() {
-                    choice = Some(SpellChoice::Stop);
-                }
+                ui.vertical(|ui| {
+                    ui.set_width(BUTTONS);
+                    let replacement = dialog.replacement.trim().to_owned();
+                    buttons(ui, theme, &replacement, &mut choice);
+                });
             });
-            ui.add_space(4.0);
-            ui.weak(
-                t!(
-                    "Checked %{done} of %{total}",
-                    done = step.done,
-                    total = step.total
-                )
-                .to_string(),
-            );
         });
 
         match choice {
@@ -136,6 +82,99 @@ impl LoriCADApp {
             None => self.state.command_dialogs.spell = Some(dialog),
         }
     }
+}
+
+/// The left side: the word in its sentence, the correction, the suggestions
+/// (a tall list, double-click to change) and the dictionary in use.
+fn fields(
+    ui: &mut egui::Ui,
+    step: &SpellStep,
+    dialog: &mut Spelling,
+    choice: &mut Option<SpellChoice>,
+) {
+    ui.label(t!("Not in dictionary:"));
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        context_line(ui, step);
+    });
+    ui.add_space(4.0);
+    ui.label(t!("Change to:"));
+    ui.add(egui::TextEdit::singleline(&mut dialog.replacement).desired_width(f32::INFINITY));
+    ui.add_space(4.0);
+    ui.label(t!("Suggestions:"));
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        egui::ScrollArea::vertical()
+            .max_height(LIST_HEIGHT)
+            .min_scrolled_height(LIST_HEIGHT)
+            .id_salt("spell_suggestions")
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if step.suggestions.is_empty() {
+                    ui.weak(t!("(no suggestions)"));
+                }
+                for suggestion in &step.suggestions {
+                    let on = dialog.replacement == *suggestion;
+                    let row = ui.selectable_label(on, suggestion);
+                    if row.clicked() {
+                        dialog.replacement.clone_from(suggestion);
+                    }
+                    if row.double_clicked() {
+                        *choice = Some(SpellChoice::Change(suggestion.clone()));
+                    }
+                }
+            });
+    });
+    ui.add_space(4.0);
+    if let Some(picked) = language_row(ui, step) {
+        *choice = Some(SpellChoice::Language(picked));
+    }
+    ui.add_space(2.0);
+    ui.weak(
+        t!(
+            "Checked %{done} of %{total}",
+            done = step.done,
+            total = step.total
+        )
+        .to_string(),
+    );
+}
+
+/// The right side: the choices, one under another at one width.
+fn buttons(
+    ui: &mut egui::Ui,
+    theme: &loricad_ui::Theme,
+    replacement: &str,
+    choice: &mut Option<SpellChoice>,
+) {
+    ui.with_layout(
+        egui::Layout::top_down_justified(egui::Align::Center),
+        |ui| {
+            ui.add_space(ui.spacing().item_spacing.y + 18.0);
+            if widgets::secondary_button(ui, theme, &t!("Ignore")).clicked() {
+                *choice = Some(SpellChoice::Ignore);
+            }
+            if widgets::secondary_button(ui, theme, &t!("Ignore All")).clicked() {
+                *choice = Some(SpellChoice::IgnoreAll);
+            }
+            if widgets::secondary_button(ui, theme, &t!("Add to Dictionary")).clicked() {
+                *choice = Some(SpellChoice::Add);
+            }
+            ui.add_space(10.0);
+            ui.add_enabled_ui(!replacement.is_empty(), |ui| {
+                if widgets::primary_button(ui, theme, &t!("Change")).clicked() {
+                    *choice = Some(SpellChoice::Change(replacement.to_owned()));
+                }
+                if widgets::secondary_button(ui, theme, &t!("Change All")).clicked() {
+                    *choice = Some(SpellChoice::ChangeAll(replacement.to_owned()));
+                }
+            });
+            ui.add_space(10.0);
+            if widgets::secondary_button(ui, theme, &t!("Close")).clicked() {
+                *choice = Some(SpellChoice::Stop);
+            }
+        },
+    );
 }
 
 /// The words round the unknown one, which stands out.

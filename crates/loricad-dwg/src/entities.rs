@@ -303,7 +303,7 @@ pub(crate) fn read_polyline2d(
 /// The handles of the vertices a polyline owns: a count from the data, then
 /// the handles (the SEQEND handle after them is not needed). Before R2004
 /// the first and the last vertex, for [`crate::chain::resolve`].
-fn owned_vertices(
+pub(crate) fn owned_vertices(
     s: &mut ObjectStreams<'_>,
     limits: &DwgLimits,
 ) -> Result<Vec<DwgHandle>, DwgError> {

@@ -14,8 +14,8 @@ use crate::error::{DwgError, DwgErrorKind, DwgStage};
 use crate::handles::DwgHandle;
 use crate::header::DwgHeader;
 use crate::limits::DwgLimits;
-use crate::lineweight::{lineweight, DwgLineweight, BY_LAYER};
-use crate::pass::{Look, Pass, Record, Stored};
+use crate::lineweight::{lineweight, DwgLineweight};
+use crate::pass::{Pass, Record, Stored};
 use crate::report::{Degradation, ImportReport, Skipped};
 use crate::shapes::{self, DwgAttribute, Shape, MAX_ABS_COORDINATE};
 use crate::spline;
@@ -110,6 +110,9 @@ fn decode(
         pass.next.insert(v.handle, refs.next);
     }
     let ObjectKind::Fixed(kind) = v.kind else {
+        if crate::mesh::store_class(v, limits, pass) {
+            return Ok(());
+        }
         if v.is_entity {
             pass.others.insert(v.handle, v.kind.name());
         }
@@ -174,6 +177,9 @@ fn decode(
         FixedType::Vertex2d => Stored::Vertex(entities::read_vertex2d(s)?),
         FixedType::Polyline3d => Stored::Polyline3d(entities::read_polyline3d(s, limits)?),
         FixedType::Vertex3d => Stored::Vertex3d(entities::read_vertex3d(s)?),
+        FixedType::VertexPface => Stored::Vertex3d(entities::read_vertex3d(s)?),
+        FixedType::PolylinePface => Stored::Polyface(crate::mesh::read_polyface(s, limits)?),
+        FixedType::VertexPfaceFace => Stored::FaceRecord(crate::mesh::read_face_record(s)?),
         FixedType::Insert => Stored::Insert(entities::read_insert(s, v.handle, limits)?),
         FixedType::Block | FixedType::Endblk | FixedType::Seqend => return Ok(()),
         other => {
@@ -183,17 +189,7 @@ fn decode(
             return Ok(());
         }
     };
-    let entity = common.entity;
-    let look = Look {
-        layer: refs.layer,
-        color_index: entity.map_or(256, |e| e.color.index),
-        true_color: entity.and_then(|e| e.color.rgb),
-        linetype_flags: entity.map_or(0, |e| e.linetype_flags),
-        linetype: refs.linetype,
-        linetype_scale: entity.map_or(1.0, |e| e.linetype_scale),
-        lineweight: entity.map_or(BY_LAYER, |e| e.lineweight),
-        invisible: entity.is_some_and(|e| e.invisible & 1 != 0),
-    };
+    let look = crate::mesh::look_of(common, refs);
     pass.records.insert(v.handle, Record { look, stored });
     Ok(())
 }
@@ -246,7 +242,10 @@ fn shape_of(record: &Record, pass: &Pass, report: &mut ImportReport) -> Result<S
                 .collect();
             shapes::polyline3d(&points, header.closed, report)
         }
-        Stored::Vertex(_) | Stored::Vertex3d(_) => Err(Skipped::InvalidGeometry),
+        Stored::Vertex(_) | Stored::Vertex3d(_) | Stored::FaceRecord(_) => {
+            Err(Skipped::InvalidGeometry)
+        }
+        Stored::Polyface(_) | Stored::Mesh(_) => Err(Skipped::InvalidGeometry),
         Stored::Text(d) => text::text(d, report),
         // An attribute belongs to the reference that owns it (see `insert`).
         Stored::Attrib(_) => Err(Skipped::Unsupported("ATTRIB".into())),
@@ -314,22 +313,26 @@ fn entities_of(
             report.normalized.len(),
         );
         let (layer, color, linetype, lineweight) = attributes(handle, &record.look, pass, report)?;
-        match shape_of(record, pass, report) {
-            Ok(shape) => {
-                let untouched = report.degraded.values().sum::<u64>() == before_d
-                    && report.normalized.len() == before_n;
-                report.exact_entities += u64::from(untouched);
-                entities.push(DwgEntity {
-                    handle,
-                    layer,
-                    color,
-                    linetype,
-                    linetype_scale: record.look.linetype_scale,
-                    lineweight,
-                    shape,
-                });
+        let shapes = crate::mesh::faces_of(record, pass, report)
+            .unwrap_or_else(|| vec![shape_of(record, pass, report)]);
+        for shape in shapes {
+            match shape {
+                Ok(shape) => {
+                    let untouched = report.degraded.values().sum::<u64>() == before_d
+                        && report.normalized.len() == before_n;
+                    report.exact_entities += u64::from(untouched);
+                    entities.push(DwgEntity {
+                        handle,
+                        layer,
+                        color,
+                        linetype: linetype.clone(),
+                        linetype_scale: record.look.linetype_scale,
+                        lineweight,
+                        shape,
+                    });
+                }
+                Err(why) => report.skip(why),
             }
-            Err(why) => report.skip(why),
         }
     }
     Ok(entities)
@@ -449,6 +452,8 @@ impl Drawing {
 mod tests {
     use super::*;
     use crate::common::TableColor;
+    use crate::lineweight::BY_LAYER;
+    use crate::pass::Look;
     use crate::tables::LayerData;
 
     const LAYER: DwgHandle = DwgHandle(0x10);

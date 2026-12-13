@@ -70,6 +70,7 @@ pub(crate) fn resolve(pass: &mut Pass) -> Result<(), DwgError> {
             }
             Stored::Polyline(p) => p.vertices = walk(&p.vertices, &next)?,
             Stored::Polyline3d(p) => p.vertices = walk(&p.vertices, &next)?,
+            Stored::Polyface(p) => p.vertices = walk(&p.vertices, &next)?,
             _ => {}
         }
     }

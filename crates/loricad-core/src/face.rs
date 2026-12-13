@@ -67,6 +67,33 @@ pub fn plan_outline(corners: [[f64; 2]; 4], hidden: u8) -> Option<Entity> {
     }
 }
 
+/// The plan view of a mesh face with any number of corners (all its edges
+/// shown): a closed polyline, a line for a face seen edge-on, `None` for a
+/// face over one point. Corners that repeat the one before are dropped.
+pub fn plan_polygon(corners: &[[f64; 2]]) -> Option<Entity> {
+    if corners.iter().flatten().any(|v| !v.is_finite()) {
+        return None;
+    }
+    let mut points: Vec<Point> = Vec::with_capacity(corners.len());
+    for c in corners {
+        let at = Point::new(c[0], c[1]);
+        if points.last() != Some(&at) {
+            points.push(at);
+        }
+    }
+    if points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    match points.len() {
+        0 | 1 => None,
+        2 => Some(Entity::Line {
+            start: points[0],
+            end: points[1],
+        }),
+        _ => Some(polyline(points, true)),
+    }
+}
+
 fn polyline(points: Vec<Point>, closed: bool) -> Entity {
     Entity::Polyline {
         points,
@@ -141,6 +168,25 @@ mod tests {
     #[test]
     fn a_face_over_one_point_has_no_outline() {
         assert!(plan_outline([[1.0, 1.0]; 4], 0).is_none());
+    }
+
+    #[test]
+    fn a_polygon_drops_repeats_and_collapses_to_a_line() {
+        let hex = [
+            [0.0, 0.0],
+            [2.0, 0.0],
+            [3.0, 1.0],
+            [2.0, 2.0],
+            [0.0, 2.0],
+            [-1.0, 1.0],
+        ];
+        let (p, closed) = points(&plan_polygon(&hex).unwrap());
+        assert!(closed);
+        assert_eq!(p.len(), 6);
+        let wall = [[0.0, 0.0], [5.0, 0.0], [5.0, 0.0], [0.0, 0.0]];
+        assert!(matches!(plan_polygon(&wall), Some(Entity::Line { .. })));
+        assert!(plan_polygon(&[[1.0, 1.0]; 5]).is_none());
+        assert!(plan_polygon(&[[f64::NAN, 0.0]; 3]).is_none());
     }
 
     #[test]

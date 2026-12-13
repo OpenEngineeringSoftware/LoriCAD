@@ -60,6 +60,7 @@ mod inventory;
 mod limits;
 mod lineweight;
 mod mask;
+mod mesh;
 mod object;
 mod pages21;
 mod pass;

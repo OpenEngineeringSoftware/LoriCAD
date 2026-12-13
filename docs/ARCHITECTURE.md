@@ -342,7 +342,11 @@ Rules that follow:
   edges are hidden, a line for a face seen edge-on, and nothing (counted as skipped) for a
   face over one point or with every edge hidden; two opposite visible edges are drawn as the
   whole outline, since one polyline cannot show them apart. Neighbouring faces of a terrain
-  share edges, which are drawn twice. `Loaded::flattened` counts
+  share edges, which are drawn twice. A polyface mesh (DXF `POLYLINE` flag 64, DWG type 0x1D with its
+  position and face vertices) and a `MESH` (DXF, and the DWG class) are drawn the same way, one object per
+  face (`dxf/read/mesh.rs`, `loricad-dwg/src/mesh.rs`; a `MESH` face of five or more corners is a closed polyline,
+  `face::plan_polygon`). A `MESH` is its cage: the vertices and faces as stored, with no subdivision
+  level, creases or edge list applied. Polygon meshes (flag 16 or 32) are still skipped. `Loaded::flattened` counts
   the objects shown from above; the app keeps it as `Doc::flattened_on_open`, and
   Export DXF to the very file such a drawing was imported from asks first ("Export
   over the original?", `AppState::export_over`) because that is the one way to lose

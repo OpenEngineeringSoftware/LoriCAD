@@ -29,6 +29,7 @@ mod layer;
 mod layouts;
 mod leader;
 mod ltype;
+mod mesh;
 mod mleader;
 mod polyline;
 mod spline;
@@ -177,6 +178,8 @@ struct Importer {
     flattened: usize,
     /// A vertex of the open POLYLINE has a height.
     vertex_lifted: bool,
+    /// The open polyface mesh, whose VERTEX records are positions and faces.
+    polyface: Option<mesh::Polyface>,
     paper_space: usize,
     /// Objects with group 60 set to 1, which the file hides.
     invisible: usize,
@@ -277,6 +280,16 @@ impl Importer {
     ) {
         match record.name.as_str() {
             _ if self.attribute_record(record) => {}
+            "VERTEX" if self.polyface.is_some() => {
+                if let Some(mesh) = self.polyface.as_mut() {
+                    mesh.vertex(record);
+                }
+            }
+            "SEQEND" if self.polyface.is_some() => {
+                if let Some(mesh) = self.polyface.take() {
+                    self.polyface_end(mesh);
+                }
+            }
             "VERTEX" => {
                 if let Some((_, vertices)) = open.as_mut() {
                     // Spline control points (flag 16) are not on the curve.
@@ -298,6 +311,7 @@ impl Importer {
             }
             "LINE" | "CIRCLE" | "ARC" | "POINT" => self.basic(record),
             "3DFACE" => self.face(record),
+            "MESH" => self.mesh(record),
             "XLINE" | "RAY" => self.infinite_line(record),
             "ELLIPSE" => self.ellipse(record),
             "SPLINE" => self.spline(record),
@@ -316,8 +330,11 @@ impl Importer {
                 self.polyline(record, &vertices, (constant, constant), closed);
             }
             "POLYLINE" => {
-                // Meshes and polyface meshes are surfaces, not 2D lines.
-                if record.int(70).unwrap_or(0) & (16 | 32 | 64) != 0 {
+                let flags = record.int(70).unwrap_or(0);
+                if flags & 64 != 0 {
+                    self.polyface = Some(mesh::Polyface::new(record));
+                } else if flags & (16 | 32) != 0 {
+                    // A polygon mesh is a surface, not 2D lines.
                     self.skip("POLYLINE (mesh)");
                 } else {
                     *open = Some((record, Vec::new()));

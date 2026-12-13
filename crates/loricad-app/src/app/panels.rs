@@ -304,6 +304,7 @@ impl PanelViewer<'_> {
         // The raster pictures, read off this thread (see `raster_cache.rs`).
         let state = &mut *self.state;
         state.feed_rasters(ui.ctx());
+        let defaults = self.state.defaults().clone();
         let doc = &mut self.state.docs[self.state.active];
         doc.view.set_wheel_through_exclusions(editing);
         doc.view
@@ -356,6 +357,10 @@ impl PanelViewer<'_> {
         let mut finished = None;
         if let (true, Some(canvas)) = (editing, output.rect) {
             if let Some(editor) = doc.mtext_editor.as_mut() {
+                let aids = crate::mtext_editor::Aids {
+                    styles: doc.session.document().text_styles(),
+                    spell: Some(defaults),
+                };
                 finished = crate::mtext_editor::show(
                     ui,
                     canvas,
@@ -363,7 +368,7 @@ impl PanelViewer<'_> {
                     &self.style,
                     self.theme,
                     editor,
-                    doc.session.document().text_styles(),
+                    &aids,
                 );
             }
         }

@@ -49,7 +49,7 @@ pub fn show(
     style: &CanvasStyle,
     theme: &Theme,
     editor: &mut MTextEditor,
-    styles: &[loricad_core::TextStyle],
+    aids: &super::Aids<'_>,
 ) -> Option<Outcome> {
     let ctx = ui.ctx().clone();
     let now = ctx.input(|i| i.time);
@@ -87,7 +87,11 @@ pub fn show(
             },
         );
     });
-    let pressed = ctx.input(|i| i.pointer.primary_pressed());
+    // A right-click also puts the caret under the pointer, so the spelling
+    // menu knows which word it is for.
+    let pressed = ctx.input(|i| {
+        i.pointer.primary_pressed() || i.pointer.button_pressed(egui::PointerButton::Secondary)
+    });
     let shift = ctx.input(|i| i.modifiers.shift);
     if response.hovered() && !on_grip {
         ctx.set_cursor_icon(egui::CursorIcon::Text);
@@ -111,6 +115,7 @@ pub fn show(
             editor.place_at(x, y, true);
         }
     }
+    super::spelling::menu(&response, &ctx, editor, aids, now);
     let events = if typing_elsewhere {
         Vec::new()
     } else {
@@ -200,6 +205,14 @@ pub fn show(
         TextColor::Rgb(v) => Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8),
     };
     paint_text(&painter, camera, canvas, &text, &layout, &color);
+    super::spelling::paint(
+        &ctx,
+        &painter,
+        &to_screen,
+        editor,
+        aids,
+        ui.visuals().error_fg_color,
+    );
 
     // The caret, and where an input method should put its window.
     let caret = layout
@@ -237,7 +250,14 @@ pub fn show(
     let (chosen, tools) = if editor.single_line || (editor.field_dialog && !editor.field_pick) {
         (None, Rect::NOTHING)
     } else {
-        super::toolbar::show(&ctx, theme, editor, styles, bounds.union(ruler), canvas)
+        super::toolbar::show(
+            &ctx,
+            theme,
+            editor,
+            aids.styles,
+            bounds.union(ruler),
+            canvas,
+        )
     };
     outcome = outcome.or(chosen);
     let dialog = if editor.single_line {

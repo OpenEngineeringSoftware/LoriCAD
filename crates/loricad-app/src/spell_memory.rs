@@ -21,6 +21,8 @@ pub struct Memory {
     /// Leave out words of capitals (`CAD`) and words with digits (`M8`).
     pub ignore_uppercase: bool,
     pub ignore_with_digits: bool,
+    /// Underline misspelt words in the text editor as they are typed.
+    pub as_you_type: bool,
     /// Added words by language code, in lower case.
     pub words: BTreeMap<String, BTreeSet<String>>,
 }
@@ -31,6 +33,7 @@ impl Default for Memory {
             language: None,
             ignore_uppercase: true,
             ignore_with_digits: true,
+            as_you_type: true,
             words: BTreeMap::new(),
         }
     }

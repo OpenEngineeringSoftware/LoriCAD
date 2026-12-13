@@ -11,6 +11,7 @@ mod history;
 mod input;
 mod paragraph_dialog;
 mod ruler;
+mod spelling;
 mod state;
 mod toolbar;
 mod window;
@@ -18,5 +19,6 @@ mod window;
 mod window_tests;
 
 pub use input::Outcome;
+pub use spelling::Aids;
 pub use state::MTextEditor;
 pub use window::show;

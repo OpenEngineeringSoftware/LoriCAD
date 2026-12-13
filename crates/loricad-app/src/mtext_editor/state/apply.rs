@@ -15,6 +15,12 @@ impl MTextEditor {
         self.apply_edit(edit, kind, now)
     }
 
+    /// Replace `range` of the contents with `text` as one step of the
+    /// history, for a correction chosen from the spelling menu.
+    pub fn replace_range(&mut self, range: Range<usize>, text: &str, now: f64) -> bool {
+        self.apply(range, text, Kind::Other, now)
+    }
+
     /// Put in the result of an edit of the contents, recording the step.
     pub(super) fn apply_edit(
         &mut self,

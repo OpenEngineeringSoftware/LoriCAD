@@ -2593,6 +2593,7 @@
 "Spelling dictionaries for more languages: a .aff and a .dic file for each, such as fr_FR.aff and fr_FR.dic.": "Rechtschreibwörterbücher für weitere Sprachen: je eine .aff- und eine .dic-Datei, etwa fr_FR.aff und fr_FR.dic."
 "Spelling": "Rechtschreibung"
 "Leave out": "Auslassen"
+"Underline misspelt words while editing text": "Rechtschreibfehler beim Bearbeiten unterstreichen"
 "Words in capital letters, such as CAD": "Wörter in Großbuchstaben, etwa CAD"
 "Words with numbers, such as M8": "Wörter mit Zahlen, etwa M8"
 "Check text against": "Text prüfen gegen"

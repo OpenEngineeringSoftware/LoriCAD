@@ -4191,6 +4191,7 @@
 "Spelling dictionaries for more languages: a .aff and a .dic file for each, such as fr_FR.aff and fr_FR.dic.": "Dictionnaires orthographiques pour d'autres langues : un fichier .aff et un fichier .dic pour chacune, comme fr_FR.aff et fr_FR.dic."
 "Spelling": "Orthographe"
 "Leave out": "Ignorer"
+"Underline misspelt words while editing text": "Souligner les mots mal orthographiés pendant la saisie"
 "Words in capital letters, such as CAD": "Les mots en majuscules, comme CAD"
 "Words with numbers, such as M8": "Les mots avec des chiffres, comme M8"
 "Check text against": "Vérifier le texte avec"

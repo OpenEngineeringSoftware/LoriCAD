@@ -2591,6 +2591,7 @@
 "Spelling dictionaries for more languages: a .aff and a .dic file for each, such as fr_FR.aff and fr_FR.dic.": "Dizionari ortografici per altre lingue: un file .aff e un file .dic per ciascuna, come fr_FR.aff e fr_FR.dic."
 "Spelling": "Ortografia"
 "Leave out": "Escludi"
+"Underline misspelt words while editing text": "Sottolinea le parole errate durante la modifica"
 "Words in capital letters, such as CAD": "Parole in maiuscolo, come CAD"
 "Words with numbers, such as M8": "Parole con numeri, come M8"
 "Check text against": "Controlla il testo con"

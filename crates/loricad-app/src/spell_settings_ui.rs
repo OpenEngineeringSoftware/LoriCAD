@@ -32,6 +32,10 @@ pub fn page(ui: &mut egui::Ui, theme: &Theme, page: &mut Page<'_>) {
     ui.add_space(6.0);
     widgets::group_box(ui, theme, &t!("Leave out"), |ui| {
         ui.checkbox(
+            &mut page.memory.as_you_type,
+            t!("Underline misspelt words while editing text"),
+        );
+        ui.checkbox(
             &mut page.memory.ignore_uppercase,
             t!("Words in capital letters, such as CAD"),
         );

@@ -7,7 +7,7 @@ use loricad_ui::Theme;
 
 use super::{show, MTextEditor};
 
-fn style(theme: &Theme) -> CanvasStyle {
+pub(super) fn style(theme: &Theme) -> CanvasStyle {
     let c = &theme.colors;
     CanvasStyle {
         background: c.canvas_bg,
@@ -27,7 +27,7 @@ fn style(theme: &Theme) -> CanvasStyle {
     }
 }
 
-const CANVAS: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(900.0, 700.0));
+pub(super) const CANVAS: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(900.0, 700.0));
 
 /// An editor over the middle of the canvas, tall enough to sit under where
 /// a dialog opens, and the context to run it in.
@@ -78,7 +78,7 @@ impl Session {
                         &self.looks,
                         &self.theme,
                         &mut self.editor,
-                        &[],
+                        &crate::mtext_editor::Aids::styles(&[]),
                     );
                 });
             })

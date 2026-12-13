@@ -1,6 +1,6 @@
 //! The Spelling page of Settings: which dictionary the check uses, what it
 //! leaves out, the dictionaries installed, and the words the user has added.
-//! It edits a draft of [`Memory`](crate::spell_memory::Memory); the dialog
+//! It edits a draft of [`Memory`]; the dialog
 //! commits it with OK or Apply, as the other pages do.
 
 use eframe::egui;

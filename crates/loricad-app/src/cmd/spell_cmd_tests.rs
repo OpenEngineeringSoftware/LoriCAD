@@ -73,7 +73,7 @@ fn it_asks_about_each_unknown_word_in_drawing_order() {
     assert_eq!(first.after, " handle");
     assert_eq!(first.language, lang("en-US"));
     assert!(!first.suggestions.is_empty());
-    assert_eq!(first.languages.len(), 2);
+    assert!(first.languages.len() >= 2);
     choose(&mut state, SpellChoice::Ignore);
     assert_eq!(asked(&state).unwrap().word, "dor");
     // Words are read from the text, not the format codes round them.
@@ -176,7 +176,7 @@ fn a_language_without_a_dictionary_ends_the_check_without_a_change() {
     state
         .defaults()
         .spell
-        .change(|m| m.language = Some("fr-FR".into()));
+        .change(|m| m.language = Some("pt-PT".into()));
     start(&mut state);
     assert!(state.waiting().is_none());
     assert_eq!(texts(&state)[0], "Dor handle");
@@ -221,7 +221,7 @@ fn the_drawings_language_starts_the_check_and_a_pick_is_kept_in_the_drawing() {
 fn a_drawing_language_with_no_dictionary_falls_back_to_the_users() {
     let mut state = drawing();
     let mut props = state.drawing_properties();
-    props.spell_language = "fr-FR".to_owned();
+    props.spell_language = "pt-PT".to_owned();
     state.set_drawing_properties(props);
     start(&mut state);
     assert_eq!(asked(&state).unwrap().language, lang("en-US"));

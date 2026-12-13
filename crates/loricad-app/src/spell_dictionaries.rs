@@ -59,13 +59,13 @@ mod tests {
     #[test]
     fn reload_adds_a_folders_languages_and_reports_what_it_could_not_use() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("fr_FR.aff"), "SET UTF-8\n").unwrap();
-        std::fs::write(dir.path().join("fr_FR.dic"), "1\nporte\n").unwrap();
-        std::fs::write(dir.path().join("de_DE.aff"), "SET UTF-8\n").unwrap();
+        std::fs::write(dir.path().join("pt_PT.aff"), "SET UTF-8\n").unwrap();
+        std::fs::write(dir.path().join("pt_PT.dic"), "1\nporte\n").unwrap();
+        std::fs::write(dir.path().join("nl_NL.aff"), "SET UTF-8\n").unwrap();
         let shared = SharedDictionaries::default();
         let before = shared.get();
         shared.reload(Some(dir.path()));
-        let fr = Language::parse("fr").unwrap();
+        let fr = Language::parse("pt").unwrap();
         assert_eq!(shared.get().check(&fr, "porte"), Some(true));
         assert_eq!(shared.notes().len(), 1);
         // A set already handed out is not changed under its holder.

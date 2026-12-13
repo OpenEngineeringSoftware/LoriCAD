@@ -60,8 +60,9 @@ mod tests {
         assert_eq!(got.code(), "fr-FR");
         assert!(folder.join("fr_FR.aff").is_file() && folder.join("fr_FR.dic").is_file());
         let mut d = super::super::Dictionaries::built_in();
+        let before = d.infos().len();
         assert!(d.scan_folder(&folder).is_empty());
-        assert_eq!(d.infos().len(), 3);
+        assert_eq!(d.infos().len(), before + 1);
     }
 
     #[test]

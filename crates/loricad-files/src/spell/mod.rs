@@ -1,7 +1,7 @@
 //! The spelling dictionaries: Hunspell `.aff`/`.dic` pairs read by
 //! `spellbook`, behind [`loricad_core::spell::Speller`].
 //!
-//! English (en-US and en-GB) is built in. Any other language is a pair of
+//! English (en-US and en-GB), French, German, Spanish and Italian are built in. Any other language is a pair of
 //! files in a folder (`fr_FR.aff` and `fr_FR.dic`, as Hunspell and LibreOffice
 //! name them): [`Dictionaries::scan_folder`] adds them, and a file of the same
 //! language replaces the built-in one. A dictionary is parsed the first time
@@ -85,9 +85,10 @@ impl Default for Dictionaries {
 }
 
 impl Dictionaries {
-    /// English only: en-US first, so a plain `en` finds it.
+    /// The languages that come with the program, English first (en-US first,
+    /// so a plain `en` finds it).
     pub fn built_in() -> Self {
-        let table: [(&str, &str, &'static str, &'static str); 2] = [
+        let table: [(&str, &str, &'static str, &'static str); 6] = [
             (
                 "en-US",
                 "English (United States)",
@@ -99,6 +100,30 @@ impl Dictionaries {
                 "English (United Kingdom)",
                 include_str!("../../assets/dictionaries/en-GB/index.aff"),
                 include_str!("../../assets/dictionaries/en-GB/index.dic"),
+            ),
+            (
+                "fr",
+                "Français",
+                include_str!("../../assets/dictionaries/fr/index.aff"),
+                include_str!("../../assets/dictionaries/fr/index.dic"),
+            ),
+            (
+                "de",
+                "Deutsch",
+                include_str!("../../assets/dictionaries/de/index.aff"),
+                include_str!("../../assets/dictionaries/de/index.dic"),
+            ),
+            (
+                "es",
+                "Español",
+                include_str!("../../assets/dictionaries/es/index.aff"),
+                include_str!("../../assets/dictionaries/es/index.dic"),
+            ),
+            (
+                "it",
+                "Italiano",
+                include_str!("../../assets/dictionaries/it/index.aff"),
+                include_str!("../../assets/dictionaries/it/index.dic"),
             ),
         ];
         let entries = table
@@ -113,6 +138,13 @@ impl Dictionaries {
             })
             .collect();
         Self { entries }
+    }
+
+    /// Drop every dictionary whose base language is not `primary`. For tests
+    /// that want a small, known set.
+    #[cfg(test)]
+    pub(crate) fn keep_primary(&mut self, primary: &str) {
+        self.entries.retain(|e| e.language.primary() == primary);
     }
 
     /// Every dictionary, in the order to offer them.

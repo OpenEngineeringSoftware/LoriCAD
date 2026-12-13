@@ -22,6 +22,10 @@ use loricad_core::{Bounds, EntityId, Point};
 use super::{covered, Bitmap, LayerKey};
 use crate::camera::Camera;
 
+/// How long the picture before a zoom fades into the new one: a cut from
+/// lines thinned or thickened by the zoom to lines as drawn is seen as flicker.
+const FADE: Duration = Duration::from_millis(120);
+
 /// Side of a tile, in pixels.
 pub(crate) const TILE_PX: i32 = 256;
 
@@ -155,6 +159,8 @@ pub(crate) struct TileStore {
     covers_screen: bool,
     /// Frames drawn from the generation before, moved.
     pub moved: u64,
+    /// When the new generation was all made and the old one began to fade out.
+    fade_from: Option<Instant>,
     /// How much of what is on screen is made, in percent, while it is not all.
     pub rebuilding: Option<u8>,
     /// The drawing the tiles were last judged against (see `keep_clean`).
@@ -187,6 +193,7 @@ impl TileStore {
             return;
         }
         self.next_id += 1;
+        self.fade_from = None;
         self.screen_only.clear();
         let origin = (canvas.center().to_vec2() * scale).round() / scale;
         let new = Generation {
@@ -338,9 +345,20 @@ impl TileStore {
         let ready = visible
             .iter()
             .all(|c| g.tiles.get(c).is_some_and(|e| e.token == token));
-        if ready || self.bytes() > limit {
+        let faded = self.fade_from.is_none_or(|at| at.elapsed() >= FADE);
+        if (ready && faded) || self.bytes() > limit {
             self.previous = None;
+            self.fade_from = None;
         }
+    }
+
+    /// Begin fading the generation before out, if there is one and it has not
+    /// begun; how far along it is (0 to 1) while it fades, else `None`.
+    pub fn fade(&mut self) -> Option<f32> {
+        self.previous.as_ref()?;
+        let at = *self.fade_from.get_or_insert_with(Instant::now);
+        let t = at.elapsed().as_secs_f32() / FADE.as_secs_f32();
+        (t < 1.0).then_some(t)
     }
 
     #[cfg(test)]

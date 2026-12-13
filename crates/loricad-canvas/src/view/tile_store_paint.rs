@@ -280,9 +280,20 @@ impl View {
         &self,
         painter: &Painter,
         rect: Rect,
-        store: &TileStore,
+        store: &mut TileStore,
         visible: &[Coord],
     ) -> bool {
+        let fade = if store
+            .current()
+            .is_some_and(|n| visible.iter().all(|c| n.entry(*c).is_some()))
+        {
+            store.fade()
+        } else {
+            None
+        };
+        if fade.is_some() {
+            painter.ctx().request_repaint();
+        }
         let Some(now) = store.current() else {
             return false;
         };
@@ -297,22 +308,33 @@ impl View {
             let place = now.rect_of(c).translate(by);
             let clipped = painter.with_clip_rect(place.intersect(painter.clip_rect()));
             if hold {
-                from_before |= self.draw_previous(&clipped, rect, store.previous());
+                from_before |= self.draw_previous(&clipped, rect, store.previous(), 1.0);
                 continue;
             }
             match now.entry(c) {
                 Some(entry) => {
+                    let opacity = fade.unwrap_or(1.0);
+                    if fade.is_some() {
+                        from_before |=
+                            self.draw_previous(&clipped, rect, store.previous(), 1.0 - opacity);
+                    }
                     if let Some(image) = &entry.image {
-                        image.draw(&clipped, Some(TSTransform::from_translation(by)));
+                        image.draw(&clipped, Some(TSTransform::from_translation(by)), opacity);
                     }
                 }
-                None => from_before |= self.draw_previous(&clipped, rect, store.previous()),
+                None => from_before |= self.draw_previous(&clipped, rect, store.previous(), 1.0),
             }
         }
         from_before
     }
 
-    fn draw_previous(&self, painter: &Painter, rect: Rect, previous: Option<&Generation>) -> bool {
+    fn draw_previous(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        previous: Option<&Generation>,
+        opacity: f32,
+    ) -> bool {
         let Some(old) = previous else {
             return false;
         };
@@ -326,7 +348,7 @@ impl View {
             let place = old.rect_of(c);
             let there = Rect::from_min_max(by * place.min, by * place.max);
             if let (true, Some(image)) = (there.intersects(region), &entry.image) {
-                image.draw(painter, Some(by));
+                image.draw(painter, Some(by), opacity);
                 drew = true;
             }
         }

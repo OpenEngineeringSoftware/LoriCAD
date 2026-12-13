@@ -282,3 +282,23 @@ fn an_edit_to_selected_objects_makes_only_their_highlight_tiles_again() {
         "{again} of {made} tiles made again"
     );
 }
+
+#[test]
+fn after_a_zoom_the_old_picture_fades_out_instead_of_being_cut() {
+    let doc = drawing(300);
+    let mut rig = rig();
+    settle(&mut rig, &doc);
+    rig.view.camera.zoom = 2.0;
+    settle(&mut rig, &doc);
+    // The new tiles are all made, and the old picture is still under them.
+    let moved = rig.view.cache_stats().moved;
+    rig.frame(&doc, &none());
+    assert!(rig.view.cache_stats().moved > moved, "the old one fades");
+    // Some time later it is gone, and the frames are the new tiles alone.
+    std::thread::sleep(Duration::from_millis(200));
+    rig.frame(&doc, &none());
+    rig.frame(&doc, &none());
+    let moved = rig.view.cache_stats().moved;
+    rig.frame(&doc, &none());
+    assert_eq!(rig.view.cache_stats().moved, moved, "the fade is over");
+}

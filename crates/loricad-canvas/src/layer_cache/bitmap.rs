@@ -60,18 +60,37 @@ impl Bitmap {
         w * h * 4
     }
 
-    /// Draw the image, moved by `by` if it is, then the triangles over it.
-    pub(crate) fn draw(&self, painter: &Painter, by: Option<TSTransform>) {
+    /// Draw the image, moved by `by` if it is, then the triangles over it, at
+    /// `opacity` (1 is as made; less is for a cross-fade between pictures).
+    pub(crate) fn draw(&self, painter: &Painter, by: Option<TSTransform>, opacity: f32) {
         let rect = match by {
             Some(by) => Rect::from_min_max(by * self.rect.min, by * self.rect.max),
             None => self.rect,
         };
         let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-        painter.image(self.texture.id(), rect, whole, Color32::WHITE);
+        let tint = Color32::from_white_alpha((opacity.clamp(0.0, 1.0) * 255.0).round() as u8);
+        painter.image(self.texture.id(), rect, whole, tint);
+        let faded: Vec<Arc<Mesh>>;
+        let leftover = if opacity < 1.0 {
+            faded = self
+                .leftover
+                .iter()
+                .map(|m| {
+                    let mut m = (**m).clone();
+                    for v in &mut m.vertices {
+                        v.color = v.color.gamma_multiply(opacity);
+                    }
+                    Arc::new(m)
+                })
+                .collect();
+            &faded
+        } else {
+            &self.leftover
+        };
         match by {
-            Some(by) => super::covered::draw_moved(painter, &self.leftover, by),
+            Some(by) => super::covered::draw_moved(painter, leftover, by),
             None => {
-                for mesh in &self.leftover {
+                for mesh in leftover {
                     painter.add(Shape::Mesh(mesh.clone()));
                 }
             }

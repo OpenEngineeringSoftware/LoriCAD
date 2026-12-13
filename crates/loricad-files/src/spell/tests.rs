@@ -182,3 +182,35 @@ fn each_built_in_language_knows_a_common_word_and_flags_a_slip() {
     assert_eq!(d.check(&lang("fr-CA"), "fenêtre"), Some(true));
     assert_eq!(d.check(&lang("de-AT"), "Fenster"), Some(true));
 }
+
+/// The first suggestion for common slips, with the real dictionaries.
+#[test]
+fn the_first_suggestion_for_a_common_slip_is_the_word_meant() {
+    let d = Dictionaries::built_in();
+    let cases = [
+        ("en-US", "Dor", "Door"),
+        ("en-US", "opn", "open"),
+        ("en-US", "wal", "wall"),
+        ("en-US", "windw", "window"),
+        ("en-US", "teh", "the"),
+        ("en-US", "recieve", "receive"),
+        ("en-US", "dimention", "dimension"),
+        ("en-US", "layr", "layer"),
+        ("en-US", "drwaing", "drawing"),
+        ("en-GB", "colur", "colour"),
+        ("fr", "fenetre", "fenêtre"),
+        ("fr", "porete", "porte"),
+        ("de", "Fensterr", "Fenster"),
+        ("es", "ventanna", "ventana"),
+        ("es", "puerat", "puerta"),
+        ("it", "finestrra", "finestra"),
+    ];
+    for (code, typed, meant) in cases {
+        let got = d.suggest(&lang(code), typed, 5);
+        assert_eq!(
+            got.first().map(String::as_str),
+            Some(meant),
+            "{code} {typed}: {got:?}"
+        );
+    }
+}

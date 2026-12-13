@@ -10,6 +10,7 @@
 mod find;
 mod gather;
 mod language;
+mod rank;
 mod slot;
 mod speller;
 mod step;
@@ -21,6 +22,7 @@ mod tests;
 pub use find::{correct, misspellings, Misspelling, NoDictionary};
 pub use gather::{gather, Item, Scope};
 pub use language::Language;
+pub use rank::rank_suggestions;
 pub use slot::{slots_of, with_slot_text, Place, Slot, TextForm};
 pub use speller::Speller;
 pub use step::{context_of, SpellChoice, SpellStep};

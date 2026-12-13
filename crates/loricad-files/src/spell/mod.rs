@@ -10,7 +10,7 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-use loricad_core::spell::{Language, Speller};
+use loricad_core::spell::{rank_suggestions, Language, Speller};
 use spellbook::Dictionary;
 
 mod install;
@@ -259,6 +259,7 @@ impl Speller for Dictionaries {
         };
         let mut out = Vec::new();
         dict.suggest(word, &mut out);
+        let mut out = rank_suggestions(word, out, &|w| dict.check(w));
         out.truncate(limit);
         out
     }

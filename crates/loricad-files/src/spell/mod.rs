@@ -13,6 +13,9 @@ use std::sync::OnceLock;
 use loricad_core::spell::{Language, Speller};
 use spellbook::Dictionary;
 
+mod install;
+pub use install::{install, InstallError};
+
 #[cfg(test)]
 mod tests;
 

@@ -25,6 +25,8 @@ pub struct Page<'a> {
     pub folder: Option<String>,
     /// Set when the user pressed Rescan.
     pub rescan: bool,
+    /// Set when the user pressed Add dictionary.
+    pub add: bool,
 }
 
 pub fn page(ui: &mut egui::Ui, theme: &Theme, page: &mut Page<'_>) {
@@ -99,6 +101,9 @@ fn installed(ui: &mut egui::Ui, theme: &Theme, page: &mut Page<'_>) {
             if widgets::secondary_button(ui, theme, &t!("Rescan")).clicked() {
                 page.rescan = true;
             }
+            if widgets::secondary_button(ui, theme, &t!("Add dictionary...")).clicked() {
+                page.add = true;
+            }
         });
         if let Some(folder) = &page.folder {
             note(
@@ -111,6 +116,42 @@ fn installed(ui: &mut egui::Ui, theme: &Theme, page: &mut Page<'_>) {
             );
         }
     });
+}
+
+/// Ask for a `.aff` or `.dic` file and copy its pair into `folder`; the
+/// line to show the user, and whether the dictionaries need loading again.
+pub fn add_dictionary(
+    picker: &mut dyn crate::picker::FilePicker,
+    folder: Option<&std::path::Path>,
+) -> Option<(String, bool)> {
+    let Some(folder) = folder else {
+        return Some((
+            t!("There is no dictionary folder to add to.").into_owned(),
+            false,
+        ));
+    };
+    let picked = picker.open_file(
+        &t!("Add dictionary"),
+        None,
+        ("Hunspell dictionary", &["aff", "dic"]),
+    )?;
+    Some(match loricad_files::spell::install(&picked, folder) {
+        Ok(language) => (
+            t!("Added the dictionary %{language}.", language = language).into_owned(),
+            true,
+        ),
+        Err(why) => (reason(&why).into_owned(), false),
+    })
+}
+
+fn reason(why: &loricad_files::spell::InstallError) -> std::borrow::Cow<'static, str> {
+    use loricad_files::spell::InstallError as E;
+    match why {
+        E::NotALanguage => t!("The file's name must be a language code, such as fr_FR.aff."),
+        E::Unreadable => t!("Both the .aff and the .dic file are needed, as UTF-8 text."),
+        E::NotHunspell => t!("That is not a Hunspell dictionary this version can read."),
+        E::Folder => t!("The dictionary folder could not be written to."),
+    }
 }
 
 /// The words added with Add to Dictionary, for the language being checked.

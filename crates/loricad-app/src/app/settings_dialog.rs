@@ -109,6 +109,7 @@ impl LoriCADApp {
             notes: &notes,
             folder: dictionary_folder,
             rescan: false,
+            add: false,
         };
         let plugin_request = std::cell::RefCell::new(None);
         // As a window of its own the dialog is as big as the monitor allows,
@@ -170,7 +171,16 @@ impl LoriCADApp {
         });
 
         self.settings_tab = tab;
-        let rescan = spell_page.rescan;
+        let (mut rescan, add) = (spell_page.rescan, spell_page.add);
+        if add {
+            let folder = Location::Dictionaries.resolve(&draft);
+            if let Some((said, changed)) =
+                crate::spell_settings_ui::add_dictionary(&mut *self.state.picker, folder.as_deref())
+            {
+                self.state.message = said;
+                rescan |= changed;
+            }
+        }
         self.apply_connection_switches(&connections, &shown);
         if rescan {
             defaults

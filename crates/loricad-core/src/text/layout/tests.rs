@@ -119,6 +119,22 @@ fn paragraph_breaks_make_lines_at_the_line_pitch() {
 }
 
 #[test]
+fn a_raw_line_feed_breaks_the_line_like_a_paragraph_break() {
+    // AutoCAD writes it as `^J` in DXF and as a line feed in DWG.
+    let m = text("Fa\u{e7}ade\n\u{e9}chelle");
+    let layout = lay(&m);
+    assert_eq!(layout.lines.len(), 2);
+    assert_eq!(
+        line_texts(&layout, &m.contents),
+        ["Fa\u{e7}ade\n", "\u{e9}chelle"]
+    );
+    let same = lay(&text("Fa\u{e7}ade\\P\u{e9}chelle"));
+    for (line, other) in layout.lines.iter().zip(&same.lines) {
+        assert!((line.baseline - other.baseline).abs() < 1e-9);
+    }
+}
+
+#[test]
 fn line_spacing_scales_or_fixes_the_pitch() {
     let mut m = text("a\\Pb");
     m.line_spacing.factor = 2.0;

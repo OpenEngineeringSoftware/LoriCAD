@@ -6,7 +6,8 @@
 
 use crate::bit::BitReader;
 use crate::error::DwgStage;
-use crate::object::ObjectStreams;
+use crate::object::{Format, ObjectStreams};
+use crate::version::DwgVersion;
 
 #[derive(Default)]
 pub(crate) struct BitWriter {
@@ -135,6 +136,16 @@ impl BitWriter {
         self
     }
 
+    /// TV before R2007: a BS byte count (with the terminating zero) then the
+    /// bytes, which must already be in the code page.
+    pub fn code_page_text(&mut self, bytes: &[u8]) -> &mut Self {
+        self.bs(bytes.len() as u16 + 1);
+        for &b in bytes {
+            self.rc(b);
+        }
+        self.rc(0)
+    }
+
     pub fn finish(&self) -> Vec<u8> {
         self.bits
             .chunks(8)
@@ -168,6 +179,19 @@ impl Buffers {
             data: BitReader::new(&self.data, DwgStage::Object),
             strings: BitReader::new(&self.strings, DwgStage::Object),
             handles: BitReader::new(&self.handles, DwgStage::Object),
+            format: Format::of(DwgVersion::R2010),
+        }
+    }
+
+    /// The streams of an object before R2007: text among the data, in
+    /// Windows-1252; the string buffer is not used.
+    pub fn streams_2004(&self) -> ObjectStreams<'_> {
+        ObjectStreams {
+            format: Format {
+                version: DwgVersion::R2004,
+                codepage: 30,
+            },
+            ..self.streams()
         }
     }
 }

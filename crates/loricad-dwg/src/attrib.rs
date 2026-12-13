@@ -40,7 +40,9 @@ pub(crate) fn read_attrib(
     definition: bool,
 ) -> Result<AttribData, DwgError> {
     let text = read_text(s, base, limits)?;
-    s.data.rc()?; // version
+    if version >= DwgVersion::R2010 {
+        s.data.rc()?; // version
+    }
     let multiline = version >= DwgVersion::R2018 && s.data.rc()? != 1;
     if multiline {
         return Ok(AttribData {
@@ -55,12 +57,12 @@ pub(crate) fn read_attrib(
             lock_position: false,
         });
     }
-    let tag = s.strings.text(limits.max_string_code_units)?;
+    let tag = s.text(limits.max_string_code_units)?;
     let field_length = s.data.bs()?;
     let flags = s.data.rc()?;
-    let lock_position = s.data.bit()?;
+    let lock_position = version > DwgVersion::R2004 && s.data.bit()?;
     let prompt = if definition {
-        s.strings.text(limits.max_string_code_units)?
+        s.text(limits.max_string_code_units)?
     } else {
         String::new()
     };

@@ -9,6 +9,7 @@ use crate::error::{DwgError, DwgErrorKind};
 use crate::handles::DwgHandle;
 use crate::limits::{check, DwgLimits};
 use crate::object::ObjectStreams;
+use crate::version::DwgVersion;
 
 pub(crate) type Point3 = [f64; 3];
 
@@ -221,6 +222,7 @@ pub(crate) fn read_lwpolyline(
     s: &mut ObjectStreams<'_>,
     limits: &DwgLimits,
 ) -> Result<LwPolylineData, DwgError> {
+    let version = s.version();
     let d = &mut s.data;
     let flag = d.bs()?;
     let constant_width = if flag & 4 != 0 { Some(d.bd()?) } else { None };
@@ -235,7 +237,12 @@ pub(crate) fn read_lwpolyline(
     };
     let n_points = d.bl()?;
     let n_bulges = if flag & 16 != 0 { d.bl()? } else { 0 };
-    let n_ids = if flag & 1024 != 0 { d.bl()? } else { 0 };
+    // Vertex ids came with R2010.
+    let n_ids = if flag & 1024 != 0 && version >= DwgVersion::R2010 {
+        d.bl()?
+    } else {
+        0
+    };
     let n_widths = if flag & 32 != 0 { d.bl()? } else { 0 };
     let n_points = count(d, n_points, 4, limits, "polyline vertices")?;
     let n_bulges = count(d, n_bulges, 2, limits, "polyline vertices")?;
@@ -414,6 +421,7 @@ pub(crate) fn read_insert(
 
 /// VERTEX (2D) (§20.4.11). A negative start width stands for both widths.
 pub(crate) fn read_vertex2d(s: &mut ObjectStreams<'_>) -> Result<Vertex2dData, DwgError> {
+    let version = s.version();
     let d = &mut s.data;
     let flags = d.rc()?;
     let point = point3(d)?;
@@ -424,7 +432,9 @@ pub(crate) fn read_vertex2d(s: &mut ObjectStreams<'_>) -> Result<Vertex2dData, D
         (start, d.bd()?)
     };
     let bulge = d.bd()?;
-    d.bl()?; // vertex id
+    if version >= DwgVersion::R2010 {
+        d.bl()?; // vertex id
+    }
     d.bd()?; // tangent direction
     Ok(Vertex2dData {
         flags,

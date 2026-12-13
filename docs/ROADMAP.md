@@ -12,7 +12,7 @@ Written 2026-10-31. Update it when something is done or the plan changes: tick t
 
 ## What sets it apart (keep these sharp)
 
-- Reads **DWG** (AutoCAD 2010 to 2018) as well as DXF, free. The free 2D alternatives are weak or paid here.
+- Reads **DWG** (AutoCAD 2004 to 2006, and 2010 to 2018) as well as DXF, free. The free 2D alternatives are weak or paid here.
 - An **AutoCAD-style command line** with the usual names and aliases, and prompts with options.
 - One **small native executable**; **scriptable by an AI assistant** through MCP with every change undoable.
 

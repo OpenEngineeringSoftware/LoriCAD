@@ -266,6 +266,30 @@ impl<'a> BitReader<'a> {
         }
         String::from_utf16(&units).map_err(|_| self.error(DwgErrorKind::InvalidText))
     }
+
+    /// TV (before R2007): a BS count of bytes in code page `codepage`. A
+    /// terminating zero, when the count includes one, is dropped.
+    pub fn code_page_text(&mut self, max_units: u64, codepage: u16) -> Result<String, DwgError> {
+        let count = u64::from(self.bs()?);
+        if count > max_units {
+            let kind = DwgErrorKind::LimitExceeded {
+                limit: "string length",
+                value: count,
+            };
+            return Err(self.error(kind));
+        }
+        if count * 8 > self.remaining() {
+            return Err(self.error(DwgErrorKind::Truncated));
+        }
+        let mut bytes = Vec::with_capacity(count as usize);
+        for _ in 0..count {
+            bytes.push(self.rc()?);
+        }
+        if bytes.last() == Some(&0) {
+            bytes.pop();
+        }
+        Ok(crate::codepage::decode(&bytes, codepage))
+    }
 }
 
 #[cfg(test)]

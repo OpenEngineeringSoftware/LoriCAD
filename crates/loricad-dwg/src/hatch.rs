@@ -4,6 +4,7 @@ use crate::bit::BitReader;
 use crate::error::{DwgError, DwgErrorKind};
 use crate::limits::DwgLimits;
 use crate::object::ObjectStreams;
+use crate::version::DwgVersion;
 
 const MAX_LOOPS: u32 = 4096;
 const MAX_EDGES: u32 = 65_536;
@@ -119,7 +120,12 @@ fn budget(d: &BitReader<'_>, total: &mut usize, n: usize) -> Result<(), DwgError
     Ok(())
 }
 
-fn spline(d: &mut BitReader<'_>, total: &mut usize) -> Result<DwgHatchSpline, DwgError> {
+/// `with_fits`: the fit points and their tangents follow (R2010 and later).
+fn spline(
+    d: &mut BitReader<'_>,
+    total: &mut usize,
+    with_fits: bool,
+) -> Result<DwgHatchSpline, DwgError> {
     let degree = d.bl()?;
     let rational = d.bit()?;
     let periodic = d.bit()?;
@@ -137,8 +143,7 @@ fn spline(d: &mut BitReader<'_>, total: &mut usize) -> Result<DwgHatchSpline, Dw
             weights.push(d.bd()?);
         }
     }
-    // All versions supported by the reader have a fit point count.
-    let fits = d.bl()?;
+    let fits = if with_fits { d.bl()? } else { 0 };
     let fits = count(d, fits, MAX_VERTICES, 128)?;
     budget(d, total, fits)?;
     let fits: Vec<_> = (0..fits).map(|_| d.rd2()).collect::<Result<_, _>>()?;
@@ -158,7 +163,11 @@ fn spline(d: &mut BitReader<'_>, total: &mut usize) -> Result<DwgHatchSpline, Dw
     })
 }
 
-fn edge(d: &mut BitReader<'_>, total: &mut usize) -> Result<Option<DwgHatchEdge>, DwgError> {
+fn edge(
+    d: &mut BitReader<'_>,
+    total: &mut usize,
+    with_fits: bool,
+) -> Result<Option<DwgHatchEdge>, DwgError> {
     Ok(Some(match d.rc()? {
         1 => DwgHatchEdge::Line {
             start: d.rd2()?,
@@ -179,7 +188,7 @@ fn edge(d: &mut BitReader<'_>, total: &mut usize) -> Result<Option<DwgHatchEdge>
             end: d.bd()?,
             ccw: d.bit()?,
         },
-        4 => DwgHatchEdge::Spline(Box::new(spline(d, total)?)),
+        4 => DwgHatchEdge::Spline(Box::new(spline(d, total, with_fits)?)),
         _ => return Ok(None),
     }))
 }
@@ -188,6 +197,7 @@ fn boundary(
     d: &mut BitReader<'_>,
     flags: u32,
     total: &mut usize,
+    with_fits: bool,
 ) -> Result<Option<DwgHatchBoundary>, DwgError> {
     if flags & 2 != 0 {
         let bulged = d.bit()?;
@@ -214,7 +224,7 @@ fn boundary(
     budget(d, total, n)?;
     let mut edges = Vec::new();
     for _ in 0..n {
-        let Some(e) = edge(d, total)? else {
+        let Some(e) = edge(d, total, with_fits)? else {
             return Ok(None);
         };
         edges.push(e);
@@ -266,22 +276,23 @@ pub(crate) fn read(
 }
 
 fn decode(s: &mut ObjectStreams<'_>, limits: &DwgLimits) -> Result<Decoded, DwgError> {
-    let d = &mut s.data;
-    if d.bl()? != 0 {
+    let with_fits = s.version() >= DwgVersion::R2010;
+    if s.data.bl()? != 0 {
         return Ok(Decoded::Unsupported("HATCH (gradient fill)"));
     }
-    d.bl()?; // reserved
-    d.bd()?; // gradient angle
-    d.bd()?; // shift
-    d.bl()?; // single colour
-    d.bd()?; // tint
-    let stops = d.bl()?;
-    let stops = count(d, stops, 8, 8)?;
+    s.data.bl()?; // reserved
+    s.data.bd()?; // gradient angle
+    s.data.bd()?; // shift
+    s.data.bl()?; // single colour
+    s.data.bd()?; // tint
+    let stops = s.data.bl()?;
+    let stops = count(&s.data, stops, 8, 8)?;
     for _ in 0..stops {
-        d.bd()?;
-        crate::common::read_table_color(d, &mut s.strings, limits)?;
+        s.data.bd()?;
+        crate::common::read_table_color(s, limits)?;
     }
-    s.strings.text(limits.max_string_code_units)?; // gradient name
+    s.text(limits.max_string_code_units)?; // gradient name
+    let d = &mut s.data;
     let elevation = d.bd()?;
     let [x, y, z] = d.bd3()?;
     if !(x.is_finite() && y.is_finite() && z.is_finite() && z > 0.0)
@@ -292,7 +303,8 @@ fn decode(s: &mut ObjectStreams<'_>, limits: &DwgLimits) -> Result<Decoded, DwgE
             "HATCH (not facing up in the drawing plane)",
         ));
     }
-    let name = s.strings.text(limits.max_string_code_units)?;
+    let name = s.text(limits.max_string_code_units)?;
+    let d = &mut s.data;
     let solid = d.bit()?;
     let associative = d.bit()?;
     let n = d.bl()?;
@@ -301,7 +313,7 @@ fn decode(s: &mut ObjectStreams<'_>, limits: &DwgLimits) -> Result<Decoded, DwgE
     let mut total = 0;
     for _ in 0..n {
         let flags = d.bl()?;
-        let Some(boundary) = boundary(d, flags, &mut total)? else {
+        let Some(boundary) = boundary(d, flags, &mut total, with_fits)? else {
             return Ok(Decoded::Unsupported("HATCH (unknown boundary edge)"));
         };
         // The following handles are for optional associations, not geometry.

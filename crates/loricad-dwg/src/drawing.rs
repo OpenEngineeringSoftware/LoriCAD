@@ -343,6 +343,9 @@ impl Drawing {
         })?;
 
         let mut report = ImportReport::new(db.version);
+        if !db.version.has_string_stream() && !crate::codepage::is_known(db.format.codepage) {
+            report.degrade(Degradation::TextCodePageGuessed);
+        }
         let model = db
             .header
             .model_space

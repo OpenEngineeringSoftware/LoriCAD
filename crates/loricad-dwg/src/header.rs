@@ -1,5 +1,6 @@
 //! `AcDb:Header`: the drawing's system variables (Open Design Specification
-//! chapter 9), read for R2010 and later.
+//! chapter 9). Before R2007 they are one stream, text and handles included,
+//! ending in four unknown shorts and padding to a byte.
 //!
 //! The variables are a long fixed sequence, so the only way to reach a late
 //! one such as `INSUNITS` is to read every one before it. Everything is read
@@ -11,12 +12,11 @@
 //! TV fields, somewhere before the GUIDs.
 
 use crate::bit::BitReader;
-use crate::common::read_table_color;
 use crate::error::{DwgError, DwgErrorKind, DwgStage};
 use crate::framed::{frame, HEADER_END, HEADER_START};
 use crate::handles::DwgHandle;
 use crate::limits::DwgLimits;
-use crate::object::split_streams;
+use crate::object::{split_streams, Format};
 use crate::version::DwgVersion;
 
 /// The system variables the importer uses.
@@ -50,14 +50,20 @@ pub struct DwgHeader {
     pub model_ucs: [[f64; 3]; 3],
 }
 
+/// Before R2007 the header is one stream: text and handles sit among the data.
 struct Streams<'a, 'b> {
-    data: &'b mut BitReader<'a>,
-    strings: &'b mut BitReader<'a>,
-    handles: &'b mut BitReader<'a>,
+    data: BitReader<'a>,
+    strings: BitReader<'a>,
+    handles: BitReader<'a>,
+    format: Format,
     limits: &'b DwgLimits,
 }
 
 impl Streams<'_, '_> {
+    fn merged(&self) -> bool {
+        !self.format.version.has_string_stream()
+    }
+
     fn bds(&mut self, n: usize) -> Result<(), DwgError> {
         (0..n).try_for_each(|_| self.data.bd().map(drop))
     }
@@ -80,22 +86,40 @@ impl Streams<'_, '_> {
 
     fn texts(&mut self, n: usize) -> Result<(), DwgError> {
         let max = self.limits.max_string_code_units;
-        (0..n).try_for_each(|_| self.strings.text(max).map(drop))
+        for _ in 0..n {
+            if self.merged() {
+                self.data.code_page_text(max, self.format.codepage)?;
+            } else {
+                self.strings.text(max)?;
+            }
+        }
+        Ok(())
     }
 
+    /// Colours as the tables store them (CMC): index, packed value, flags,
+    /// and a name and a book name when the flags say so.
     fn colors(&mut self, n: usize) -> Result<(), DwgError> {
         for _ in 0..n {
-            read_table_color(self.data, self.strings, self.limits)?;
+            self.data.bs()?;
+            self.data.bl()?;
+            let flags = self.data.rc()?;
+            self.texts(usize::from(flags & 1) + usize::from(flags >> 1 & 1))?;
         }
         Ok(())
     }
 
     /// A handle from the handle stream; null is `None`.
     fn handle(&mut self) -> Result<Option<DwgHandle>, DwgError> {
-        let reference = self.handles.handle(self.limits.max_handle_bytes)?;
+        let max = self.limits.max_handle_bytes;
+        let source = if self.merged() {
+            &mut self.data
+        } else {
+            &mut self.handles
+        };
+        let reference = source.handle(max)?;
         reference
             .resolve(DwgHandle(0))
-            .map_err(|e| e.at(self.handles.position()))
+            .map_err(|e| e.at(source.position()))
     }
 
     fn handles(&mut self, n: usize) -> Result<(), DwgError> {
@@ -128,25 +152,43 @@ impl Streams<'_, '_> {
 /// Reads the decompressed `AcDb:Header` section.
 pub(crate) fn parse_header(
     section: &[u8],
-    version: DwgVersion,
+    format: Format,
     limits: &DwgLimits,
 ) -> Result<DwgHeader, DwgError> {
     let stage = DwgStage::Header;
+    let version = format.version;
     let sentinels = (&HEADER_START, &HEADER_END);
     let region = frame(section, version, sentinels, stage, "AcDb:Header")?;
-    // The region opens with the bit count where the handle stream starts.
     let invalid = || DwgError::new(DwgErrorKind::InvalidObject, stage);
-    let total = region.len() as u64 * 8;
-    let first = region.get(..4).ok_or_else(invalid)?;
-    let used = u64::from(u32::from_le_bytes([first[0], first[1], first[2], first[3]]));
-    let mut split = split_streams(region, total.checked_sub(used).ok_or_else(invalid)?, stage)?;
-    split.data.skip(32)?;
-    let mut s = Streams {
-        data: &mut split.data,
-        strings: &mut split.strings,
-        handles: &mut split.handles,
-        limits,
+    let mut s = if version.has_string_stream() {
+        // The region opens with the bit count where the handle stream starts.
+        let total = region.len() as u64 * 8;
+        let first = region.get(..4).ok_or_else(invalid)?;
+        let used = u64::from(u32::from_le_bytes([first[0], first[1], first[2], first[3]]));
+        let handle_bits = total.checked_sub(used).ok_or_else(invalid)?;
+        let mut split = split_streams(region, handle_bits, stage, format)?;
+        split.data.skip(32)?;
+        Streams {
+            data: split.data,
+            strings: split.strings,
+            handles: split.handles,
+            format,
+            limits,
+        }
+    } else {
+        let data = BitReader::new(region, stage);
+        let empty = data.window(0, 0)?;
+        Streams {
+            data,
+            strings: empty.clone(),
+            handles: empty,
+            format,
+            limits,
+        }
     };
+    // Fields that R2007 added, and that R2010 added.
+    let since_2007 = version > DwgVersion::R2004;
+    let since_2010 = version >= DwgVersion::R2010;
 
     if version >= DwgVersion::R2013 {
         s.data.bll()?; // REQUIREDVERSIONS
@@ -172,46 +214,26 @@ pub(crate) fn parse_header(
     s.bds(2 + 3)?; // TEXTSIZE, TRACEWID, SKETCHINC, FILLETRAD, THICKNESS
     let angle_base = s.data.bd()?;
     s.bds(2 + 5 + 4 + 3)?; // PDSIZE, PLINEWID, USERR1-5, CHAMFERA-D, FACETRES, CMLSCALE, CELTSCALE
+    if !since_2007 {
+        s.texts(1)?; // MENU (from R2007 among the other strings)
+    }
     s.longs(4 + 3 + 4)?; // TDCREATE, TDUPDATE, unknown, TDINDWG, TDUSRTIMER
     s.colors(1)?; // CECOLOR
     let handle_seed = DwgHandle(s.data.handle(limits.max_handle_bytes)?.value);
     let current_layer = s.handle()?;
-    s.handles(3)?; // TEXTSTYLE, CELTYPE, CMATERIAL
+    s.handles(2 + usize::from(since_2007))?; // TEXTSTYLE, CELTYPE, CMATERIAL
     s.handles(2)?; // DIMSTYLE, CMLSTYLE
     s.space_settings(true)?;
     let model_ucs = s.space_settings(false)?;
-    s.texts(2)?; // DIMPOST, DIMAPOST
-    s.bds(9)?; // DIMSCALE .. DIMTM
-    s.bds(2)?; // DIMFXL, DIMJOGANG
-    s.shorts(1)?; // DIMTFILL
-    s.colors(1)?; // DIMTFILLCLR
-    s.bools(6)?; // DIMTOL .. DIMSE2
-    s.shorts(3 + 1)?; // DIMTAD, DIMZIN, DIMAZIN, DIMARCSYM
-    s.bds(8)?; // DIMTXT .. DIMGAP
-    s.bds(1)?; // DIMALTRND
-    s.bools(1)?; // DIMALT
-    s.shorts(1)?; // DIMALTD
-    s.bools(4)?; // DIMTOFL, DIMSAH, DIMTIX, DIMSOXD
-    s.colors(3)?; // DIMCLRD, DIMCLRE, DIMCLRT
-    s.shorts(11)?; // DIMADEC .. DIMJUST
-    s.bools(2)?; // DIMSD1, DIMSD2
-    s.shorts(4)?; // DIMTOLJ, DIMTZIN, DIMALTZ, DIMALTTZ
-    s.bools(1)?; // DIMUPT
-    s.shorts(1)?; // DIMATFIT
-    s.bools(2)?; // DIMFXLON, DIMTXTDIRECTION
-    s.bds(1)?; // DIMALTMZF
-    s.texts(1)?; // DIMALTMZS
-    s.bds(1)?; // DIMMZF
-    s.texts(1)?; // DIMMZS
-    s.handles(5 + 3)?; // DIMTXSTY, DIMLDRBLK, DIMBLK, DIMBLK1, DIMBLK2, DIMLTYPE, DIMLTEX1, DIMLTEX2
-    s.shorts(2)?; // DIMLWD, DIMLWE
+    read_dim_vars(&mut s, since_2007, since_2010)?;
     s.handles(9)?; // the nine table control objects
     let group_dictionary = s.handle()?;
     s.handles(1)?; // ACAD_MLINESTYLE
     let named_objects = s.handle()?;
     s.shorts(2)?; // TSTACKALIGN, TSTACKSIZE
     s.texts(2)?; // HYPERLINKBASE, STYLESHEET
-    s.handles(3 + 2 + 1)?; // LAYOUTS, PLOTSETTINGS, PLOTSTYLES, MATERIALS, COLORS, VISUALSTYLE
+                 // LAYOUTS, PLOTSETTINGS, PLOTSTYLES, MATERIALS, COLORS, VISUALSTYLE
+    s.handles(3 + 2 + usize::from(since_2007))?;
     if version >= DwgVersion::R2013 {
         s.handles(1)?;
     }
@@ -220,7 +242,8 @@ pub(crate) fn parse_header(
     if s.data.bs()? == 3 {
         s.handles(1)?; // CPSNID
     }
-    s.texts(1 + 2)?; // an unlisted empty text, FINGERPRINTGUID, VERSIONGUID
+    // From R2007 an unlisted empty text (MENU's place), FINGERPRINTGUID, VERSIONGUID
+    s.texts(usize::from(since_2007) + 2)?;
     s.bytes(6)?; // SORTENTS .. HALOGAP
     s.shorts(2)?; // OBSCUREDCOLOR, INTERSECTIONCOLOR
     s.bytes(2)?; // OBSCUREDLTYPE, INTERSECTIONDISPLAY
@@ -228,25 +251,16 @@ pub(crate) fn parse_header(
     let paper_space = s.handle()?;
     let model_space = s.handle()?;
     s.handles(3)?; // the BYLAYER, BYBLOCK and CONTINUOUS linetypes
-    s.bools(1)?; // CAMERADISPLAY
-    s.longs(2)?;
-    s.bds(1 + 5)?; // unknown, STEPSPERSEC, STEPSIZE, 3DDWFPREC, LENSLENGTH, CAMERAHEIGHT
-    s.bytes(2)?; // SOLIDHIST, SHOWHIST
-    s.bds(6)?; // PSOLWIDTH .. LOFTMAG2
-    s.shorts(1)?; // LOFTPARAM
-    s.bytes(1)?; // LOFTNORMALS
-    s.bds(3)?; // LATITUDE, LONGITUDE, NORTHDIRECTION
-    s.longs(1)?; // TIMEZONE
-    s.bytes(4)?; // LIGHTGLYPHDISPLAY .. DGNFRAME
-    s.bools(1)?;
-    s.colors(1)?; // INTERFERECOLOR
-    s.handles(3)?; // INTERFEREOBJVS, INTERFEREVPVS, DRAGVS
-    s.bytes(1)?; // CSHADOW
-    s.bds(1)?;
-
+    if since_2007 {
+        read_r2007_tail(&mut s)?;
+    } else {
+        s.shorts(4)?; // four unknown shorts ("type 5/6 files")
+    }
     // The data and strings must be used up exactly. The handle stream ends
-    // with random fill, so what is left of it says nothing.
-    if s.data.remaining() + s.strings.remaining() != 0 {
+    // with random fill, so what is left of it says nothing. Before R2007 the
+    // one stream is padded to a byte.
+    let left = s.data.remaining() + s.strings.remaining();
+    if (since_2007 && left != 0) || left >= 8 {
         return Err(invalid().at(s.data.position()));
     }
     Ok(DwgHeader {
@@ -267,4 +281,65 @@ pub(crate) fn parse_header(
         handle_seed,
         model_ucs,
     })
+}
+
+/// The dimension variables, from DIMPOST to DIMLWE.
+fn read_dim_vars(
+    s: &mut Streams<'_, '_>,
+    since_2007: bool,
+    since_2010: bool,
+) -> Result<(), DwgError> {
+    s.texts(2)?; // DIMPOST, DIMAPOST
+    s.bds(9)?; // DIMSCALE .. DIMTM
+    if since_2007 {
+        s.bds(2)?; // DIMFXL, DIMJOGANG
+        s.shorts(1)?; // DIMTFILL
+        s.colors(1)?; // DIMTFILLCLR
+    }
+    s.bools(6)?; // DIMTOL .. DIMSE2
+    s.shorts(3 + usize::from(since_2007))?; // DIMTAD, DIMZIN, DIMAZIN, DIMARCSYM
+    s.bds(8)?; // DIMTXT .. DIMGAP
+    s.bds(1)?; // DIMALTRND
+    s.bools(1)?; // DIMALT
+    s.shorts(1)?; // DIMALTD
+    s.bools(4)?; // DIMTOFL, DIMSAH, DIMTIX, DIMSOXD
+    s.colors(3)?; // DIMCLRD, DIMCLRE, DIMCLRT
+    s.shorts(11)?; // DIMADEC .. DIMJUST
+    s.bools(2)?; // DIMSD1, DIMSD2
+    s.shorts(4)?; // DIMTOLJ, DIMTZIN, DIMALTZ, DIMALTTZ
+    s.bools(1)?; // DIMUPT
+    s.shorts(1)?; // DIMATFIT
+    s.bools(usize::from(since_2007) + usize::from(since_2010))?; // DIMFXLON, DIMTXTDIRECTION
+    if since_2010 {
+        s.bds(1)?; // DIMALTMZF
+        s.texts(1)?; // DIMALTMZS
+        s.bds(1)?; // DIMMZF
+        s.texts(1)?; // DIMMZS
+    }
+    // DIMTXSTY, DIMLDRBLK, DIMBLK, DIMBLK1, DIMBLK2, then DIMLTYPE, DIMLTEX1, DIMLTEX2
+    s.handles(5 + 3 * usize::from(since_2007))?;
+    s.shorts(2)?; // DIMLWD, DIMLWE
+    Ok(())
+}
+
+/// The variables R2007 added after the linetype handles: camera, solids,
+/// lofting, geographic location and the interference and shadow settings.
+fn read_r2007_tail(s: &mut Streams<'_, '_>) -> Result<(), DwgError> {
+    s.bools(1)?; // CAMERADISPLAY
+    s.longs(2)?;
+    s.bds(1 + 5)?; // unknown, STEPSPERSEC, STEPSIZE, 3DDWFPREC, LENSLENGTH, CAMERAHEIGHT
+    s.bytes(2)?; // SOLIDHIST, SHOWHIST
+    s.bds(6)?; // PSOLWIDTH .. LOFTMAG2
+    s.shorts(1)?; // LOFTPARAM
+    s.bytes(1)?; // LOFTNORMALS
+    s.bds(3)?; // LATITUDE, LONGITUDE, NORTHDIRECTION
+    s.longs(1)?; // TIMEZONE
+    s.bytes(4)?; // LIGHTGLYPHDISPLAY .. DGNFRAME
+    s.bools(1)?;
+    s.colors(1)?; // INTERFERECOLOR
+    s.handles(3)?; // INTERFEREOBJVS, INTERFEREVPVS, DRAGVS
+    s.bytes(1)?; // CSHADOW
+    s.bds(1)?;
+
+    Ok(())
 }

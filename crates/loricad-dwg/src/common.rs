@@ -9,6 +9,7 @@ use crate::bit::BitReader;
 use crate::error::{DwgError, DwgErrorKind};
 use crate::handles::DwgHandle;
 use crate::limits::DwgLimits;
+use crate::object::ObjectStreams;
 use crate::version::DwgVersion;
 
 /// An entity's colour as stored (ENC, §2.11).
@@ -97,21 +98,20 @@ impl TableColor {
 }
 
 pub(crate) fn read_table_color(
-    data: &mut BitReader<'_>,
-    strings: &mut BitReader<'_>,
+    s: &mut ObjectStreams<'_>,
     limits: &DwgLimits,
 ) -> Result<TableColor, DwgError> {
-    let index = data.bs()?;
-    let packed = data.bl()?;
-    let flags = data.rc()?;
+    let index = s.data.bs()?;
+    let packed = s.data.bl()?;
+    let flags = s.data.rc()?;
     let max = limits.max_string_code_units;
     let name = if flags & 1 != 0 {
-        Some(strings.text(max)?)
+        Some(s.text(max)?)
     } else {
         None
     };
     let book_name = if flags & 2 != 0 {
-        Some(strings.text(max)?)
+        Some(s.text(max)?)
     } else {
         None
     };
@@ -152,8 +152,12 @@ fn read_entity_data(
     let linetype_scale = data.bd()?;
     let linetype_flags = data.bb()?;
     let plotstyle_flags = data.bb()?;
-    let material_flags = data.bb()?;
-    let shadow_flags = data.rc()?;
+    // Materials and shadows came with R2007.
+    let (material_flags, shadow_flags) = if version > DwgVersion::R2004 {
+        (data.bb()?, data.rc()?)
+    } else {
+        (0, 0)
+    };
     let visual_styles = if version >= DwgVersion::R2010 {
         [data.bit()?, data.bit()?, data.bit()?]
     } else {

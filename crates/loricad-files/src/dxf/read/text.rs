@@ -56,13 +56,15 @@ fn font_of(record: &Record) -> FontDescriptor {
 /// where a space at either end is part of them (a long text is cut into
 /// chunks, and the cut can fall after a space).
 pub(super) fn value_of(record: &str, code: i32, raw: &str) -> String {
-    match (record, code) {
+    let kept = match (record, code) {
         // A dimension's one space means "no text".
         ("MTEXT", 1 | 3) | ("MULTILEADER", 304) | ("DIMENSION" | "TEXT" | "XRECORD", 1) => {
-            raw.trim_end_matches(['\r', '\n']).to_owned()
+            raw.trim_end_matches(['\r', '\n'])
         }
-        _ => raw.trim().to_owned(),
-    }
+        _ => raw.trim(),
+    };
+    // `^J` (a line feed in an MTEXT) and the rest of caret notation.
+    crate::dxf::caret::decode(kept)
 }
 
 /// Whether two MTEXT contents read the same once formatting is set aside.
@@ -481,6 +483,22 @@ mod tests {
             panic!("not text")
         };
         assert_eq!(found.contents, words);
+    }
+
+    #[test]
+    fn a_line_feed_in_mtext_is_read_from_caret_notation_and_written_back_in_it() {
+        // AutoCAD writes a line feed in an MTEXT as `^J`, a caret as `^ `.
+        let bytes = file("10\n0\n20\n0\n40\n2\n1\nrue^Jechelle\\S1^ 2;\n");
+        let words = "rue\nechelle\\S1^2;";
+        assert_eq!(texts(&bytes)[0].contents, words);
+        let back = read_dxf(&bytes).unwrap().document;
+        let saved = crate::dxf::write2000::write(&back).unwrap().bytes;
+        let text = String::from_utf8_lossy(&saved);
+        assert!(
+            text.contains("rue^Jechelle\\S1^ 2;"),
+            "one line in the file"
+        );
+        assert_eq!(texts(&saved)[0].contents, words);
     }
 
     #[test]

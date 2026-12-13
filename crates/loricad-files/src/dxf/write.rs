@@ -10,7 +10,7 @@ use loricad_core::{
     arc, Attr, Color, Document, Entity, InsertUnits, Layer, LayerId, Lineweight, Point,
 };
 
-use super::units::header as units_header;
+use super::{caret::encode, units::header as units_header};
 use crate::{Encoded, FileError};
 use loricad_core::aci::{aci_rgb, nearest_aci};
 
@@ -29,7 +29,7 @@ impl Out {
     }
 
     pub(super) fn pair(&mut self, code: i32, value: impl Display) {
-        self.text.push_str(&format!("{code:>3}\r\n{value}\r\n"));
+        self.text += &format!("{code:>3}\r\n{}\r\n", encode(&value.to_string()));
     }
 
     pub(super) fn section(&mut self, name: &str) {

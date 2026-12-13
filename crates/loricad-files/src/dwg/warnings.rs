@@ -93,6 +93,9 @@ fn degraded(how: Degradation, count: u64) -> String {
             "{} set \"aligned\" or \"fit\" between two points was read as ordinary text along that line.",
             plural(count, "text")
         ),
+        Degradation::TextCodePageGuessed => "The drawing's text is in a code page that is not read yet: \
+            letters other than plain ASCII (accents, other alphabets) may be wrong."
+            .to_owned(),
     }
 }
 

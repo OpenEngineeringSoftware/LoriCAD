@@ -83,6 +83,7 @@ pub struct Container<'a> {
     bytes: &'a [u8],
     version: DwgVersion,
     maintenance: u8,
+    codepage: u16,
     pages: PageMap,
     sections: Vec<SectionInfo>,
     limits: DwgLimits,
@@ -108,6 +109,7 @@ impl<'a> Container<'a> {
             return Err(truncated());
         }
         let maintenance = bytes.get(0x0B).copied().ok_or_else(truncated)?;
+        let codepage = Cursor::new(bytes.get(0x13..).unwrap_or(&[]), DwgStage::FileHeader).u16()?;
         // §4.1: bit 0x01 encrypts every data section; bit 0x02 only the
         // properties and preview, which are never read.
         let security = Cursor::new(bytes.get(0x18..).unwrap_or(&[]), DwgStage::FileHeader).u32()?;
@@ -149,6 +151,7 @@ impl<'a> Container<'a> {
             bytes,
             version,
             maintenance,
+            codepage,
             pages,
             sections,
             limits: limits.clone(),
@@ -163,6 +166,11 @@ impl<'a> Container<'a> {
     /// The AutoCAD maintenance release recorded in the file header.
     pub fn maintenance_version(&self) -> u8 {
         self.maintenance
+    }
+
+    /// The code page of text before R2007 (the numbers of `$DWGCODEPAGE`).
+    pub fn codepage(&self) -> u16 {
+        self.codepage
     }
 
     pub fn sections(&self) -> &[SectionInfo] {

@@ -8,9 +8,8 @@ use crate::cursor::Cursor;
 use crate::error::{DwgError, DwgErrorKind, DwgStage};
 use crate::framed::{frame, CLASSES_END, CLASSES_START};
 use crate::limits::{check, DwgLimits};
-use crate::object::split_streams;
+use crate::object::{split_streams, Format, ObjectStreams};
 use crate::types::FIRST_CLASS_CODE;
-use crate::version::DwgVersion;
 
 /// `itemclassid` of a class that produces entities; objects use 0x1F3.
 const ENTITY_CLASS: u16 = 0x1F2;
@@ -52,17 +51,14 @@ impl ClassRegistry {
     }
 }
 
-fn read_class(
-    data: &mut BitReader<'_>,
-    strings: &mut BitReader<'_>,
-    limits: &DwgLimits,
-) -> Result<ClassRecord, DwgError> {
-    let number = data.bs()?;
-    let proxy_flags = data.bs()?;
+fn read_class(s: &mut ObjectStreams<'_>, limits: &DwgLimits) -> Result<ClassRecord, DwgError> {
+    let number = s.data.bs()?;
+    let proxy_flags = s.data.bs()?;
     let text_limit = limits.max_string_code_units;
-    let app_name = strings.text(text_limit)?;
-    let cpp_name = strings.text(text_limit)?;
-    let dxf_name = strings.text(text_limit)?;
+    let app_name = s.text(text_limit)?;
+    let cpp_name = s.text(text_limit)?;
+    let dxf_name = s.text(text_limit)?;
+    let data = &mut s.data;
     let was_zombie = data.bit()?;
     let item_class = data.bs()?;
     let instance_count = data.bl()?;
@@ -94,29 +90,42 @@ fn read_class(
 /// includes that count itself; any bits after it are padding to a byte. That
 /// leaves the data stream, the string stream and the string-stream length and
 /// flag in the same arrangement as an object, with the padding in the place of
-/// the handle stream.
+/// the handle stream. Before R2007 there is no count and no string stream:
+/// the region is the data, names included, padded to a byte.
 pub(crate) fn parse_classes(
     data: &[u8],
-    version: DwgVersion,
+    format: Format,
     limits: &DwgLimits,
 ) -> Result<ClassRegistry, DwgError> {
     let stage = DwgStage::Classes;
     let sentinels = (&CLASSES_START, &CLASSES_END);
-    let region = frame(data, version, sentinels, stage, "AcDb:Classes")?;
+    let region = frame(data, format.version, sentinels, stage, "AcDb:Classes")?;
     let invalid = || DwgError::new(DwgErrorKind::InvalidObject, stage);
-    let used = u64::from(Cursor::new(region, stage).u32()?);
-    let padding = (region.len() as u64 * 8)
-        .checked_sub(used)
-        .filter(|&p| p < 8);
-    let mut streams = split_streams(region, padding.ok_or_else(invalid)?, stage)?;
-    streams.data.skip(32)?;
+    let mut streams = if format.version.has_string_stream() {
+        let used = u64::from(Cursor::new(region, stage).u32()?);
+        let padding = (region.len() as u64 * 8)
+            .checked_sub(used)
+            .filter(|&p| p < 8);
+        let mut streams = split_streams(region, padding.ok_or_else(invalid)?, stage, format)?;
+        streams.data.skip(32)?;
+        streams
+    } else {
+        let data = BitReader::new(region, stage);
+        let empty = data.window(0, 0)?;
+        ObjectStreams {
+            data,
+            strings: empty.clone(),
+            handles: empty,
+            format,
+        }
+    };
     let max_number = streams.data.bs()?;
     streams.data.skip(16 + 1)?; // two zero bytes and a true bit
     let mut registry = ClassRegistry::default();
     while streams.data.remaining() >= 8 {
         let count = registry.classes.len() as u64 + 1;
         check(stage, "class count", count, limits.max_collection_items)?;
-        let class = read_class(&mut streams.data, &mut streams.strings, limits)?;
+        let class = read_class(&mut streams, limits)?;
         let fresh = registry
             .by_number
             .insert(class.number, registry.classes.len())
@@ -135,7 +144,7 @@ pub(crate) fn parse_classes(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testkit::BitWriter;
+    use crate::testkit::{BitWriter, Buffers};
 
     /// One class as AutoCAD writes it: its data, then its three names in the
     /// string stream.
@@ -152,12 +161,11 @@ mod tests {
         let (mut data, mut strings) = (BitWriter::new(), BitWriter::new());
         class(&mut data, &mut strings, 508, "MLEADERSTYLE", 427);
         class(&mut data, &mut strings, 509, "CELLSTYLEMAP", 1);
-        let (data, strings) = (data.finish(), strings.finish());
-        let mut data = BitReader::new(&data, DwgStage::Classes);
-        let mut strings = BitReader::new(&strings, DwgStage::Classes);
+        let buffers = Buffers::new(&data, &strings, &BitWriter::new());
+        let mut s = buffers.streams();
         let limits = DwgLimits::default();
-        let first = read_class(&mut data, &mut strings, &limits).unwrap();
-        let second = read_class(&mut data, &mut strings, &limits).unwrap();
+        let first = read_class(&mut s, &limits).unwrap();
+        let second = read_class(&mut s, &limits).unwrap();
         assert_eq!(
             (first.number, first.dxf_name.as_str()),
             (508, "MLEADERSTYLE")

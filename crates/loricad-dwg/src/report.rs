@@ -31,6 +31,10 @@ pub enum Degradation {
     AnonymousBlock,
     /// Geometry was kept without its links to its original boundary objects.
     HatchAssociationsDetached,
+    /// The drawing's text is in a code page this reader does not decode (a
+    /// file before R2007); it was read as Windows-1252, so letters outside
+    /// ASCII may be wrong. Counted once per drawing.
+    TextCodePageGuessed,
 }
 
 /// Content that did not come across.

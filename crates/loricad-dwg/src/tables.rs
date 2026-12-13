@@ -10,6 +10,7 @@ use crate::error::{DwgError, DwgErrorKind};
 use crate::handles::DwgHandle;
 use crate::limits::{check, DwgLimits};
 use crate::object::ObjectStreams;
+use crate::version::DwgVersion;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LayerData {
@@ -24,6 +25,20 @@ pub(crate) struct LayerData {
     pub lineweight: u8,
     pub color: TableColor,
     pub linetype: Option<DwgHandle>,
+}
+
+/// The flags every table record has after its name: before R2007 a "64"
+/// bit, the xref index + 1 and an xref-dependent bit; from R2007 only the
+/// index (the bits are folded into it).
+pub(crate) fn skip_record_flags(s: &mut ObjectStreams<'_>) -> Result<(), DwgError> {
+    if s.version().has_string_stream() {
+        s.data.bs()?;
+    } else {
+        s.data.bit()?;
+        s.data.bs()?;
+        s.data.bit()?;
+    }
+    Ok(())
 }
 
 fn next_handle(
@@ -48,13 +63,15 @@ pub(crate) fn read_layer(
     base: DwgHandle,
     limits: &DwgLimits,
 ) -> Result<LayerData, DwgError> {
-    let name = s.strings.text(limits.max_string_code_units)?;
-    s.data.bs()?; // xref index + 1
+    let name = s.text(limits.max_string_code_units)?;
+    skip_record_flags(s)?;
     let flags = s.data.bs()?;
-    let color = read_table_color(&mut s.data, &mut s.strings, limits)?;
+    let color = read_table_color(s, limits)?;
     next_handle(s, base, limits)?; // the external reference block
     next_handle(s, base, limits)?; // plot style
-    next_handle(s, base, limits)?; // material
+    if s.version() > DwgVersion::R2004 {
+        next_handle(s, base, limits)?; // material
+    }
     let linetype = next_handle(s, base, limits)?;
     Ok(LayerData {
         name,
@@ -90,7 +107,7 @@ pub(crate) fn read_linetype(
     s: &mut ObjectStreams<'_>,
     limits: &DwgLimits,
 ) -> Result<DwgLinetypeDef, DwgError> {
-    let name = s.strings.text(limits.max_string_code_units)?;
+    let name = s.text(limits.max_string_code_units)?;
     let mut data = DwgLinetypeDef {
         name,
         description: String::new(),
@@ -109,8 +126,8 @@ fn read_pattern(
     s: &mut ObjectStreams<'_>,
     limits: &DwgLimits,
 ) -> Result<(String, Vec<f64>, bool), DwgError> {
-    s.data.bs()?; // xref index + 1
-    let description = s.strings.text(limits.max_string_code_units)?;
+    skip_record_flags(s)?;
+    let description = s.text(limits.max_string_code_units)?;
     s.data.bd()?; // pattern length: the sum of the dashes
                   // The alignment is always `A`; anything else is not a pattern we know.
     if s.data.rc()? != b'A' {
@@ -161,8 +178,8 @@ pub(crate) fn read_block_header(
     limits: &DwgLimits,
 ) -> Result<BlockData, DwgError> {
     let text_limit = limits.max_string_code_units;
-    let name = s.strings.text(text_limit)?;
-    s.data.bs()?; // xref index + 1
+    let name = s.text(text_limit)?;
+    skip_record_flags(s)?;
     let anonymous = s.data.bit()?;
     s.data.bit()?; // has attributes
     let is_xref = s.data.bit()?;
@@ -171,7 +188,7 @@ pub(crate) fn read_block_header(
                    // An xref owns no entities, and the count is not stored for one.
     let owned = if is_xref || overlaid { 0 } else { s.data.bl()? };
     let base_point = s.data.bd3()?;
-    let path = s.strings.text(text_limit)?;
+    let path = s.text(text_limit)?;
     // One non-zero byte per insert, ended by a zero byte.
     let mut inserts = 0u64;
     while s.data.rc()? != 0 {
@@ -183,16 +200,18 @@ pub(crate) fn read_block_header(
             limits.max_collection_items,
         )?;
     }
-    let description = s.strings.text(text_limit)?;
+    let description = s.text(text_limit)?;
     let preview = u64::from(s.data.bl()?);
     s.data.skip(
         preview
             .checked_mul(8)
             .ok_or_else(|| s.data.error(DwgErrorKind::InvalidObject))?,
     )?;
-    s.data.bs()?; // insert units
-    s.data.bit()?; // explodable
-    s.data.rc()?; // block scaling
+    if s.version() > DwgVersion::R2004 {
+        s.data.bs()?; // insert units
+        s.data.bit()?; // explodable
+        s.data.rc()?; // block scaling
+    }
 
     check(
         s.data.stage(),

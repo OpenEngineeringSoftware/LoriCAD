@@ -16,6 +16,7 @@ use crate::text_style::{BUNDLED_FAMILY, LC_ROMAN_FAMILY};
 
 pub(super) use crate::text::charstate::CharState;
 
+mod outline;
 mod stroke;
 
 pub(super) struct ShapedGlyph {
@@ -197,65 +198,7 @@ impl Builder<'_> {
             self.segment_stroke(&look, text, source, literal, state);
             return;
         }
-        let face = s.outline_face();
-        let Some((shaped, scale, tracking)) = self.shape_outline(text, &s, face) else {
-            return;
-        };
-        let across = scale * cx.params.width_factor * s.width;
-        let (infos, positions) = (shaped.glyph_infos(), shaped.glyph_positions());
-
-        let mut starts: Vec<usize> = infos.iter().map(|i| i.cluster as usize).collect();
-        starts.sort_unstable();
-        starts.dedup();
-        let mut i = 0;
-        while i < infos.len() {
-            let start = infos[i].cluster as usize;
-            let mut cluster = Cluster {
-                glyphs: Vec::new(),
-                advance: 0.0,
-                space: false,
-                first: ' ',
-                last: ' ',
-                break_after: false,
-                state,
-                source: source.clone(),
-                at_start: true,
-                face,
-                scale_y: scale,
-                bars: Vec::new(),
-                unit: false,
-                weight: 0,
-                slant: 0.0,
-            };
-            while i < infos.len() && infos[i].cluster as usize == start {
-                let (info, pos) = (&infos[i], &positions[i]);
-                if info.glyph_id == 0 {
-                    self.issue(source.clone(), LayoutIssue::MissingGlyph);
-                }
-                cluster.glyphs.push(ShapedGlyph {
-                    id: u16::try_from(info.glyph_id).unwrap_or(0),
-                    size: 1.0,
-                    dx: f64::from(pos.x_offset) * across,
-                    dy: f64::from(pos.y_offset) * scale,
-                });
-                cluster.advance += f64::from(pos.x_advance) * across;
-                i += 1;
-            }
-            // Tracking adds its space once, however many glyphs make the cluster.
-            cluster.advance = (cluster.advance + tracking).max(0.0);
-            let at = starts.partition_point(|&v| v <= start);
-            let end = starts.get(at).copied().unwrap_or(text.len());
-            let piece = text.get(start..end).unwrap_or("");
-            cluster.first = piece.chars().next().unwrap_or(' ');
-            cluster.last = piece.chars().next_back().unwrap_or(' ');
-            cluster.space = !piece.is_empty() && piece.chars().all(is_space);
-            if literal {
-                cluster.source = source.start + start..source.start + end;
-            } else {
-                cluster.at_start = start == 0;
-            }
-            self.elems.push(Elem::Cluster(cluster));
-        }
+        self.segment_outline(text, source, literal, state);
     }
 
     /// Shape `text` as one run at `size` times the text height: its glyphs

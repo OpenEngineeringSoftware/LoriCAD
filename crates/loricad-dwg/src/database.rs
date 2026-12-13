@@ -10,12 +10,13 @@ use crate::error::{DwgError, DwgErrorKind, DwgStage};
 use crate::handles::{parse_object_map, DwgHandle, MapEntry};
 use crate::header::{parse_header, DwgHeader};
 use crate::limits::DwgLimits;
-use crate::object::{read_object, ObjectStreams};
+use crate::object::{read_object, Format, ObjectStreams};
 use crate::types::{classify, ObjectKind};
 use crate::version::DwgVersion;
 
 pub(crate) struct Database {
     pub version: DwgVersion,
+    pub format: Format,
     pub header: DwgHeader,
     pub classes: ClassRegistry,
     pub map: Vec<MapEntry>,
@@ -47,16 +48,21 @@ impl Database {
     ) -> Result<Database, DwgError> {
         let mut container = Container::open(bytes, limits, cancelled)?;
         let version = container.version();
+        let format = Format {
+            version,
+            codepage: container.codepage(),
+        };
         let header_data = container.read_section(section_names::HEADER, cancelled)?;
-        let header = parse_header(&header_data, version, limits)?;
+        let header = parse_header(&header_data, format, limits)?;
         let classes_data = container.read_section(section_names::CLASSES, cancelled)?;
-        let classes = parse_classes(&classes_data, version, limits)?;
+        let classes = parse_classes(&classes_data, format, limits)?;
         let handles_data = container.read_section(section_names::HANDLES, cancelled)?;
         let objects = container.read_section(section_names::OBJECTS, cancelled)?;
         let map = parse_object_map(&handles_data, objects.len() as u64, limits, cancelled)?;
         check_cancelled(cancelled, DwgStage::Object)?;
         Ok(Database {
             version,
+            format,
             header,
             classes,
             map,
@@ -88,7 +94,8 @@ impl Database {
                     .at(entry.offset)
                     .of_object(entry.handle)
             };
-            let mut raw = read_object(&self.objects, entry.offset, limits).map_err(of)?;
+            let mut raw =
+                read_object(&self.objects, entry.offset, limits, self.format).map_err(of)?;
             let (kind, is_entity) = classify(raw.type_code, &self.classes).map_err(bad)?;
             spans.push((entry.offset, raw.extent));
             let (mut common, mut refs) = (None, None);

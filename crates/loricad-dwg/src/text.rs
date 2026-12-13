@@ -19,6 +19,7 @@ use crate::limits::DwgLimits;
 use crate::object::ObjectStreams;
 use crate::report::{Degradation, ImportReport, Skipped};
 use crate::shapes::{all_sane, flatten, Shape};
+use crate::version::DwgVersion;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TextData {
@@ -87,9 +88,9 @@ pub(crate) fn read_style(
     limits: &DwgLimits,
 ) -> Result<DwgTextStyle, DwgError> {
     let max = limits.max_string_code_units;
-    let name = s.strings.text(max)?;
+    let name = s.text(max)?;
+    crate::tables::skip_record_flags(s)?;
     let d = &mut s.data;
-    d.bs()?; // xref index + 1
     let vertical = d.bit()?;
     let shape_file = d.bit()?;
     let fixed_height = d.bd()?;
@@ -97,8 +98,8 @@ pub(crate) fn read_style(
     let oblique = d.bd()?;
     let generation = d.rc()?;
     d.bd()?; // last height used
-    let font = s.strings.text(max)?;
-    let big_font = s.strings.text(max)?;
+    let font = s.text(max)?;
+    let big_font = s.text(max)?;
     Ok(DwgTextStyle {
         handle,
         name,
@@ -146,7 +147,7 @@ pub(crate) fn read_text(
     let rotation = if flags & 0x08 == 0 { d.rd()? } else { 0.0 };
     let height = d.rd()?;
     let width_factor = if flags & 0x10 == 0 { d.rd()? } else { 1.0 };
-    let value = s.strings.text(limits.max_string_code_units)?;
+    let value = s.text(limits.max_string_code_units)?;
     let d = &mut s.data;
     let generation = if flags & 0x20 == 0 { d.bs()? } else { 0 };
     let horizontal = if flags & 0x40 == 0 { d.bs()? } else { 0 };
@@ -181,7 +182,7 @@ fn read_background(
     // stores nothing more.
     let (scale, own) = if flags & 0x11 != 0 {
         let scale = s.data.bd()?;
-        let color = crate::common::read_table_color(&mut s.data, &mut s.strings, limits)?;
+        let color = crate::common::read_table_color(s, limits)?;
         s.data.bl()?; // transparency
         (scale, (flags & 3 == 1).then(|| table_color(&color)))
     } else {
@@ -220,18 +221,21 @@ pub(crate) fn read_mtext(
     base: DwgHandle,
     limits: &DwgLimits,
 ) -> Result<MTextData, DwgError> {
+    let version = s.version();
     let d = &mut s.data;
     let insertion = d.bd3()?;
     let extrusion = d.bd3()?;
     let direction = d.bd3()?;
     let width = d.bd()?;
-    d.bd()?; // box height
+    if version > DwgVersion::R2004 {
+        d.bd()?; // box height
+    }
     let height = d.bd()?;
     let attachment = d.bs()?;
     let flow = d.bs()?;
     d.bd()?; // extents height
     d.bd()?; // extents width
-    let text = s.strings.text(limits.max_string_code_units)?;
+    let text = s.text(limits.max_string_code_units)?;
     let style = style_handle(s, base, limits)?;
     let spacing_style = s.data.bs()?;
     let spacing = s.data.bd()?;

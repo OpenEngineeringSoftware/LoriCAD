@@ -6,6 +6,7 @@
 mod attribute_numbering;
 pub(crate) mod block_file;
 mod blocks;
+mod caret;
 mod ccs;
 mod dimensions;
 mod dimstyle_codec;

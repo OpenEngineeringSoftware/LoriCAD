@@ -211,3 +211,38 @@ fn an_installed_inline_font_is_used_and_leaves_the_group_with_it() {
     assert_eq!(l.glyphs[2].face, FontFace::Regular);
     assert!(l.diagnostics.is_empty(), "{:?}", l.diagnostics);
 }
+
+#[test]
+fn a_character_the_installed_font_lacks_is_drawn_in_the_bundled_one() {
+    let installed = crate::text::system_font_families();
+    let Some(family) = ["ISOCPEUR", "Arial", "Verdana", "Liberation Sans"]
+        .into_iter()
+        .find(|name| installed.iter().any(|f| f.eq_ignore_ascii_case(name)))
+    else {
+        return;
+    };
+    let Some(system) = FontFace::installed(family, false, false) else {
+        return;
+    };
+    let (Some(own), Some(bundled)) = (
+        crate::text::font::face_of(system),
+        crate::text::font::face_of(FontFace::Regular),
+    ) else {
+        return;
+    };
+    // A character the bundled font has and this one lacks (ᵉ for ISOCPEUR).
+    let Some(odd) = ['\u{1d49}', '\u{2200}', '\u{2295}', '\u{263a}', '\u{2a01}']
+        .into_iter()
+        .find(|&c| own.glyph_index(c).is_none() && bundled.glyph_index(c).is_some())
+    else {
+        return;
+    };
+    let l = lay(&text(&format!("{{\\f{family};2{odd}e}}")));
+    assert_eq!(l.glyphs.len(), 3);
+    assert_eq!(l.glyphs[0].face, system);
+    assert_eq!(l.glyphs[1].face, FontFace::Regular, "{odd:?} falls back");
+    assert_ne!(l.glyphs[1].id, 0, "not the empty box");
+    assert_eq!(l.glyphs[2].face, system);
+    assert!(l.glyphs[0].x < l.glyphs[1].x && l.glyphs[1].x < l.glyphs[2].x);
+    assert!(l.diagnostics.is_empty(), "{:?}", l.diagnostics);
+}

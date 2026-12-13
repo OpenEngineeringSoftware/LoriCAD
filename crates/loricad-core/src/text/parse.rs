@@ -66,7 +66,7 @@ pub enum NodeKind {
     Tab,
     /// `\\`, `\{` or `\}`: the character after the backslash is literal.
     EscapedChar,
-    /// `\P`
+    /// `\P`, or a raw line feed
     ParagraphBreak,
     /// `\~`
     NonBreakingSpace,
@@ -157,7 +157,7 @@ struct Parser<'a> {
 }
 
 fn is_special(b: u8) -> bool {
-    matches!(b, b'\\' | b'{' | b'}' | b'%' | b'\t')
+    matches!(b, b'\\' | b'{' | b'}' | b'%' | b'\t' | b'\n')
 }
 
 impl Parser<'_> {
@@ -171,6 +171,8 @@ impl Parser<'_> {
                 b'}' => self.close(i)?,
                 b'%' => self.percent(i)?,
                 b'\t' => self.push(NodeKind::Tab, i..i + 1)?,
+                // A raw line feed (`^J` in DXF) breaks the line, as in AutoCAD.
+                b'\n' => self.push(NodeKind::ParagraphBreak, i..i + 1)?,
                 _ => self.literal(i)?,
             };
             i = end.max(i + 1);

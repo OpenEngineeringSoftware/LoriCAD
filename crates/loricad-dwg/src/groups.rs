@@ -34,10 +34,11 @@ pub(crate) fn read(
     base: DwgHandle,
     limits: &DwgLimits,
 ) -> Result<DwgGroup, DwgError> {
-    let description = if s.strings.remaining() == 0 {
+    // From R2007 an empty description may leave no string stream at all.
+    let description = if s.version().has_string_stream() && s.strings.remaining() == 0 {
         String::new()
     } else {
-        s.strings.text(limits.max_string_code_units)?
+        s.text(limits.max_string_code_units)?
     };
     let unnamed = s.data.bs()? != 0;
     let selectable = s.data.bs()? != 0;
@@ -81,7 +82,7 @@ pub(crate) fn dictionary(
     s.data.rc()?; // hard owner
     let mut entries = BTreeMap::new();
     for _ in 0..count {
-        let name = s.strings.text(limits.max_string_code_units)?;
+        let name = s.text(limits.max_string_code_units)?;
         if let Some(handle) = s.handles.handle(limits.max_handle_bytes)?.resolve(base)? {
             entries.insert(handle, name);
         }

@@ -95,6 +95,7 @@ pub mod rect;
 pub mod rect_shape;
 pub mod single_line_text;
 mod spatial_index;
+pub mod spell;
 pub mod spline;
 mod split;
 mod stretch;

@@ -44,9 +44,19 @@ Keep it current: when something here is built, delete its line in the same chang
 - Find (and replace), greyed in the context menu.
 - Power Select: answers at the command line, colour by name or number, attribute properties.
 
+## Spell check
+
+Stage 1 (the pure core in `loricad-core/src/spell/`) is built; see "Spell checking" in `docs/ARCHITECTURE.md`. Left:
+
+- Dictionaries: only en-US and en-GB are built in. Where the user's dictionary folder is, and showing its notes, wait for the settings page. Dictionary files in a legacy encoding (`SET ISO8859-1` and the like) are refused, not converted. The real French dictionary (Dicollecte, MPL-2.0) needs its notice added if it is ever bundled. German and other compounding languages are untested with `spellbook` (its README warns complex compounding may work less well). Phonetic suggestions are not implemented by the engine.
+- The `SPELL` command and its dialog (Entire drawing, current space, selected objects; Change, Change All, Ignore, Ignore All, Add to Dictionary), the custom word list per language, the settings page, ribbon item, icon and alias.
+- MTEXT editor squiggles and a suggestion menu; a drawing-level spelling language (an optional field in the drawing); an "Add dictionary" import; per-text-style language.
+- More languages, each with a licence check, a notice, and a test with real text by someone who reads it. Scripts without word breaks (Chinese, Japanese, Thai) are skipped, not checked.
+- Text inside block definitions, xrefs and fields is not read; hidden or frozen layers are checked like any other.
+
 ## Text and fonts
 
-- MTEXT editor: a font menu in the toolbar (the style menu is built), symbols, the ruler's tab kinds (centre, right, decimal) and right indent, distributed alignment, paragraph spacing kinds, lists beyond the basics (renumbering, continuing, nesting), automatic stacking and stack options, find and replace, spell check, columns, `-MTEXT`, and a look at the Paragraph dialog in the running app. Several of these wait for AutoCAD-made samples of their codes.
+- MTEXT editor: a font menu in the toolbar (the style menu is built), symbols, the ruler's tab kinds (centre, right, decimal) and right indent, distributed alignment, paragraph spacing kinds, lists beyond the basics (renumbering, continuing, nesting), automatic stacking and stack options, find and replace, columns (spell check has its own section below), `-MTEXT`, and a look at the Paragraph dialog in the running app. Several of these wait for AutoCAD-made samples of their codes.
 - Text bounds, snapping, grips and picking lay text out in the `Standard` style, so a style with another width factor or slant is picked slightly off its drawn size; a style-aware `Document::object_bounds` is the fix.
 - Installed outline fonts work in text styles and inline font controls. Loading external SHX text fonts and their big fonts is still missing. The font scan starts at launch on its own thread, but layout waits for it when text is laid out before it finishes, so a drawing opened in the first moments can stall the first frame; a layout that falls back until the scan is done would need the layout memory and the text raster cache to forget the fallback.
 - TEXT: a Contents row in Properties, TEXTEDIT on attribute definitions and multileaders; for a dimension's words, a stacked tolerance shown in the editor, an emptied editor bringing the measurement back (it now leaves the words as they were), and fields kept live (they are kept as their words), a ribbon item, an editor box readable at any zoom.

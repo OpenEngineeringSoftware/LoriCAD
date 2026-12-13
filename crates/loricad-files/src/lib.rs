@@ -18,6 +18,7 @@ mod plot;
 mod plot_picture;
 mod plot_png;
 mod raster_ops;
+pub mod spell;
 mod template;
 mod xref;
 

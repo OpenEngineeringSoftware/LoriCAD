@@ -24,5 +24,6 @@ append() {
 append "Inter (the interface font), crates/loricad-ui/assets/fonts" crates/loricad-ui/assets/fonts/LICENSE-Inter.txt
 append "Lucide (the icon font and icon drawings), assets/icons" assets/icons/LICENSE-Lucide.txt
 append "DejaVu Sans (the text font for drawings), crates/loricad-core/assets/fonts" crates/loricad-core/assets/fonts/LICENSE-DejaVu.txt
+append "SCOWL English spelling dictionaries (en-US, en-GB), crates/loricad-files/assets/dictionaries" crates/loricad-files/assets/dictionaries/LICENSE-SCOWL.txt
 
 echo "$out"

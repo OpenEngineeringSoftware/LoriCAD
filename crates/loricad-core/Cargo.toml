@@ -12,3 +12,5 @@ workspace = true
 rstar = "0.12"
 rustybuzz = "0.20"
 fontdb = "0.23"
+unicode-normalization = "0.1"
+unicode-segmentation = "1"

@@ -26,6 +26,7 @@ pub fn commands() -> Vec<Command<AppState>> {
         Command::new("annotate.find", "Find and Replace", |s: &mut AppState| {
             s.open_find()
         })
+        .key("Ctrl+F")
         .when(AppState::has_drawings),
     ]
 }

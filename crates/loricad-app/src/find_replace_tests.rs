@@ -225,3 +225,12 @@ fn replace_one_works_in_a_block_too() {
     state.find_replace_one();
     assert_eq!(block_text(&state), "door turn");
 }
+
+#[test]
+fn opening_again_puts_the_keyboard_back_in_the_search_box() {
+    let mut state = drawing();
+    state.open_find();
+    state.command_dialogs.find.focus = false;
+    state.open_find();
+    assert!(state.command_dialogs.find.focus);
+}

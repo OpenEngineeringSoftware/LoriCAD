@@ -74,6 +74,9 @@ impl AppState {
             } else if find.place == Where::Objects {
                 find.place = Where::Drawing;
             }
+        } else {
+            // Already open: the shortcut takes the keyboard back to the box.
+            find.focus = true;
         }
     }
 

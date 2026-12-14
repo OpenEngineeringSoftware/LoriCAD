@@ -31,7 +31,10 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use loricad_ui::ribbon::{Cell, Column, Item, Panel, Ribbon, Tab};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+mod edit;
+pub use edit::PlaceError;
 
 /// The file's name in the profile folder.
 pub const FILE: &str = "ribbon.toml";
@@ -41,28 +44,28 @@ const TITLE_MAX: usize = 24;
 const PANELS_MAX: usize = 16;
 const ITEMS_MAX: usize = 96;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct File {
     format: u32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     hide: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     panel: Vec<PanelSpec>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct PanelSpec {
     tab: String,
     name: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     after: String,
     #[serde(default)]
     column: Vec<ColumnSpec>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Kind {
     Large,
@@ -70,19 +73,19 @@ enum Kind {
     Rows,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct ColumnSpec {
     kind: Kind,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     items: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     rows: Vec<Vec<String>>,
 }
 
 /// A panel with its titles kept for the run (the ribbon wants `'static`
 /// text; they are made once, when the file is read).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 struct Plan {
     tab: &'static str,
     name: &'static str,
@@ -90,8 +93,49 @@ struct Plan {
     columns: Vec<ColumnSpec>,
 }
 
+/// The overlay the ribbon is built with, and whether it changed since the
+/// ribbon last was.
+#[derive(Debug, Default)]
+pub struct Live {
+    overlay: Overlay,
+    changed: bool,
+}
+
+impl Live {
+    /// The overlay in the profile folder, its problems said in the command line.
+    pub fn load_saying(cmdline: &mut crate::cmdline::CommandLine) -> Live {
+        let (overlay, problems) = Overlay::load(crate::profile::app_data().as_deref());
+        for problem in problems {
+            cmdline.say(problem);
+        }
+        Live {
+            overlay,
+            changed: false,
+        }
+    }
+
+    pub fn overlay(&self) -> &Overlay {
+        &self.overlay
+    }
+
+    pub fn apply(&self, ribbon: Ribbon) -> Ribbon {
+        self.overlay.apply(ribbon)
+    }
+
+    /// Use `overlay` from now on; the ribbon is to be built again.
+    pub fn set(&mut self, overlay: Overlay) {
+        self.overlay = overlay;
+        self.changed = true;
+    }
+
+    /// Whether the overlay was set since this was last asked.
+    pub fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
+}
+
 /// What the file asks for, checked.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overlay {
     hide: Vec<String>,
     panels: Vec<Plan>,
@@ -102,15 +146,6 @@ fn keep(text: &str) -> &'static str {
 }
 
 impl Overlay {
-    /// The overlay in the profile folder, its problems said in the command line.
-    pub fn load_saying(cmdline: &mut crate::cmdline::CommandLine) -> Overlay {
-        let (overlay, problems) = Overlay::load(crate::profile::app_data().as_deref());
-        for problem in problems {
-            cmdline.say(problem);
-        }
-        overlay
-    }
-
     /// The overlay in `dir`'s `ribbon.toml` and what is wrong with it. No
     /// folder or no file is no overlay and no problem.
     pub fn load(dir: Option<&Path>) -> (Overlay, Vec<String>) {

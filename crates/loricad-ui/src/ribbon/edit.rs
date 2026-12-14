@@ -2,37 +2,47 @@
 //! ribbon after it is declared (the user's overlay). Neither touches layout
 //! rules: run [`Ribbon::fitted`] afterwards.
 
-use super::{Cell, Column, Item, Ribbon};
+use super::{Cell, Column, Item, Panel, Ribbon};
+
+impl Panel {
+    /// The buttons of the panel in order, as drawn (a button in two places is
+    /// listed twice), the flyout's last.
+    pub fn items(&self) -> Vec<Item> {
+        let mut found: Vec<Item> = Vec::new();
+        for column in &self.columns {
+            match column {
+                Column::Large(item) => found.push(*item),
+                Column::LargeSplit(s) => found.extend(&s.items),
+                Column::Stack(items) => found.extend(items),
+                Column::Rows(rows) => {
+                    for cell in rows.iter().flatten() {
+                        match cell {
+                            Cell::Button(item) | Cell::Icon(item) => found.push(*item),
+                            Cell::Split(s) | Cell::IconSplit(s) => found.extend(&s.items),
+                            Cell::Slot { .. } => {}
+                        }
+                    }
+                }
+                Column::Slot { .. } | Column::Stretch { .. } => {}
+            }
+        }
+        found.extend(&self.extra);
+        found
+    }
+}
 
 impl Ribbon {
     /// Every button the ribbon declares, once each by command id.
     pub fn items(&self) -> Vec<Item> {
         let mut found: Vec<Item> = Vec::new();
-        let mut add = |item: &Item| {
+        for item in self
+            .tabs
+            .iter()
+            .flat_map(|t| &t.panels)
+            .flat_map(Panel::items)
+        {
             if !found.iter().any(|f| f.command == item.command) {
-                found.push(*item);
-            }
-        };
-        for panel in self.tabs.iter().flat_map(|t| &t.panels) {
-            panel.extra.iter().for_each(&mut add);
-            for column in &panel.columns {
-                match column {
-                    Column::Large(item) => add(item),
-                    Column::LargeSplit(s) => s.items.iter().for_each(&mut add),
-                    Column::Stack(items) => items.iter().for_each(&mut add),
-                    Column::Rows(rows) => {
-                        for cell in rows.iter().flatten() {
-                            match cell {
-                                Cell::Button(item) | Cell::Icon(item) => add(item),
-                                Cell::Split(s) | Cell::IconSplit(s) => {
-                                    s.items.iter().for_each(&mut add)
-                                }
-                                Cell::Slot { .. } => {}
-                            }
-                        }
-                    }
-                    Column::Slot { .. } | Column::Stretch { .. } => {}
-                }
+                found.push(item);
             }
         }
         found
@@ -111,7 +121,7 @@ mod tests {
     #[test]
     fn items_are_listed_once_each() {
         let commands: Vec<_> = ribbon().items().iter().map(|i| i.command).collect();
-        assert_eq!(commands, ["e", "a", "b", "c", "d"]);
+        assert_eq!(commands, ["a", "b", "c", "d", "e"]);
     }
 
     #[test]

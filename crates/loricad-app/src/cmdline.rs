@@ -147,7 +147,10 @@ impl CommandLine {
             || id.starts_with("view.ccs")
             || ["view.pan", "view.rotate", "view.plan"].contains(&id);
         if (view && !moves_the_view)
-            || matches!(id, "tool.select" | "edit.cancel" | "manage.aliases")
+            || matches!(
+                id,
+                "tool.select" | "edit.cancel" | "manage.aliases" | "manage.ribbon_edit"
+            )
         {
             return;
         }
@@ -158,7 +161,7 @@ impl CommandLine {
     /// commands that make something are kept, newest first, once each.
     pub fn note_recent(&mut self, id: &'static str) {
         const KEPT: usize = 6;
-        if id == "manage.aliases"
+        if matches!(id, "manage.aliases" | "manage.ribbon_edit")
             || ["edit.", "view.", "file.", "tool.", "layer."]
                 .iter()
                 .any(|prefix| id.starts_with(prefix))

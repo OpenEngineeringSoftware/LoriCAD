@@ -41,6 +41,8 @@ mod rows;
 mod split;
 mod tabs;
 
+pub use fit::{MAX_CELLS, MAX_ROWS};
+
 use crate::Theme;
 
 pub(super) const SMALL_ROW_H: f32 = 22.0;

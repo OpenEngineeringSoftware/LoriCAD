@@ -46,6 +46,7 @@ const COVERED: &[&str] = &[
     "crates/loricad-app/src/app/power_select_dialog.rs",
     "crates/loricad-app/src/app/properties_dialog.rs",
     "crates/loricad-app/src/app/purge_dialog.rs",
+    "crates/loricad-app/src/app/ribbon_editor.rs",
     "crates/loricad-app/src/app/settings_dialog.rs",
     "crates/loricad-app/src/app/text_style_dialog.rs",
     "crates/loricad-app/src/app/units_dialog.rs",

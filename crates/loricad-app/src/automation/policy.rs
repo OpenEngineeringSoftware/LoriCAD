@@ -260,6 +260,7 @@ pub const TABLE: &[(&str, AutomationPolicy, CommandEffect)] = &[
     ("annotate.mleaderstyle", Denied, Lifecycle),
     ("manage.settings", Denied, Lifecycle),
     ("manage.aliases", Denied, Lifecycle),
+    ("manage.ribbon_edit", Denied, Lifecycle),
     ("manage.crash_log", Denied, Ui),
     // Layers: the layer batch tool does these with checks.
     ("layer.properties", Denied, Ui),

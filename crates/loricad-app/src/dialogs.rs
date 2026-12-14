@@ -23,6 +23,10 @@ pub struct CommandDialogs {
     /// Where paper plots go; the printers of this machine unless a test says otherwise.
     pub print: PrintHandle,
     pub aliases: Option<crate::app::alias_editor::Editor>,
+    /// The Customize Ribbon dialog, and a request to open it (the app makes
+    /// it, as it holds the ribbon file's contents).
+    pub ribbon_editor: Option<crate::app::ribbon_editor::Editor>,
+    pub ribbon_editor_wanted: bool,
     /// The Settings window is open.
     pub settings_open: bool,
     /// The Find and Replace window.
@@ -100,10 +104,16 @@ impl AppState {
         ));
     }
 
+    pub fn open_ribbon_editor(&mut self) {
+        self.command_dialogs.ribbon_editor_wanted = true;
+    }
+
     /// A dialog is open and owns the keyboard.
     pub fn modal_open(&self) -> bool {
         self.command_dialogs.settings_open
             || self.command_dialogs.aliases.is_some()
+            || self.command_dialogs.ribbon_editor.is_some()
+            || self.command_dialogs.ribbon_editor_wanted
             || !self.opens.large.is_empty()
             || self.read_only_open().is_some()
             || self.export_over().is_some()

@@ -67,7 +67,7 @@ pub fn build_registry() -> Registry<AppState> {
         crate::measure_geom_cmd::commands(),
         crate::xref_cmd::commands(),
         crate::image_cmd::commands(),
-        crate::ribbon_def::hatch_commands(),
+        crate::ribbon_def::own_commands(),
         crate::group_cmd::registry::commands(),
         crate::vpclip_commands::commands(),
     ];

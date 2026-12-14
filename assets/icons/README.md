@@ -101,7 +101,7 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](content-up.svg) | `content-up.svg` | arrow-up | content_manager/toolbar.rs |
 | ![](context-deselect-all.svg) | `context-deselect-all.svg` | square-x | app/context_menu.rs |
 | ![](context-edit-select-all.svg) | `context-edit-select-all.svg` | mouse-pointer-2 | app/context_menu.rs |
-| ![](context-find.svg) | `context-find.svg` | search | app/context_menu.rs |
+| ![](context-find.svg) | `context-find.svg` | search | Find and Replace, app/context_menu.rs |
 | ![](context-modify-erase.svg) | `context-modify-erase.svg` | trash-2 | app/context_menu.rs |
 | ![](context-quickcalc.svg) | `context-quickcalc.svg` | calculator | app/context_menu.rs |
 | ![](context-repeat.svg) | `context-repeat.svg` | repeat | app/context_menu.rs |
@@ -258,6 +258,7 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](layout-vpclip-delete.svg) | `layout-vpclip-delete.svg` | square-x | Remove Clipping |
 | ![](layout-tabs-new.svg) | `layout-tabs-new.svg` | plus | layout_tabs.rs (New layout, after the Model and layout tabs.) |
 | ![](manage-aliases.svg) | `manage-aliases.svg` | keyboard | Aliases |
+| ![](manage-ribbon-edit.svg) | `manage-ribbon-edit.svg` | layout-panel-top | Customize Ribbon |
 | ![](manage-settings.svg) | `manage-settings.svg` | settings | Settings, app/file_menu/entries.rs |
 | ![](modify-array-path.svg) | `modify-array-path.svg` | waves | Path Array |
 | ![](modify-array-polar.svg) | `modify-array-polar.svg` | refresh-ccw-dot | Polar Array |

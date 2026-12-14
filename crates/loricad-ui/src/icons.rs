@@ -19,11 +19,8 @@ const fn id(index: u32) -> char {
 
 /// The font glyph drawn for `icon` when it has no drawing.
 pub fn glyph(icon: char) -> char {
-    (icon as u32)
-        .checked_sub(BASE)
-        .and_then(|i| GLYPHS.get(i as usize))
-        .copied()
-        .unwrap_or(icon)
+    let at = (icon as u32).wrapping_sub(BASE) as usize;
+    GLYPHS.get(at).copied().unwrap_or(icon)
 }
 
 /// Declares the icons, [`ALL`] and [`GLYPHS`].
@@ -288,6 +285,7 @@ icons! {
     /// New layout, after the Model and layout tabs.
     LAYOUT_TABS_NEW = '\u{e140}';
     MANAGE_ALIASES = '\u{e283}';
+    MANAGE_RIBBON_EDIT = '\u{e475}';
     MANAGE_SETTINGS = '\u{e157}';
     MODIFY_ARRAY_PATH = '\u{e282}';
     MODIFY_ARRAY_POLAR = '\u{e4b6}';

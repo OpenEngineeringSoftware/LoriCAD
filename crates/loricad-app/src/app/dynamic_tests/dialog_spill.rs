@@ -33,6 +33,7 @@ pub(super) fn spill_of(app: &mut LoriCADApp, title: &str) -> f32 {
             app.panels(root);
             app.tool_windows(ctx);
             let _ = app.alias_editor_window(ctx);
+            app.ribbon_editor_window(ctx);
             app.confirm_dialog(ctx);
             app.large_open_dialog(ctx);
             app.block_close_dialog(ctx);

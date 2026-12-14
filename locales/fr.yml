@@ -4256,3 +4256,7 @@
 "That text is in an external reference, which cannot be changed.": "Ce texte est dans une référence externe et ne peut pas être modifié."
 "Not placed in the drawing.": "Non inséré dans le dessin."
 "Left in external references: %{count}.": "Laissés dans des références externes : %{count}."
+
+# Customize Ribbon (the command name and its ribbon button; the dialog's own text is English until translated)
+"$RIBBONEDIT": "RIBBONEDIT"
+"Customize Ribbon": "Personnaliser le ruban"

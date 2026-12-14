@@ -51,7 +51,9 @@ impl LoriCADApp {
         let hatching = self.state.hatching();
         let shown = &self.ribbon;
         let plugin_buttons = self.plugin_ribbon_buttons();
-        if context != RibbonContext::shown(shown)
+        let overlay_changed = self.ribbon_overlay.take_changed();
+        if overlay_changed
+            || context != RibbonContext::shown(shown)
             || hatching != has_hatch_tab(shown)
             || plugin_buttons != self.ribbon_plugins
         {

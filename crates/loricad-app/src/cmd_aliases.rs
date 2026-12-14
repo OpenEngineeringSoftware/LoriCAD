@@ -78,6 +78,7 @@ pub const ALIASES: &[(&str, &str, &str)] = &[
     ("DYN", "DYN", "view.dynamic_input"),
     ("OP", "OPTIONS", "manage.settings"),
     ("ALIASES", "ALIASES", "manage.aliases"),
+    ("RIBBONEDIT", "RIBBONEDIT", "manage.ribbon_edit"),
     ("CRASHLOG", "CRASHLOG", "manage.crash_log"),
     ("NEW", "NEW", "file.new"),
     ("OPEN", "OPEN", "file.open"),

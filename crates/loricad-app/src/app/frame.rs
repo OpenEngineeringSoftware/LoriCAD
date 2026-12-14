@@ -46,6 +46,7 @@ impl eframe::App for LoriCADApp {
                 storage.flush();
             }
         }
+        self.ribbon_editor_window(ctx);
         self.confirm_dialog(ctx);
         if self.state.quit.confirm.is_none() {
             if self.state.read_only_open().is_some() {

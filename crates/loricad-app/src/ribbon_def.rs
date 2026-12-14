@@ -19,10 +19,10 @@ mod raster;
 mod view;
 
 pub use block_editor::{BLOCK_NAME, BLOCK_UNIT};
-pub use hatch::{commands as hatch_commands, tab_after_hatch, with_hatch_tab};
 pub use hatch::{
     has_hatch_tab, OPTIONS as HATCH_OPTIONS, PATTERN_GALLERY, PROPERTIES as HATCH_PROPERTIES,
 };
+pub use hatch::{tab_after_hatch, with_hatch_tab};
 pub use layout::LAYOUT_TAB;
 
 /// The title of the contextual tab shown while the Block Editor is open.
@@ -80,6 +80,14 @@ pub fn ribbon_for(context: RibbonContext) -> Ribbon {
     // The one gate: nothing declared can make a panel taller. A test holds
     // the declarations to it, so a surplus item is fixed, not hidden.
     declared(context).fitted()
+}
+
+/// The commands of the ribbon itself: those of the Hatch Creation tab and
+/// the one that edits the ribbon.
+pub fn own_commands() -> Vec<loricad_commands::Command<AppState>> {
+    let mut all = hatch::commands();
+    all.extend(crate::app::ribbon_editor::commands());
+    all
 }
 
 /// The usual tabs as declared, before `fitted`.
@@ -343,6 +351,11 @@ fn manage() -> Tab {
                         "manage.aliases",
                         "Aliases",
                         icons::MANAGE_ALIASES,
+                    )),
+                    Column::Large(Item::new(
+                        "manage.ribbon_edit",
+                        "Customize Ribbon",
+                        icons::MANAGE_RIBBON_EDIT,
                     )),
                 ],
                 ..Default::default()

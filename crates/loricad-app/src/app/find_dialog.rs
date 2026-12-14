@@ -4,7 +4,7 @@
 //! replace all. The work is `find_replace.rs`.
 
 use eframe::egui;
-use loricad_core::find_text::Hit;
+use loricad_core::find_text::{Hit, Target};
 use loricad_core::spell::Slot;
 use loricad_ui::i18n::tr;
 use loricad_ui::widgets;
@@ -47,9 +47,15 @@ impl LoriCADApp {
         self.state.find_refresh();
         let doc = self.state.session().document();
         let spaces: Vec<String> = (self.state.command_dialogs.find.hits.iter())
-            .map(|h| match h.layout.and_then(|l| doc.layout(l)) {
-                Some(layout) => layout.name.clone(),
-                None => t!("Model").to_string(),
+            .map(|h| match &h.target {
+                Target::Block {
+                    name, xref: None, ..
+                } => t!("Block %{name}", name = name).to_string(),
+                Target::Block { name, .. } => t!("Xref %{name}", name = name).to_string(),
+                Target::Object(_) => match h.layout.and_then(|l| doc.layout(l)) {
+                    Some(layout) => layout.name.clone(),
+                    None => t!("Model").to_string(),
+                },
             })
             .collect();
         let theme = &self.theme;
@@ -73,6 +79,11 @@ impl LoriCADApp {
                                 "* any run of characters, ? any one character, # a digit, @ a letter, \\ the next character as it is"
                             ));
                         ui.checkbox(&mut find.reach.hidden, t!("Include hidden layers"));
+                        // Definitions belong to the whole drawing.
+                        ui.add_enabled_ui(find.place == Where::Drawing, |ui| {
+                            ui.checkbox(&mut find.reach.blocks, t!("Search blocks"));
+                            ui.checkbox(&mut find.reach.xrefs, t!("Search xrefs"));
+                        });
                     });
                     widgets::group_box(&mut columns[1], theme, &t!("Text types"), |ui| {
                         let kinds = &mut find.reach.kinds;
@@ -241,7 +252,7 @@ fn line(ui: &egui::Ui, hit: &Hit, space: &str) -> egui::text::LayoutJob {
     job.wrap.max_width = f32::INFINITY;
     job.wrap.max_rows = 1;
     job.append(
-        &format!("{space} · {}   ", kind_name(hit.place.slot)),
+        &format!("{space} · {}   ", kind_name(hit.target.slot())),
         0.0,
         weak,
     );

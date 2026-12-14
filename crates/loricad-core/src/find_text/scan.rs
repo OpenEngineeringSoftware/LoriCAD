@@ -2,10 +2,11 @@
 
 use std::ops::Range;
 
+use super::blocks::block_items;
 use super::matcher::Query;
 use crate::layout::LayoutId;
 use crate::spell::{correct, gather, Item, Place, Plain, Scope, Slot, TextForm};
-use crate::Document;
+use crate::{BlockId, BlockObjectId, Document};
 
 /// Which kinds of text a search reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,12 +49,41 @@ pub struct Reach {
     pub kinds: Kinds,
     /// Read text on layers that are off or frozen too.
     pub hidden: bool,
+    /// Read the text inside the drawing's block definitions.
+    pub blocks: bool,
+    /// Read the text inside external references (it cannot be replaced).
+    pub xrefs: bool,
+}
+
+/// Which piece of text a hit is in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// An object of the drawing.
+    Object(Place),
+    /// An object inside a block definition.
+    Block {
+        block: BlockId,
+        name: String,
+        /// The reference it belongs to, when it is in one.
+        xref: Option<BlockId>,
+        object: BlockObjectId,
+        slot: Slot,
+    },
+}
+
+impl Target {
+    pub fn slot(&self) -> Slot {
+        match self {
+            Target::Object(place) => place.slot,
+            Target::Block { slot, .. } => *slot,
+        }
+    }
 }
 
 /// One place the search string is found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hit {
-    pub place: Place,
+    pub target: Target,
     /// Where it is among the pieces of text read (a hit's position in a
     /// list, kept to carry on from it after an edit).
     pub order: usize,
@@ -89,7 +119,9 @@ pub fn items(doc: &Document, scope: Scope<'_>, reach: Reach) -> Vec<Item> {
 /// Every place `query` is found in the text `scope` holds, in drawing order.
 pub fn find_all(doc: &Document, scope: Scope<'_>, reach: Reach, query: &Query) -> Vec<Hit> {
     let mut out = Vec::new();
-    for (order, item) in items(doc, scope, reach).iter().enumerate() {
+    let objects = items(doc, scope, reach);
+    let first = objects.len();
+    for (order, item) in objects.iter().enumerate() {
         let layout = doc.object(item.place.id).and_then(|o| o.layout);
         let plain = plain_of(&item.contents, item.form);
         for found in query.find_all(&plain.text) {
@@ -97,13 +129,43 @@ pub fn find_all(doc: &Document, scope: Scope<'_>, reach: Reach, query: &Query) -
                 continue;
             };
             out.push(Hit {
-                place: item.place,
+                target: Target::Object(item.place),
                 order,
                 range,
                 found: plain.text[found.clone()].to_owned(),
                 before: tail(&plain.text[..found.start], CONTEXT),
                 after: head(&plain.text[found.end..], CONTEXT),
                 layout,
+            });
+        }
+    }
+    // Block definitions belong to the whole drawing, not to a space or a
+    // set of objects.
+    let inside = if scope == Scope::Drawing {
+        block_items(doc, reach)
+    } else {
+        Vec::new()
+    };
+    for (n, item) in inside.iter().enumerate() {
+        let plain = plain_of(&item.contents, item.form);
+        for found in query.find_all(&plain.text) {
+            let Some(range) = plain.source_of(found.clone()) else {
+                continue;
+            };
+            out.push(Hit {
+                target: Target::Block {
+                    block: item.block,
+                    name: item.name.clone(),
+                    xref: item.xref,
+                    object: item.object,
+                    slot: item.slot,
+                },
+                order: first + n,
+                range,
+                found: plain.text[found.clone()].to_owned(),
+                before: tail(&plain.text[..found.start], CONTEXT),
+                after: head(&plain.text[found.end..], CONTEXT),
+                layout: None,
             });
         }
     }

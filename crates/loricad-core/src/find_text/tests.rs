@@ -134,7 +134,7 @@ fn kinds_limit_what_is_read() {
             table: false,
             ..Kinds::default()
         },
-        hidden: false,
+        ..Reach::default()
     };
     assert_eq!(find_all(&doc, Scope::Drawing, reach, &query).len(), 3);
 }
@@ -160,4 +160,106 @@ fn replacing_with_text_that_holds_the_search_does_not_loop() {
     let done = replace_all("banana", TextForm::Plain, &query, "aa");
     assert_eq!(done.contents, "baanaanaa");
     assert_eq!(done.done, 3);
+}
+
+fn with_blocks() -> Document {
+    use crate::xref::{XrefDef, XrefKind, XrefPathType, XrefReport};
+    use crate::{Attributes, BlockDef, BlockEntity, BlockId, BlockObjectId, LayerId};
+    use std::sync::Arc;
+
+    let text = |id: u64, words: &str| {
+        BlockEntity::new(
+            BlockObjectId(id),
+            Entity::Text(Box::new(SingleLineText::new(
+                Point::default(),
+                2.5,
+                words,
+                TextStyleId(0),
+            ))),
+            Attributes::on_layer(LayerId::DEFAULT),
+        )
+    };
+    let def = |id: u64, name: &str, words: &str| {
+        Arc::new(BlockDef {
+            unit: Default::default(),
+            id: BlockId(id),
+            name: name.into(),
+            base: Point::default(),
+            description: String::new(),
+            entities: vec![text(1, words)],
+            dynamic: None,
+        })
+    };
+    let mut doc = sample();
+    doc.push_block(def(1, "DOOR", "door swing"));
+    doc.push_block(def(2, "*D1", "door hidden anonymous"));
+    let root = def(3, "BASE", "xref door");
+    doc.push_block(root.clone());
+    doc.set_xrefs(vec![XrefDef {
+        block: BlockId(3),
+        path: "base.dwg".to_owned(),
+        path_type: XrefPathType::Relative,
+        kind: XrefKind::Attach,
+        unloaded: false,
+        stamp: None,
+        layers: Vec::new(),
+        blocks: vec![def(4, "LOCAL", "local door")],
+        clip: None,
+        report: XrefReport::default(),
+    }]);
+    doc
+}
+
+#[test]
+fn block_text_is_read_only_when_asked_for() {
+    let doc = with_blocks();
+    let query = q("door", Options::default());
+    let plain = find_all(&doc, Scope::Drawing, Reach::default(), &query);
+    assert_eq!(plain.len(), 4);
+    let blocks = Reach {
+        blocks: true,
+        ..Reach::default()
+    };
+    let hits = find_all(&doc, Scope::Drawing, blocks, &query);
+    assert_eq!(hits.len(), 5);
+    assert!(matches!(&hits[4].target, Target::Block { name, xref: None, .. } if name == "DOOR"));
+    let both = Reach {
+        blocks: true,
+        xrefs: true,
+        ..Reach::default()
+    };
+    let hits = find_all(&doc, Scope::Drawing, both, &query);
+    // The anonymous block is never read; the two reference blocks are.
+    assert_eq!(hits.len(), 7);
+    assert!(
+        hits.iter()
+            .filter(|h| matches!(h.target, Target::Block { xref: Some(_), .. }))
+            .count()
+            == 2
+    );
+    // A space or a set of objects does not reach into definitions.
+    assert_eq!(find_all(&doc, Scope::Space(None), both, &query).len(), 4);
+}
+
+#[test]
+fn a_block_definition_is_rebuilt_with_the_new_text() {
+    use crate::{BlockId, BlockObjectId};
+    let doc = with_blocks();
+    let def = doc.block(BlockId(1)).unwrap();
+    let new = with_block_text(
+        def,
+        &[(
+            BlockObjectId(1),
+            crate::spell::Slot::Text,
+            "gate swing".to_owned(),
+        )],
+    )
+    .unwrap();
+    let text = block_entity(&new, BlockObjectId(1)).unwrap();
+    assert!(matches!(text, Entity::Text(t) if t.contents == "gate swing"));
+    assert!(with_block_text(
+        def,
+        &[(BlockObjectId(9), crate::spell::Slot::Text, String::new())]
+    )
+    .is_none());
 }

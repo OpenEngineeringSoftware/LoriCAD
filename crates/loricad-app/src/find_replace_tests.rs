@@ -133,3 +133,95 @@ fn the_window_texts_are_translated_into_every_language() {
         }
     }
 }
+
+/// A block "DOOR" holding the text "door swing", placed once.
+fn with_block(state: &mut AppState) {
+    use loricad_core::{
+        Attributes, BlockDef, BlockEntity, BlockId, BlockObjectId, Insert, LayerId,
+    };
+    let def = std::sync::Arc::new(BlockDef {
+        unit: Default::default(),
+        id: BlockId(1),
+        name: "DOOR".into(),
+        base: Point::default(),
+        description: String::new(),
+        entities: vec![BlockEntity::new(
+            BlockObjectId(1),
+            Entity::Text(Box::new(SingleLineText::new(
+                Point::default(),
+                2.5,
+                "door swing",
+                TextStyleId(0),
+            ))),
+            Attributes::on_layer(LayerId::DEFAULT),
+        )],
+        dynamic: None,
+    });
+    let _ = state.docs[0].session.transaction("block", |tx| {
+        tx.perform(loricad_commands::SetBlocks::new("block", vec![def.clone()]));
+        tx.add(Entity::Insert(Box::new(Insert::new(
+            def,
+            Point::new(50.0, 0.0),
+        ))));
+        Ok::<_, ()>(())
+    });
+}
+
+fn block_text(state: &AppState) -> String {
+    let def = state
+        .session()
+        .document()
+        .block(loricad_core::BlockId(1))
+        .unwrap();
+    match &def.entities[0].entity {
+        Entity::Text(t) => t.contents.clone(),
+        _ => String::new(),
+    }
+}
+
+#[test]
+fn blocks_are_searched_only_when_asked_and_shown_by_an_insert() {
+    let mut state = drawing();
+    with_block(&mut state);
+    search(&mut state, "swing", "");
+    assert!(state.command_dialogs.find.hits.is_empty());
+    state.command_dialogs.find.reach.blocks = true;
+    state.find_refresh();
+    assert_eq!(state.command_dialogs.find.hits.len(), 1);
+    state.find_step(true);
+    // The block's text is shown by selecting the insert that holds it.
+    assert_eq!(state.selection().len(), 1);
+    let id = *state.selection().iter().next().unwrap();
+    let object = state.session().document().object(id).unwrap();
+    assert!(matches!(object.entity, Entity::Insert(_)));
+}
+
+#[test]
+fn replacing_in_a_block_redefines_it_for_every_insert_in_one_undo_step() {
+    let mut state = drawing();
+    with_block(&mut state);
+    search(&mut state, "door", "gate");
+    state.command_dialogs.find.reach.blocks = true;
+    state.find_refresh();
+    state.find_replace_all();
+    assert_eq!(block_text(&state), "gate swing");
+    let inserted = state.session().document().objects().iter().any(|o| {
+        matches!(&o.entity, Entity::Insert(i)
+            if matches!(&i.block.entities[0].entity, Entity::Text(t) if t.contents == "gate swing"))
+    });
+    assert!(inserted);
+    state.undo();
+    assert_eq!(block_text(&state), "door swing");
+    assert!(texts(&state).contains(&"Door handle".to_owned()));
+}
+
+#[test]
+fn replace_one_works_in_a_block_too() {
+    let mut state = drawing();
+    with_block(&mut state);
+    state.command_dialogs.find.reach.blocks = true;
+    search(&mut state, "swing", "turn");
+    state.find_step(true);
+    state.find_replace_one();
+    assert_eq!(block_text(&state), "door turn");
+}

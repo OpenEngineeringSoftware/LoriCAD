@@ -2,14 +2,12 @@
 //! do to the active drawing. The search and the replacement of text are in
 //! `loricad_core::find_text`; the window is `app/find_dialog.rs`.
 
-use std::collections::BTreeMap;
-
 use loricad_canvas::Space;
-use loricad_core::find_text::{self, Hit, Options, Query, Reach};
-use loricad_core::spell::{correct, slots_of, with_slot_text, Scope, Slot};
+use loricad_core::find_text::{Hit, Options, Query, Reach, Target};
+use loricad_core::spell::Scope;
+use loricad_core::{find_text, Entity};
 use loricad_core::{EntityId, Point};
 use loricad_ui::key;
-use rust_i18n::t;
 
 use crate::state::AppState;
 
@@ -137,15 +135,33 @@ impl AppState {
         }
     }
 
-    /// Show hit `index` in the drawing: its space, selected, in view.
+    /// Show hit `index` in the drawing: its space, selected, in view. A hit
+    /// inside a block definition shows the first insert that holds it.
     pub(crate) fn find_go(&mut self, index: usize) {
         let Some(hit) = self.command_dialogs.find.hits.get(index).cloned() else {
             return;
         };
         self.command_dialogs.find.current = Some(index);
-        let id = hit.place.id;
+        let doc = self.session().document();
+        let shown = match &hit.target {
+            Target::Object(place) => Some((place.id, hit.layout)),
+            Target::Block { block, xref, .. } => {
+                let target = xref.unwrap_or(*block);
+                doc.objects()
+                    .iter()
+                    .find(|o| {
+                        matches!(&o.entity, Entity::Insert(i)
+                            if i.block.id == target || i.block.holds(target))
+                    })
+                    .map(|o| (o.id, o.layout))
+            }
+        };
+        let Some((id, layout)) = shown else {
+            self.command_dialogs.find.note = key!("Not placed in the drawing.").to_owned();
+            return;
+        };
         let here = self.space();
-        match (hit.layout, here) {
+        match (layout, here) {
             (None, Space::Model) => {}
             (None, _) => self.enter_model(),
             (Some(l), Space::Paper(c)) if c == l => {}
@@ -182,141 +198,6 @@ impl AppState {
         };
         self.find_go(next);
     }
-
-    /// Replace the hit shown, then show the next. With none shown yet this
-    /// only finds the first.
-    pub(crate) fn find_replace_one(&mut self) {
-        self.find_refresh();
-        let find = &self.command_dialogs.find;
-        let Some(hit) = find.current.and_then(|c| find.hits.get(c)).cloned() else {
-            return self.find_step(true);
-        };
-        let with = find.with.clone();
-        let doc = self.session().document();
-        let Some(object) = doc.object(hit.place.id) else {
-            return;
-        };
-        if locked(doc, object) {
-            self.command_dialogs.find.note = key!("That text is on a locked layer.").to_owned();
-            return;
-        }
-        let new = slots_of(&object.entity)
-            .into_iter()
-            .find(|(slot, _, _)| *slot == hit.place.slot)
-            .and_then(|(_, form, text)| correct(text, form, hit.range.clone(), &with).ok())
-            .and_then(|text| with_slot_text(&object.entity, hit.place.slot, text));
-        let Some(new) = new else {
-            self.command_dialogs.find.note = key!("That text could not be changed.").to_owned();
-            return;
-        };
-        self.interrupt_command();
-        let id = hit.place.id;
-        let _ = self.docs[self.active].session.transaction("Replace", |tx| {
-            tx.modify(id, |_| new);
-            Ok::<(), ()>(())
-        });
-        self.find_refresh();
-        // Carry on after what was put in, so a replacement that holds the
-        // search string is not found again.
-        let after = hit.range.start + with.len();
-        let find = &mut self.command_dialogs.find;
-        let next = find
-            .hits
-            .iter()
-            .position(|h| (h.order, h.range.start) >= (hit.order, after));
-        find.current = None;
-        find.note = key!("Replaced.").to_owned();
-        match next.or(if find.hits.is_empty() { None } else { Some(0) }) {
-            Some(i) => self.find_go(i),
-            None => self.command_dialogs.find.note = key!("Replaced. No more found.").to_owned(),
-        }
-    }
-
-    /// Replace every match in what is being searched, as one undo step.
-    pub(crate) fn find_replace_all(&mut self) {
-        let find = &self.command_dialogs.find;
-        let Some(query) = Query::new(&find.what, find.options) else {
-            return;
-        };
-        let (with, reach, place) = (find.with.clone(), find.reach, find.place);
-        let objects = find.objects.clone();
-        let space = self.session().document().active_layout();
-        let doc = self.session().document();
-        let scope = match place {
-            Where::Drawing => Scope::Drawing,
-            Where::Space => Scope::Space(space),
-            Where::Objects => Scope::Objects(&objects),
-        };
-        let (mut done, mut refused, mut skipped) = (0, 0, 0);
-        let mut edits: BTreeMap<EntityId, Vec<(Slot, String)>> = BTreeMap::new();
-        for item in find_text::items(doc, scope, reach) {
-            let Some(object) = doc.object(item.place.id) else {
-                continue;
-            };
-            let replaced = find_text::replace_all(&item.contents, item.form, &query, &with);
-            if locked(doc, object) {
-                skipped += replaced.done;
-                continue;
-            }
-            done += replaced.done;
-            refused += replaced.refused;
-            if replaced.done > 0 {
-                edits
-                    .entry(item.place.id)
-                    .or_default()
-                    .push((item.place.slot, replaced.contents));
-            }
-        }
-        let objects_changed = edits.len();
-        if !edits.is_empty() {
-            self.interrupt_command();
-            let _ = self.docs[self.active]
-                .session
-                .transaction("Replace All", |tx| {
-                    for (id, slots) in edits {
-                        tx.modify(id, |entity| {
-                            let mut now = entity.clone();
-                            for (slot, contents) in &slots {
-                                if let Some(next) = with_slot_text(&now, *slot, contents.clone()) {
-                                    now = next;
-                                }
-                            }
-                            now
-                        });
-                    }
-                    Ok::<(), ()>(())
-                });
-        }
-        self.find_refresh();
-        let mut note = match done {
-            0 => key!("Nothing was replaced.").to_owned(),
-            n => t!(
-                "Replacements: %{count}, objects changed: %{objects}.",
-                count = n,
-                objects = objects_changed
-            )
-            .to_string(),
-        };
-        if skipped > 0 {
-            note += " ";
-            note += &t!("Left on locked layers: %{count}.", count = skipped);
-        }
-        if refused > 0 {
-            note += " ";
-            note += &t!(
-                "Not changed (cut by formatting): %{count}.",
-                count = refused
-            );
-        }
-        let find = &mut self.command_dialogs.find;
-        find.current = None;
-        find.note = note;
-    }
-}
-
-/// Whether the object is on a locked layer, which a replacement leaves alone.
-fn locked(doc: &loricad_core::Document, object: &loricad_core::Object) -> bool {
-    doc.layer(object.attrs.layer).is_some_and(|l| l.locked)
 }
 
 #[cfg(test)]

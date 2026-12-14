@@ -19,6 +19,7 @@ mod tokenise;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use find::Plain;
 pub use find::{correct, misspellings, Misspelling, NoDictionary};
 pub use gather::{gather, Item, Scope};
 pub use language::Language;

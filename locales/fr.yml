@@ -4214,3 +4214,6 @@
 "To add a language, put its .aff and .dic files in %{folder} (the Files page chooses the folder), then press Rescan.": "Pour ajouter une langue, placez ses fichiers .aff et .dic dans %{folder} (la page Fichiers choisit le dossier), puis cliquez sur Relire."
 "Your words": "Vos mots"
 "No words added for this language yet.": "Aucun mot n'a encore été ajouté pour cette langue."
+# FIND
+"Find and Replace": "Rechercher et remplacer"
+"$FIND": "RECHERCHER, RECH"

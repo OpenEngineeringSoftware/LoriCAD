@@ -89,6 +89,7 @@ pub const TABLE: &[(&str, AutomationPolicy, CommandEffect)] = &[
     ("annotate.text", InteractiveInApp, Mutation),
     ("annotate.mtedit", InteractiveInApp, Mutation),
     ("annotate.spell", InteractiveInApp, Mutation),
+    ("annotate.find", Denied, Ui),
     ("annotate.textedit", InteractiveInApp, Mutation),
     ("annotate.text_line", InteractiveInApp, Mutation),
     ("annotate.mleader", InteractiveInApp, Mutation),

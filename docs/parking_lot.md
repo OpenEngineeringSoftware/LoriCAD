@@ -41,7 +41,6 @@ Keep it current: when something here is built, delete its line in the same chang
 - Transparent commands (`'Z` inside another command) and Ctrl+Z routed to a command's own Undo option.
 - ZOOM: All, Center, Dynamic, Scale and a typed scale; ribbon items for ZOOM Window, Objects and Previous; Previous for the views of a layout viewport.
 - Measuring: the MEASUREGEOM wrapper (its Radius and Angle are built as `RADIUS` and `ANGLE`; typing `MEASUREGEOM` itself does nothing), Radius and Angle on a polyline's arc segment, ID's temporary point mark, hatch and region areas, the DISTANCE, AREA and PERIMETER variables, area units such as square feet.
-- Find (and replace), greyed in the context menu.
 - Power Select: answers at the command line, colour by name or number, attribute properties.
 
 ## Spell check
@@ -57,6 +56,7 @@ Built: the pure core, the Hunspell engine with en-US and en-GB, `SPELL` with its
 
 ## Text and fonts
 
+- Find and Replace (`FIND`, built; see `docs/ARCHITECTURE.md`, "Find and Replace"). Not built: searching inside block definitions and xrefs ("Search blocks", "Search xrefs" in AutoCAD), hyperlinks and their descriptions, text on layers frozen only in the model tab, field results (a field's own text is not searched), regular expressions and a replacement that uses what a wildcard matched, diacritic-insensitive and half or full width matching, replacing in a text being edited in place (the window works on the stored text), and keeping the window's choices between runs. Selecting a match selects the whole object (a table, a block reference), not the cell or attribute. Checks still owed: the window seen in the running app on Linux, in the light theme and in German, French and Italian (the texts are English only), as an OS window on a second monitor, and Find and Replace tried on a large drawing (the search reads every text slot when its inputs change, unmeasured).
 - MTEXT editor: a font menu in the toolbar (the style menu is built), symbols, the ruler's tab kinds (centre, right, decimal) and right indent, distributed alignment, paragraph spacing kinds, lists beyond the basics (renumbering, continuing, nesting), automatic stacking and stack options, find and replace, columns (spell check has its own section below), `-MTEXT`, and a look at the Paragraph dialog in the running app. Several of these wait for AutoCAD-made samples of their codes.
 - Text bounds, snapping, grips and picking lay text out in the `Standard` style, so a style with another width factor or slant is picked slightly off its drawn size; a style-aware `Document::object_bounds` is the fix.
 - Installed outline fonts work in text styles and inline font controls. Loading external SHX text fonts and their big fonts is still missing. The font scan starts at launch on its own thread, but layout waits for it when text is laid out before it finishes, so a drawing opened in the first moments can stall the first frame; a layout that falls back until the scan is done would need the layout memory and the text raster cache to forget the fallback.

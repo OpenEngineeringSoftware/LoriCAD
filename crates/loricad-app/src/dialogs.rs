@@ -25,6 +25,8 @@ pub struct CommandDialogs {
     pub aliases: Option<crate::app::alias_editor::Editor>,
     /// The Settings window is open.
     pub settings_open: bool,
+    /// The Find and Replace window.
+    pub find: crate::find_replace::Find,
     /// The Power Select dialog.
     pub power_select: crate::power_select::Dialog,
     /// The Purge dialog.

@@ -221,7 +221,7 @@ impl LoriCADApp {
                 "select.power",
             ),
             Row::soon(Some(icons::CONTEXT_QUICKCALC), t!("QuickCalc")),
-            Row::soon(Some(icons::CONTEXT_FIND), t!("Find...")),
+            Row::run(Some(icons::CONTEXT_FIND), t!("Find..."), "annotate.find"),
             Row::run(
                 Some(icons::CONTEXT_VIEW_PANEL_PROPERTIES),
                 t!("Properties"),

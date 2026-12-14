@@ -222,6 +222,7 @@ fn annotate() -> Tab {
                             icons::ANNOTATE_TEXTSTYLE,
                         ),
                         Item::new("annotate.spell", "Check Spelling", icons::ANNOTATE_SPELL),
+                        Item::new("annotate.find", "Find and Replace", icons::ANNOTATE_FIND),
                     ]),
                     Column::Large(Item::new(
                         "annotate.mleader",

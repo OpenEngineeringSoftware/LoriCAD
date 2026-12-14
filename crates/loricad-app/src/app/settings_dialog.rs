@@ -32,6 +32,7 @@ impl LoriCADApp {
         self.properties_window(ctx);
         self.point_style_window(ctx);
         self.power_select_window(ctx);
+        self.find_window(ctx);
         self.overkill_window(ctx);
         self.attribute_definition_window(ctx);
         self.attribute_editor_window(ctx);

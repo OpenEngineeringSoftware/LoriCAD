@@ -305,6 +305,7 @@ fn all() -> Vec<Command<AppState>> {
         cmd("format.properties", "Drawing Properties", |s| {
             s.command_dialogs.properties = Some(s.drawing_properties());
         }),
+        cmd("annotate.find", "Find and Replace", |s| s.open_find()).when(AppState::has_drawings),
         cmd("select.power", "Power Select", |s| {
             s.command_dialogs.power_select.open = true
         }),

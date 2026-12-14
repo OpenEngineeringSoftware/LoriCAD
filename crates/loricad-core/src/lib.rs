@@ -50,6 +50,7 @@ mod fillet;
 mod fillet_ellipse;
 mod fillet_parallel;
 mod fillet_spline;
+pub mod find_text;
 mod grip;
 pub mod hatch;
 pub mod hsl;

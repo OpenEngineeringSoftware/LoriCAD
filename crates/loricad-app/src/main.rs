@@ -103,6 +103,7 @@ mod file_open;
 mod file_save;
 mod file_types;
 mod files;
+mod find_replace;
 mod frame_readout;
 mod grips;
 mod hatch_choices;

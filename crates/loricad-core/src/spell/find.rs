@@ -22,8 +22,8 @@ pub struct Misspelling {
 pub struct NoDictionary(pub Language);
 
 /// The plain text of some contents, and where each part of it came from.
-struct Plain {
-    text: String,
+pub(crate) struct Plain {
+    pub(crate) text: String,
     parts: Vec<Part>,
 }
 
@@ -35,7 +35,7 @@ struct Part {
 }
 
 impl Plain {
-    fn identity(contents: &str) -> Plain {
+    pub(crate) fn identity(contents: &str) -> Plain {
         Plain {
             text: contents.to_owned(),
             parts: vec![Part {
@@ -49,7 +49,7 @@ impl Plain {
     /// The words are what a reader sees; the formatting between them is
     /// invisible, so a word split by a colour change is still one word.
     /// Stacks, fields and controls we do not read break a word.
-    fn formatted(contents: &str) -> Plain {
+    pub(crate) fn formatted(contents: &str) -> Plain {
         let mut out = Plain {
             text: String::new(),
             parts: Vec::new(),
@@ -91,7 +91,7 @@ impl Plain {
     }
 
     /// The bytes of the contents a word of the plain text covers.
-    fn source_of(&self, range: Range<usize>) -> Option<Range<usize>> {
+    pub(crate) fn source_of(&self, range: Range<usize>) -> Option<Range<usize>> {
         let first = self.parts.iter().find(|p| p.plain.contains(&range.start))?;
         let last_byte = range.end.checked_sub(1)?;
         let last = self.parts.iter().find(|p| p.plain.contains(&last_byte))?;

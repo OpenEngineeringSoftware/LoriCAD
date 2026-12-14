@@ -36,6 +36,7 @@ mod dynamic_tests;
 mod field_dialog;
 mod file_dialogs;
 mod file_menu;
+mod find_dialog;
 mod frame;
 mod history_keys;
 mod home_page;

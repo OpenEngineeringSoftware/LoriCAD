@@ -6,12 +6,12 @@
 use eframe::egui;
 use loricad_core::find_text::Hit;
 use loricad_core::spell::Slot;
+use loricad_ui::i18n::tr;
 use loricad_ui::widgets;
 use rust_i18n::t;
 
 use super::LoriCADApp;
 use crate::find_replace::Where;
-use crate::text::plural;
 
 const WIDTH: f32 = 560.0;
 const LIST_HEIGHT: f32 = 190.0;
@@ -32,7 +32,7 @@ fn kind_name(slot: Slot) -> String {
         Slot::Text => t!("Text"),
         Slot::MText => t!("Multiline text"),
         Slot::DimText => t!("Dimension"),
-        Slot::MLeader => t!("Multileader"),
+        Slot::MLeader => t!("Multileader text"),
         Slot::Cell(_) => t!("Table"),
         Slot::Attribute(_) => t!("Attribute"),
     }
@@ -192,12 +192,12 @@ fn results(
             String::new()
         }
     } else {
-        plural(find.hits.len(), "match")
+        t!("%{count} found", count = find.hits.len()).to_string()
     };
     ui.horizontal(|ui| {
         ui.label(summary);
         if !find.note.is_empty() {
-            ui.weak(&find.note);
+            ui.weak(tr(&find.note));
         }
     });
     egui::Frame::group(ui.style()).show(ui, |ui| {

@@ -112,3 +112,24 @@ fn text_on_a_locked_layer_is_left_alone() {
     assert!(texts(&state).contains(&"Door handle".to_owned()));
     assert!(state.command_dialogs.find.note.contains("locked"));
 }
+
+#[test]
+fn the_window_texts_are_translated_into_every_language() {
+    let backend = crate::_rust_i18n_backend();
+    for locale in ["de", "fr", "it", "tr"] {
+        for text in [
+            "Find what:",
+            "Replace All",
+            "Use wildcards",
+            "Selected objects (%{count})",
+            "Replacements: %{count}, objects changed: %{objects}.",
+            "%{count} found",
+            "That text is on a locked layer.",
+        ] {
+            assert!(
+                backend.translate(locale, text).is_some(),
+                "{locale}: {text}"
+            );
+        }
+    }
+}

@@ -9,6 +9,7 @@ use loricad_core::find_text::{self, Hit, Options, Query, Reach};
 use loricad_core::spell::{correct, slots_of, with_slot_text, Scope, Slot};
 use loricad_core::{EntityId, Point};
 use loricad_ui::key;
+use rust_i18n::t;
 
 use crate::state::AppState;
 
@@ -289,22 +290,22 @@ impl AppState {
         self.find_refresh();
         let mut note = match done {
             0 => key!("Nothing was replaced.").to_owned(),
-            n => format!(
-                "{} in {}.",
-                crate::text::plural(n, "replacement"),
-                crate::text::plural(objects_changed, "object")
-            ),
+            n => t!(
+                "Replacements: %{count}, objects changed: %{objects}.",
+                count = n,
+                objects = objects_changed
+            )
+            .to_string(),
         };
         if skipped > 0 {
-            note += &format!(
-                " {} left on locked layers.",
-                crate::text::plural(skipped, "match")
-            );
+            note += " ";
+            note += &t!("Left on locked layers: %{count}.", count = skipped);
         }
         if refused > 0 {
-            note += &format!(
-                " {} not changed (cut by formatting).",
-                crate::text::plural(refused, "match")
+            note += " ";
+            note += &t!(
+                "Not changed (cut by formatting): %{count}.",
+                count = refused
             );
         }
         let find = &mut self.command_dialogs.find;

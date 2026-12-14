@@ -31,6 +31,13 @@ fn power_select_keeps_to_its_width() {
 }
 
 #[test]
+fn find_and_replace_keeps_to_its_width() {
+    let mut app = app();
+    run_command(&mut app, "FIND");
+    keeps_to_its_width(&mut app, "Find and Replace");
+}
+
+#[test]
 fn overkill_keeps_to_its_width() {
     let mut app = app();
     app.state.add_entity(loricad_core::Entity::Line {

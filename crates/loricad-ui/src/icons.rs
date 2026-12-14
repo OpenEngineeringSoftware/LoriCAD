@@ -58,7 +58,6 @@ icons! {
     ANNOTATE_TEXT = '\u{e264}';
     ANNOTATE_TEXTSTYLE = '\u{e3dc}';
     ANNOTATE_SPELL = '\u{e49e}';
-    ANNOTATE_FIND = '\u{e5b1}';
     ASSISTANT_ADD = '\u{e140}';
     ASSISTANT_BURGER = '\u{e118}';
     ASSISTANT_COPY ='\u{e0a2}';

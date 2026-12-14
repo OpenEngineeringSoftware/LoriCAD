@@ -46,7 +46,6 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](annotate-text.svg) | `annotate-text.svg` | text-cursor-input | Single Line, Single Line Text |
 | ![](annotate-textstyle.svg) | `annotate-textstyle.svg` | case-sensitive | Text Style, content_manager/text_styles.rs |
 | ![](annotate-spell.svg) | `annotate-spell.svg` | spell-check | Check Spelling |
-| ![](annotate-find.svg) | `annotate-find.svg` | text-search | Find and Replace |
 | ![](assistant-add.svg) | `assistant-add.svg` | plus | (not used) |
 | ![](assistant-burger.svg) | `assistant-burger.svg` | menu | assistant/panel/composer.rs |
 | ![](assistant-history.svg) | `assistant-history.svg` | history | assistant/panel/mod.rs |

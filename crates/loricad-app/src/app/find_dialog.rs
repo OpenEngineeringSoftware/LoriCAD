@@ -64,11 +64,8 @@ impl LoriCADApp {
             |ui| {
                 fields(ui, find, &mut pressed);
                 ui.add_space(8.0);
-                ui.horizontal_top(|ui| {
-                let half = (ui.available_width() - 10.0) / 2.0;
-                ui.vertical(|ui| {
-                    ui.set_width(half);
-                    widgets::group_box(ui, theme, &t!("Search options"), |ui| {
+                ui.columns(2, |columns| {
+                    widgets::group_box(&mut columns[0], theme, &t!("Search options"), |ui| {
                         ui.checkbox(&mut find.options.match_case, t!("Match case"));
                         ui.checkbox(&mut find.options.whole_words, t!("Find whole words only"));
                         ui.checkbox(&mut find.options.wildcards, t!("Use wildcards"))
@@ -77,18 +74,14 @@ impl LoriCADApp {
                             ));
                         ui.checkbox(&mut find.reach.hidden, t!("Include hidden layers"));
                     });
-                });
-                ui.add_space(10.0);
-                ui.vertical(|ui| {
-                    ui.set_width(half);
-                    widgets::group_box(ui, theme, &t!("Text types"), |ui| {
-                        ui.checkbox(&mut find.reach.kinds.text, t!("Single-line and multiline text"));
-                        ui.checkbox(&mut find.reach.kinds.dimension, t!("Dimension and leader text"));
-                        ui.checkbox(&mut find.reach.kinds.table, t!("Table text"));
-                        ui.checkbox(&mut find.reach.kinds.attribute, t!("Block attribute values"));
+                    widgets::group_box(&mut columns[1], theme, &t!("Text types"), |ui| {
+                        let kinds = &mut find.reach.kinds;
+                        ui.checkbox(&mut kinds.text, t!("Single-line and multiline text"));
+                        ui.checkbox(&mut kinds.dimension, t!("Dimension and leader text"));
+                        ui.checkbox(&mut kinds.table, t!("Table text"));
+                        ui.checkbox(&mut kinds.attribute, t!("Block attribute values"));
                     });
                 });
-            });
                 ui.add_space(8.0);
                 buttons(ui, theme, find.hits.is_empty(), &mut pressed);
                 ui.add_space(8.0);

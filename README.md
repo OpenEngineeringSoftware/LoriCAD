@@ -49,9 +49,10 @@ If that looks familiar, you are home.
 
 - **Familiar.** A ribbon interface, a command line with the standard drafting command names and short aliases, and step-by-step prompts with options (`Specify first point:`, `[Undo/Close]`). If you have drafted in other CAD packages, your muscle memory carries over.
 - **Fast and light.** Written in Rust on [egui](https://github.com/emilk/egui). One native executable, no interpreter, no runtime to install.
-- **Opens your drawings.** Reads DXF and DWG (including files saved by AutoCAD 2010 to 2018), writes DXF, and has its own `.lcad` format (still in development).
+- **Opens your drawings.** Reads DXF and DWG (AutoCAD R14 through 2018 and later), writes DXF, and has its own `.lcad` format (still in development).
 - **Robust.** Every change is one undo step, saves are atomic, autosave and crash recovery are built in, and a crash inside a command cannot take down your drawing.
-- **Scriptable by AI.** An optional, off-by-default [MCP server](./docs/mcp.md) lets an assistant inspect and draw in your open drawings, with every change undoable.
+- **Scriptable.** Write your own commands as [Python plugins](./docs/plugins.md), or let an assistant inspect and draw in your open drawings through an optional, off-by-default [MCP server](./docs/mcp.md), with every change undoable.
+- **Your language.** The interface is available in English, German, French, Italian and Turkish.
 - **Free for good.** GPL-3.0-or-later, no subscription, no telemetry.
 
 > **Status:** LoriCAD is in early development. It already covers a large part of everyday 2D drafting, but features, commands and the `.lcad` format may still change. See the [roadmap](#roadmap) for what is missing.
@@ -68,15 +69,19 @@ If that looks familiar, you are home.
 **🔧 Modify**
 - Move, Copy, Rotate, Mirror, Scale, Stretch, Trim, Extend, Lengthen, Offset, Fillet, Chamfer, Join, Break, Explode, Erase, Overkill, rectangular, polar and path Arrays, and Match Properties
 - Cut, copy and paste (with base point, as block, to original coordinates), also between drawings
-- Window, crossing and fence selection, Power Select (`QSELECT`), grips to stretch, move, rotate, scale, mirror or copy, and a Properties panel for editing entity attributes
+- Window, crossing, fence and lasso selection, Power Select (`QSELECT`), groups, grips to stretch, move, rotate, scale, mirror or copy, and a Properties panel for editing entity attributes
+- Spline editing (trim, extend, break, join, offset, fillet), associative arrays with `ARRAYEDIT`, Align, and Find and Replace (`FIND`, Ctrl+F) for text, including inside block definitions
+- Spline editing (trim, extend, break, join, offset, fillet), associative arrays with `ARRAYEDIT`, Align, and Find and Replace (`FIND`, Ctrl+F) for text, including inside block definitions
 
 **🔤 Annotation**
-- Single-line and multiline text, typed and edited in place, with text styles (including the LC Roman stroke font) and fields that fill in from the drawing's properties
-- Dimensions (linear, aligned, radius, diameter, arc length) with dimension styles, plus Multileaders and Leaders with their styles
+- Single-line and multiline text, typed and edited in place, with text styles (including the LC Roman stroke font), fields that fill in from the drawing's properties, and spell checking (`SPELL`, with squiggles while you type)
+- Dimensions (linear, aligned, angular, radius, diameter, arc length, ordinate) with dimension styles, Multileaders and Leaders with their styles, and Tables with table styles
 
-**🧱 Blocks and layouts**
-- Create and Insert blocks, block attributes, a Block Editor (`BEDIT`), Purge
-- Paper-space layouts with viewports, and plotting to PDF, SVG or a printer with a preview
+**🧱 Blocks, references and layouts**
+- Create and Insert blocks, block attributes, a Block Editor (`BEDIT`) with dynamic blocks (linear, rotation, flip, polar, XY, point, visibility and lookup parameters), Purge
+- A Content Manager and Blocks palette: a personal library of blocks, linetypes, hatch patterns and styles that you can reuse across drawings
+- External references (xrefs) with clipping, Bind and a palette, and raster images with clipping, adjustment and tracing to vectors
+- Paper-space layouts with viewports (including non-rectangular clips), and plotting to PDF, SVG or a printer with a preview
 
 **🎯 Canvas and interaction**
 - Zoom and pan, grid, ortho and polar tracking, and the full set of object snaps (endpoint, midpoint, centre, intersection, perpendicular, tangent, nearest, parallel, extension and more) with object snap tracking
@@ -85,15 +90,17 @@ If that looks familiar, you are home.
 
 **🖥️ Interface**
 - Ribbon interface, quick access toolbar, document tabs and status bar
-- Dockable panels (layers, properties, command line) with a saved layout and remembered window state
+- Dockable panels (layers, properties, command line) with a saved layout and remembered window state, and panels and dialogs that can pop out as their own windows (for a second monitor)
 - Command line with familiar aliases (`L`, `C`, `PL`, `TR`, ...) and system variables via `SETVAR`. Type `ALIASES` to search, add, edit, disable or restore command aliases. Save applies them immediately and keeps them in your LoriCAD profile.
-- Layers (on/off, freeze, lock, colour, linetype, lineweight) with layer tools such as `LAYFRZ` and `LAYMCUR`, a linetype manager, and current colour, linetype and lineweight
-- A Lucide-based icon library exported as SVG, and a dark flat theme
+- Layers (on/off, freeze, lock, colour, linetype, lineweight) with layer tools such as `LAYFRZ`, `LAYISO` and `LAYMCUR`, saved layer states, a linetype manager, and current colour, linetype and lineweight
+- Python [plugins](./docs/plugins.md) that add commands, ribbon buttons, panels and forms (a bundled example and a gear generator show how)
+- A Lucide-based icon library exported as SVG, and dark and light themes
 
 **💾 Files**
 - Native `.lcad` format (JSON, in development: it may change between releases without a conversion; unknown content is refused rather than silently dropped, loading is size-limited)
 - DXF import and export (R12, or R2000 for layouts, ellipses, splines, hatches and text)
-- DWG import (AC1024, AC1027, AC1032) through the standalone `loricad-dwg` reader; there is no DWG export yet
+- DWG import (AutoCAD R14, 2000, 2004, 2007 and 2010 or later) through the standalone `loricad-dwg` reader; there is no DWG export yet. 3D objects are shown as seen from above
+- `.lcblock` files for single blocks, and the `.lcplugin` package for plugins
 - Atomic saves, background open/save/export with a Cancel button, autosave and crash recovery, and a recent files list
 
 ## 🚀 Getting started
@@ -217,6 +224,9 @@ Warnings are errors in CI (`RUSTFLAGS=-D warnings`). `unsafe` is forbidden, and 
 | `loricad-commands` | Command registry, undo history, sessions and the `Editor` used by commands |
 | `loricad-files` | File formats: native `.lcad`, DXF, DWG import, atomic save |
 | `loricad-dwg` | A standalone DWG reader (no dependencies on the rest of the workspace) |
+| `loricad-raster` | Safe decoding and processing of raster images |
+| `loricad-content` | The Content Manager's library, `.lcblock` and `.lcpack` files |
+| `loricad-agent` | The harness for the in-app assistant (provider-neutral loop; no model vendor or drawing knowledge) |
 | `loricad-canvas` | Camera, drawing view, hit-testing, snapping, selection |
 | `loricad-ui` | Theme, widgets, ribbon, icons, shortcuts |
 | `loricad-api` | The wire contract for AI assistants and other outside callers (ids, messages, limits, the file-path gate) |
@@ -229,13 +239,16 @@ Dependencies point downward: the document knows nothing about the UI. Read [docs
 
 Work follows the standard 2D drafting command set; [`docs/parking_lot.md`](./docs/parking_lot.md) lists everything not built yet. [`docs/ROADMAP.md`](./docs/ROADMAP.md) is the plan for what comes first and why: Linux as a first-class platform, trust in files, what makers need, and community.
 
-- Next: associative arrays, groups and tables
-- Spline editing (trim, extend, break, join, offset)
-- The rest of dimensions (DWG import, colours and linetypes in styles, more arrowheads), the rest of block attributes, and dynamic blocks
-- Linetypes from `.lin` files, hatch gap tolerance and gradients
-- DWG export
-- Linux: real-hardware and desktop-environment testing (CI covers six distributions on a virtual display); publishing to Flathub and the AUR
-- Plugin system for third-party commands
+Recently built: Python plugins, tables, external references, raster images, spell check, Find and Replace, the Content Manager, saved layer states, spline editing, and DWG import back to R14.
+
+- **Trust in files:** fuzzing the DXF, DWG and `.lcad` readers (started), golden-image rendering tests, and checking our DXF in other CAD programs, AutoCAD included
+- **Linux:** real-hardware and desktop-environment testing (CI covers six distributions on a virtual display); publishing to Flathub and the AUR
+- **Makers:** checking plots and SVG against laser-cutter software and a printed ruler, layers as cut settings, templates and a first-hour tutorial
+- **Declaring `.lcad` stable**, so that a saved drawing opens in every later release
+- **Commands still dimmed in the ribbon:** Gradient, Blend, Volume, QuickCalc, Edit Attributes and Collect for multileaders
+- **Depth:** the rest of dimensions (DWG import, colours and linetypes in styles, more arrowheads), a single object for associative arrays, more dynamic block parameters, multiline attributes, `.lin` and `.pat` files, hatch gradients
+- **Plugins:** more panel controls, windows and ribbon layout that plugins and users can extend
+- **Other:** DWG export, Windows code signing
 
 ## 🤝 Contributing
 

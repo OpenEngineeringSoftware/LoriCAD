@@ -308,7 +308,7 @@ fn launch(
     if let Some(sdk) = &env.sdk {
         command.env("PYTHONPATH", sdk);
     }
-    no_window(&mut command);
+    crate::no_console::no_window(&mut command);
     let mut child = command.spawn().map_err(|e| {
         Failure(if e.kind() == std::io::ErrorKind::NotFound {
             format!(
@@ -354,14 +354,3 @@ fn watch<R: Read + Send + 'static>(stream: R, log: &Log) {
             }
         });
 }
-
-/// A plugin is not given a console window of its own on Windows.
-#[cfg(windows)]
-pub(super) fn no_window(command: &mut Command) {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NO_WINDOW);
-}
-
-#[cfg(not(windows))]
-pub(super) fn no_window(_: &mut Command) {}

@@ -223,7 +223,7 @@ impl Runner for SystemRunner {
             return Err(PrintError::Cancelled);
         }
         let mut command = Command::new(call.program);
-        command
+        crate::no_console::no_window(&mut command)
             .args(&call.args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

@@ -127,7 +127,7 @@ fn run(mut command: Command, what: &str) -> Result<(), Failed> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    super::runner::no_window(&mut command);
+    crate::no_console::no_window(&mut command);
     let mut child = command
         .spawn()
         .map_err(|e| Failed(format!("{what}: {e}")))?;

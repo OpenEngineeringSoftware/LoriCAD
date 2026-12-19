@@ -167,6 +167,7 @@ mod mleader_style_table;
 mod modify_vars;
 mod mtext_editor;
 mod nav_gizmo;
+mod no_console;
 mod object_answer;
 mod object_styles;
 mod once_input;

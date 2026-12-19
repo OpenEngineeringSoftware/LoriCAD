@@ -73,7 +73,7 @@ impl LoriCADApp {
         let stretch_id = egui::Id::unique("attribute_editor_stretch");
         let stretch = ctx.data(|d| d.get_temp::<f32>(stretch_id)).unwrap_or(0.0);
         let room = widgets::dialog_room(ctx, &title);
-        widgets::dialog(ctx, theme, &title, &mut open, WIDTH, |ui| {
+        widgets::dialog_tall(ctx, theme, &title, &mut open, WIDTH, |ui| {
             header(ui, theme, &draft, &mut pressed);
             ui.add_space(6.0);
             widgets::tab_strip(
@@ -124,9 +124,12 @@ impl LoriCADApp {
             });
             // What the tabs get beyond their own height: the room the
             // window has that the content leaves, rounded down so the
-            // content never asks the window for a fraction more.
+            // content never asks the window for a fraction more. Inside the
+            // main window, the height added by the dialog's bottom edge.
             let natural = ui.min_rect().height() - stretch;
-            let now = room.map_or(0.0, |room| (room - natural).max(0.0).floor());
+            let now = room.map_or(widgets::dialog_extra_height(ui.ctx(), &title), |room| {
+                (room - natural).max(0.0).floor()
+            });
             if now != stretch {
                 ui.ctx().data_mut(|d| d.insert_temp(stretch_id, now));
                 ui.ctx().request_repaint();

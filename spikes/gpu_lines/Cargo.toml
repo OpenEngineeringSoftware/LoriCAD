@@ -1,0 +1,23 @@
+[package]
+name = "gpu-lines-spike"
+version = "0.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Spike: a drawing's lines kept on the GPU and drawn every frame (see README.md)."
+
+# A workspace of its own, so wgpu stays out of LoriCAD's build, CI and licence
+# checks while this is only an experiment.
+[workspace]
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "default_fonts", "x11", "wayland"] }
+bytemuck = { version = "1", features = ["derive"] }
+loricad-core = { path = "../../crates/loricad-core" }
+loricad-files = { path = "../../crates/loricad-files" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+debug = 1

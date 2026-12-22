@@ -9,7 +9,6 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use eframe::egui;
 use loricad_commands::{
     Cancelled, Command, Editor, PasteDrawing, PointOptions, RemoveEntities, WarningSink,
 };
@@ -26,7 +25,13 @@ const MARK: &str = "loricad-clipboard";
 
 #[cfg(all(windows, not(test)))]
 mod autocad;
+#[cfg(windows)]
+mod autocad_record;
 mod external;
+mod keys;
+pub use keys::shortcut;
+mod publish;
+mod viewports;
 
 /// Why `ids` cannot be copied out of `document`, or `None` when they can.
 /// Copying an external reference would carry its snapshot without the record
@@ -50,11 +55,18 @@ impl Clipboard {
     /// The objects `ids` of `document`; with no `base` it is the lower left
     /// corner of what is copied. `None` when none of them exist.
     fn of(document: &Document, ids: &[EntityId], base: Option<Point>) -> Option<Clipboard> {
-        Self::with_corner(document.extract(ids), base, Vec::new())
+        Self::with_corner(document.extract_with_viewports(ids), base, Vec::new())
     }
 
+    /// What another program copied. The viewports of its file are those of
+    /// its layouts, not something that was copied.
     fn from_import(imported: Loaded) -> Option<Self> {
-        Self::with_corner(imported.document, None, imported.warnings)
+        let drawing = match imported.document.xrefs().is_empty() {
+            true => imported.document.without_viewports(),
+            false => None,
+        };
+        let drawing = drawing.unwrap_or(imported.document);
+        Self::with_corner(drawing, None, imported.warnings)
     }
 
     fn with_corner(drawing: Document, base: Option<Point>, warnings: Vec<String>) -> Option<Self> {
@@ -77,8 +89,10 @@ impl Clipboard {
         })
     }
 
+    /// How many objects the user copied: a clipped viewport and its outline
+    /// are one.
     fn count(&self) -> usize {
-        self.drawing.objects().len()
+        self.drawing.objects().len() - self.clipped_viewports()
     }
 
     /// The text for the system clipboard.
@@ -121,6 +135,8 @@ struct Inner {
     clipboard: Option<Clipboard>,
     /// The last native payload published to the system clipboard.
     written: String,
+    /// What went wrong after a copy had ended, still to be said.
+    late: Option<String>,
 }
 
 /// The clipboard, shared with the command thread that COPYBASE runs on.
@@ -130,19 +146,6 @@ pub struct ClipboardSlot(Arc<Mutex<Inner>>);
 impl ClipboardSlot {
     fn inner(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn set(&self, clipboard: Clipboard) -> Option<String> {
-        let text = clipboard.to_text().unwrap_or_default();
-        let warning = if text.is_empty() {
-            Some("The selection could not be serialized for the system clipboard.".to_owned())
-        } else {
-            system::write_copy(&text, &clipboard.drawing, clipboard.base)
-        };
-        let mut inner = self.inner();
-        inner.written = text;
-        inner.clipboard = Some(clipboard);
-        warning
     }
 
     /// What a paste would bring: a drawing copied in another window (or
@@ -216,7 +219,8 @@ impl AppState {
             Some(clip) => {
                 let said = Wording::new(key!("Copied %{objects}"), &[]);
                 self.set_message(said.part("objects", crate::text::objects(clip.count())));
-                if let Some(warning) = self.clipboard.set(clip) {
+                let wake = Arc::new(self.io.command_waker());
+                if let Some(warning) = self.clipboard.set(clip, Some(wake)) {
                     self.tell(warning);
                 }
                 true
@@ -231,6 +235,7 @@ impl AppState {
     /// Cut: copy the selection, then erase it.
     fn cut_to_clipboard(&mut self) {
         let ids: Vec<_> = self.selection().iter().copied().collect();
+        let ids = self.session().document().with_whole_viewports(&ids);
         if !self.copy_to_clipboard(&ids, None) {
             return;
         }
@@ -274,6 +279,14 @@ impl AppState {
             return;
         }
         if how == Paste::Original {
+            let sheet = self.session().document().active_layout().is_some();
+            let (clip, left_out) = clip.fitting(how, sheet);
+            if let Some(why) = left_out {
+                self.tell(why);
+                if clip.count() == 0 {
+                    return;
+                }
+            }
             let count = plural(clip.count(), "object");
             let placement = Placement::Loose { dx: 0.0, dy: 0.0 };
             let sink = WarningSink::default();
@@ -295,6 +308,14 @@ fn paste(ed: &mut Editor, clip: Clipboard, how: Paste) -> Result<(), Cancelled> 
     }
     for warning in &clip.warnings {
         ed.say(warning.clone());
+    }
+    let sheet = ed.read(|doc| doc.active_layout().is_some())?;
+    let (clip, left_out) = clip.fitting(how, sheet);
+    if let Some(why) = left_out {
+        ed.say(why);
+        if clip.count() == 0 {
+            return Ok(());
+        }
     }
     let at = if how == Paste::Original {
         clip.base
@@ -360,7 +381,7 @@ fn copy_picked(ed: &mut Editor, slot: ClipboardSlot, with_base: bool) -> Result<
         Some(clip) => {
             let said = Wording::new(key!("Copied %{objects}"), &[])
                 .part("objects", crate::text::objects(clip.count()));
-            let warning = slot.set(clip);
+            let warning = slot.set(clip, ed.context().get());
             ed.say(said);
             if let Some(warning) = warning {
                 ed.say(warning);
@@ -369,44 +390,6 @@ fn copy_picked(ed: &mut Editor, slot: ClipboardSlot, with_base: bool) -> Result<
         None => ed.say(key!("Nothing to copy")),
     }
     Ok(())
-}
-
-/// The command for a Ctrl+C, Ctrl+X or Ctrl+V this frame. egui turns those
-/// into events instead of key presses, so the shortcut table never sees them.
-pub fn shortcut(ctx: &egui::Context) -> Option<&'static str> {
-    ctx.input_mut(|input| {
-        let mut found = None;
-        let mut vector_paste = None;
-        let shifted = input.modifiers.shift;
-        input.events.retain(|e| {
-            let id = match e {
-                egui::Event::Copy => "edit.copy_clip",
-                egui::Event::Cut => "edit.cut",
-                egui::Event::Paste(_) => paste_shortcut(shifted),
-                egui::Event::Key {
-                    key: egui::Key::V | egui::Key::Paste,
-                    pressed: false,
-                    modifiers,
-                    ..
-                } if modifiers.command => {
-                    vector_paste = Some(paste_shortcut(modifiers.shift));
-                    return true;
-                }
-                _ => return true,
-            };
-            found = Some(id);
-            false
-        });
-        found.or_else(|| vector_paste.filter(|_| system::has_vector_only()))
-    })
-}
-
-fn paste_shortcut(shift: bool) -> &'static str {
-    if shift {
-        "edit.paste_block"
-    } else {
-        "edit.paste"
-    }
 }
 
 fn has_selection(s: &AppState) -> bool {

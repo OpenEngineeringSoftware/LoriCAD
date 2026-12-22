@@ -68,6 +68,7 @@ mod track_drawn_tests;
 mod twist;
 mod wheel;
 mod xref_paint;
+mod zone_paint;
 mod zoom_ahead;
 mod zoom_hold;
 pub use text_mask::paint_mask;
@@ -95,6 +96,8 @@ pub struct View {
     point_style: loricad_core::PointStyle,
     /// Lines are drawn at their lineweight (`LWDISPLAY`), not all alike.
     lineweights: bool,
+    /// See `zone_paint.rs`.
+    scale_zones: bool,
     /// The coordinate system in force this frame.
     ccs: loricad_core::Ccs,
     /// A Ctrl+middle-drag or a drag of the gizmo's arrow turning the view.
@@ -364,10 +367,7 @@ impl View {
         if in_layout {
             self.paint_layout(&painter, rect, style, grid, document, selection, hover);
         } else {
-            if grid.visible {
-                self.paint_grid(&painter, rect, style, grid, document.ccs());
-            }
-            self.paint_axes(&painter, rect, style, document.ccs());
+            self.paint_backdrop(&painter, rect, style, grid, document);
             self.paint_reference_context(&painter, rect, style);
             self.paint_model(&painter, rect, style, document, selection, hover);
             self.paint_xref_markers(&painter, rect, style, document);

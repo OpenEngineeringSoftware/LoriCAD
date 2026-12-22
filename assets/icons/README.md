@@ -343,6 +343,7 @@ The starting drawings are Lucide's (ISC licence, `LICENSE-Lucide.txt`).
 | ![](status-osnap.svg) | `status-osnap.svg` | magnet | app/status_toggles.rs |
 | ![](status-otrack.svg) | `status-otrack.svg` | grid-3x3 | app/status_toggles.rs |
 | ![](status-polar.svg) | `status-polar.svg` | grid-3x3 | app/status_toggles.rs |
+| ![](status-scale-zones.svg) | `status-scale-zones.svg` | scaling | app/status_toggles.rs |
 | ![](status-settings.svg) | `status-settings.svg` | settings | app/status_toggles.rs |
 | ![](text-align-justify.svg) | `text-align-justify.svg` | align-justify | mtext_editor/toolbar.rs |
 | ![](text-align-left.svg) | `text-align-left.svg` | align-left | mtext_editor/toolbar.rs |

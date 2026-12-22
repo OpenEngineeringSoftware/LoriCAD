@@ -61,6 +61,7 @@ pub fn build_registry() -> Registry<AppState> {
         crate::dimension_commands::commands(),
         crate::dock::commands(),
         crate::canvas_style::commands(),
+        crate::scale_zones::commands(),
         crate::ccs_cmd::commands(),
         crate::zoom_cmd::commands(),
         crate::view_twist_cmd::commands(),

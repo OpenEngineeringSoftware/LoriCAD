@@ -58,7 +58,7 @@ pub use block_action::{SetBlockEditorDynamic, SetBlocks};
 pub use bring_blocks_action::{BringBlocks, BringBlocksReport, BringBlocksSink};
 pub use ccs_action::{SetCcs, SetNamedCcs};
 pub use changes::Changes;
-pub use context::{Context, XrefHostDir};
+pub use context::{Context, Waker, XrefHostDir};
 pub use dim_style_action::SetDimStyle;
 pub use dim_styles_action::SetDimStyles;
 pub use editor::{AttributeEditorAnswer, Editor, FieldAnswer};

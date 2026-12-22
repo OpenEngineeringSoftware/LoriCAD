@@ -94,6 +94,8 @@ pub struct Settings {
     pub show_grid: bool,
     /// Lines are drawn at their lineweight (`LWDISPLAY`, the LWT button).
     pub show_lineweights: bool,
+    /// The viewports' scale zones in the Model tab (`SCALEZONES`).
+    pub show_scale_zones: bool,
     pub select_groups: bool,
     pub show_group_frames: bool,
     /// The navigation gizmo in the top right corner of the drawing.
@@ -203,6 +205,7 @@ impl Default for Settings {
             layout_paper_colour: Default::default(),
             show_grid: true,
             show_lineweights: false,
+            show_scale_zones: false,
             select_groups: true,
             show_group_frames: true,
             show_nav_gizmo: true,
@@ -527,6 +530,7 @@ mod tests {
             layout_paper_colour: crate::paper_colour::PaperColour::Cream,
             show_grid: false,
             show_lineweights: true,
+            show_scale_zones: true,
             select_groups: false,
             show_group_frames: false,
             show_nav_gizmo: false,

@@ -24,6 +24,7 @@ impl eframe::App for LoriCADApp {
         self.state.report_picker_problem();
         self.tick_updates(ctx);
         self.state.pump_command();
+        self.state.report_clipboard();
         self.state.feed_hatch_steps();
         self.update_automation(ctx);
         self.update_plugins(ctx);

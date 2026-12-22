@@ -141,6 +141,7 @@ mod tests {
         "block_save_as",
         "canvas_style",
         "clipboard",
+        "clipboard/viewports",
         "cmdline",
         "commands",
         "crash_log",

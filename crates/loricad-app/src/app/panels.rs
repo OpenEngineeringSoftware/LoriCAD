@@ -327,6 +327,7 @@ impl PanelViewer<'_> {
             .set_selection_options(self.state.settings.selection);
         doc.view
             .set_show_group_frames(settings.select_groups && settings.show_group_frames);
+        doc.view.set_show_scale_zones(settings.show_scale_zones);
         // The kept picture of the plain entities (see `layer_cache`).
         doc.view.set_document_token(Some(doc.session.draw_token()));
         let (token, edits) = (doc.session.draw_token(), doc.session.take_dirty());

@@ -5,7 +5,7 @@ use loricad_core::{key, overkill, Document, EntityId, MText, Point};
 use crate::prompt::{
     Answer, Cancelled, Hint, NumberOrPoint, Options, Picked, Prompt, Reply, Swept, Wants,
 };
-use crate::{Context, Session, Transaction};
+use crate::{Context, Session, Transaction, Waker};
 
 /// What a running command sends the UI thread.
 pub(crate) enum Request {
@@ -78,8 +78,17 @@ impl Editor {
         }
     }
 
+    /// Hand the UI thread a request and wake it. Once the runner is gone the
+    /// request is dropped, and waiting for its answer fails.
+    fn send(&self, request: Request) {
+        let _ = self.requests.send(request);
+        if let Some(waker) = self.context.get::<Waker>() {
+            (waker.0)();
+        }
+    }
+
     pub(crate) fn finish(&self, result: Result<(), Cancelled>) {
-        let _ = self.requests.send(Request::Done(result));
+        self.send(Request::Done(result));
     }
 
     /// The objects that were selected when the command started.
@@ -105,17 +114,17 @@ impl Editor {
     /// Show a line of feedback in the command line: plain text, or a
     /// [`Wording`](crate::Wording) with values, translated where shown.
     pub fn say(&self, text: impl Into<crate::Wording>) {
-        let _ = self.requests.send(Request::Say(text.into()));
+        self.send(Request::Say(text.into()));
     }
 
     /// Add objects to the selection.
     pub fn select(&self, ids: Vec<EntityId>) {
-        let _ = self.requests.send(Request::Select { ids, remove: false });
+        self.send(Request::Select { ids, remove: false });
     }
 
     /// Remove objects from the selection.
     pub fn deselect(&self, ids: Vec<EntityId>) {
-        let _ = self.requests.send(Request::Select { ids, remove: true });
+        self.send(Request::Select { ids, remove: true });
     }
 
     /// Read the drawing. The closure runs on the UI thread, so it cannot
@@ -154,16 +163,12 @@ impl Editor {
         let job = Box::new(move |session: &mut Session| {
             let _ = done.send(job(session));
         });
-        self.requests
-            .send(Request::Run(job))
-            .map_err(|_| Cancelled)?;
+        self.send(Request::Run(job));
         result.recv().map_err(|_| Cancelled)
     }
 
     fn ask(&self, prompt: Prompt) -> Result<Reply, Cancelled> {
-        self.requests
-            .send(Request::Ask(Box::new(prompt)))
-            .map_err(|_| Cancelled)?;
+        self.send(Request::Ask(Box::new(prompt)));
         match self.replies.recv() {
             Ok(Reply::Cancel | Reply::Back) | Err(_) => Err(Cancelled),
             Ok(reply) => Ok(reply),

@@ -299,6 +299,7 @@ impl Merge<'_> {
     }
 }
 
-fn layer_match(a: &Layer, b: &Layer) -> bool {
+/// Whether two drawings' layers are the same one: by name.
+pub(super) fn layer_match(a: &Layer, b: &Layer) -> bool {
     a.name.eq_ignore_ascii_case(&b.name)
 }

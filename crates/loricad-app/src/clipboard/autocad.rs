@@ -3,7 +3,6 @@
 
 use std::fs::{self, File};
 use std::io::Read;
-use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -14,11 +13,8 @@ use loricad_core::{Document, Point};
 use loricad_files::{DxfFormat, FileFormat};
 use tempfile::{Builder, TempDir};
 
-pub(super) const CLIP_FORMAT: &str = "AutoCAD.r22";
-const MAX_PATH_WORDS: usize = 260;
-const RECORD_BYTES: usize = 1120;
-const VERSION_OFFSET: usize = 1040;
-const BASE_OFFSET: usize = 1056;
+use super::autocad_record::{packet, RECORD_BYTES};
+
 const DWG: &str = "selection.DWG";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const CONVERSION_TIMEOUT: Duration = Duration::from_secs(20);
@@ -78,28 +74,6 @@ pub(super) fn prepare(document: &Document, base: Point) -> Result<Option<Prepare
     let _ = fs::remove_file(source);
     let _ = fs::remove_file(script);
     Ok(Some(Prepared { temp, data }))
-}
-
-/// Layout observed from COPYCLIP/COPYBASE in AutoCAD 2022. The optional
-/// source path and the originating application's handles are unused for paste.
-fn packet(path: &Path, base: Point) -> Option<[u8; RECORD_BYTES]> {
-    let mut data = [0; RECORD_BYTES];
-    let name: Vec<_> = path.as_os_str().encode_wide().collect();
-    if name.len() >= MAX_PATH_WORDS {
-        return None;
-    }
-    for (word, out) in name.into_iter().zip(data.as_chunks_mut::<2>().0) {
-        *out = word.to_le_bytes();
-    }
-    for (i, word) in "R15".encode_utf16().enumerate() {
-        let offset = VERSION_OFFSET + 2 * i;
-        data[offset..offset + 2].copy_from_slice(&word.to_le_bytes());
-    }
-    for (i, value) in [base.x, base.y, 0.0].into_iter().enumerate() {
-        let offset = BASE_OFFSET + 8 * i;
-        data[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
-    }
-    Some(data)
 }
 
 fn installed_console() -> Option<&'static Path> {

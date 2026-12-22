@@ -357,6 +357,7 @@ icons! {
     STATUS_OSNAP = '\u{e2b4}';
     STATUS_OTRACK = '\u{e0ec}';
     STATUS_POLAR = '\u{e0ec}';
+    STATUS_SCALE_ZONES = '\u{e2eb}';
     STATUS_SETTINGS = '\u{e157}';
     TEXT_ALIGN_JUSTIFY = '\u{e040}';
     TEXT_ALIGN_LEFT = '\u{e041}';

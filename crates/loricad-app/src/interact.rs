@@ -45,7 +45,8 @@ impl AppState {
                 self.settings.layouts_in_mm,
             )))
             .with(Arc::clone(&self.block_requests))
-            .with(Arc::new(self.field_context()));
+            .with(Arc::new(self.field_context()))
+            .with(Arc::new(self.io.command_waker()));
         let context = self.with_xref_context(context);
         self.runner = Some(Runner::start_with(name, pickset, context, command));
         self.run_doc = self.active;

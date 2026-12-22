@@ -244,6 +244,19 @@ fn paste(src: &Document, id: crate::EntityId, dst: &mut Document) -> crate::Enti
     absorbed.ids()[0]
 }
 
+/// The clipboard writes the copied drawing as a file, which refuses one that
+/// is not consistent; every block comes along, whatever is copied.
+#[test]
+fn a_copy_from_a_drawing_with_attributes_is_consistent() {
+    let (mut src, id) = noted_source();
+    let line = src.add(Entity::Line {
+        start: Point::new(0.0, 0.0),
+        end: Point::new(1.0, 1.0),
+    });
+    assert_eq!(src.extract(&[line]).validate(), Ok(()));
+    assert_eq!(src.extract(&[id]).validate(), Ok(()));
+}
+
 #[test]
 fn pasting_into_another_drawing_remaps_styles_and_detaches_field_references() {
     use crate::block::FieldObjectRef;

@@ -11,6 +11,22 @@ const ICON_ARM: f32 = 28.0;
 const ICON_INSET: f32 = 14.0;
 
 impl View {
+    /// What lies behind the drawing in the Model tab.
+    pub(super) fn paint_backdrop(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        style: &CanvasStyle,
+        grid: &GridSettings,
+        document: &Document,
+    ) {
+        if grid.visible {
+            self.paint_grid(painter, rect, style, grid, document.ccs());
+        }
+        self.paint_axes(painter, rect, style, document.ccs());
+        self.paint_scale_zones(painter, rect, style, document);
+    }
+
     pub(super) fn paint_grid(
         &self,
         painter: &egui::Painter,

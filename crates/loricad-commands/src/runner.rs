@@ -288,6 +288,26 @@ mod tests {
         Point::new(x, y)
     }
 
+    #[test]
+    fn each_request_of_a_command_wakes_the_application() {
+        let (woken, heard) = channel();
+        let waker = crate::Waker(Box::new(move || {
+            let _ = woken.send(());
+        }));
+        let context = Context::default().with(std::sync::Arc::new(waker));
+        let mut session = Session::default();
+        let mut runner = Runner::start_with("wake", Vec::new(), context, |ed| {
+            ed.say("one");
+            Ok(())
+        });
+        // What it said, and its end.
+        for _ in 0..2 {
+            heard.recv_timeout(Duration::from_secs(20)).unwrap();
+        }
+        runner.poll(&mut session);
+        assert_eq!(runner.outcome(), Some(Outcome::Completed));
+    }
+
     fn circle_at(x: f64) -> Entity {
         Entity::Circle {
             center: p(x, 0.0),

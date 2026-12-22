@@ -166,6 +166,12 @@ impl Io {
         }
     }
 
+    /// What wakes the UI thread, for a running command to call.
+    pub fn command_waker(&self) -> loricad_commands::Waker {
+        let wake = self.wake.clone();
+        loricad_commands::Waker(Box::new(move || call(&wake)))
+    }
+
     pub fn is_inline(&self) -> bool {
         matches!(self.mode, Mode::Inline)
     }
@@ -308,10 +314,14 @@ impl Io {
 /// Hand a result to the UI thread and wake it.
 fn deliver(results: &Results, wake: &Waker, id: u64, done: Done) {
     if results.send((id, done)).is_ok() {
-        if let Ok(slot) = wake.lock() {
-            if let Some(wake) = slot.as_ref() {
-                wake();
-            }
+        call(wake);
+    }
+}
+
+fn call(wake: &Waker) {
+    if let Ok(slot) = wake.lock() {
+        if let Some(wake) = slot.as_ref() {
+            wake();
         }
     }
 }

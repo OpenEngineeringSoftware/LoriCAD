@@ -28,6 +28,10 @@ impl Context {
     }
 }
 
+/// Called from a command's thread each time it wants something done, so an
+/// application that only runs when something happens comes to do it.
+pub struct Waker(pub Box<dyn Fn() + Send + Sync>);
+
 /// The folder the active drawing is in, for resolving a relative xref path.
 /// `None` when the drawing has never been saved.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

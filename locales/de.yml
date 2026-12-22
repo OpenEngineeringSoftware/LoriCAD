@@ -1832,6 +1832,8 @@
 "Nothing to copy": "Nichts zu kopieren"
 "Cut to the clipboard": "In die Zwischenablage ausgeschnitten"
 "The clipboard is empty": "Die Zwischenablage ist leer"
+"Viewports not pasted: only a layout's sheet can hold them.": "Ansichtsfenster nicht eingefügt: Nur das Blatt eines Layouts kann sie enthalten."
+"Viewports not pasted: a block cannot hold them.": "Ansichtsfenster nicht eingefügt: Ein Block kann sie nicht enthalten."
 "Select objects first.": "Wählen Sie zuerst Objekte aus."
 "That command takes no second point.": "Dieser Befehl nimmt keinen zweiten Punkt entgegen."
 "%{objects} selected": "%{objects} ausgewählt"

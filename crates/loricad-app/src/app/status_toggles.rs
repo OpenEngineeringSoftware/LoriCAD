@@ -45,6 +45,12 @@ const MODE_TOGGLES: &[(char, &str, &str, Menu)] = &[
         Menu::None,
     ),
     (
+        icons::STATUS_SCALE_ZONES,
+        "view.scale_zones",
+        key!("Scale zones: what the layouts' viewports show, in the Model tab"),
+        Menu::None,
+    ),
+    (
         icons::STATUS_ORTHO,
         "view.ortho",
         key!("Ortho mode (F8)"),

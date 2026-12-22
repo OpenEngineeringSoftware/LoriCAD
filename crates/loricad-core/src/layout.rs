@@ -10,8 +10,10 @@ use crate::{Bounds, LayerId, PlotRotation, PlotSettings, Point};
 
 pub mod clip;
 mod scale;
+mod zone;
 
 pub use scale::{fitting_scale, read_scale, same_scale, scale_label};
+pub use zone::ScaleZone;
 
 /// Permanent identity of a layout. Never reused within a drawing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

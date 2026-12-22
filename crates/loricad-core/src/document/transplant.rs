@@ -7,6 +7,8 @@
 //! target lacks. What the target already has by a name wins, as in
 //! AutoCAD. The change can be undone and redone exactly with
 //! [`Document::unabsorb`] and [`Document::reabsorb`].
+//! [`Document::extract_with_viewports`] (in `viewports.rs`) also takes layout
+//! viewports, which only a paste on a sheet keeps.
 //!
 //! [`Document::bring_block`] (in `library.rs`) is the other way in: one block
 //! at a time, with the caller deciding what happens when a name is taken.
@@ -18,7 +20,7 @@ use super::Document;
 use crate::block::{BlockDef, BlockEntity, BlockObjectId, Insert};
 use crate::dimension::DimStyle;
 use crate::layer::{Attributes, Layer};
-use crate::layout::LayoutId;
+use crate::layout::{Layout, LayoutId};
 use crate::linetype::LinetypeTable;
 use crate::mleader::MLeaderStyle;
 use crate::text_style::TextStyle;
@@ -148,22 +150,32 @@ impl Document {
     }
 
     /// A drawing holding copies of the objects `ids` (in the model space
-    /// they are in no layout) and this drawing's tables.
+    /// they are in no layout) and this drawing's tables. Layout viewports
+    /// are left out: see [`Document::extract_with_viewports`].
     pub fn extract(&self, ids: &[EntityId]) -> Document {
+        self.extract_onto(ids, None)
+    }
+
+    /// The copies in model space without viewports, or all on a copy of the
+    /// sheet given.
+    fn extract_onto(&self, ids: &[EntityId], sheet: Option<&Layout>) -> Document {
         let mut out = Document::default();
         out.restore_tables(&self.tables());
         // A copied drawing never carries an external reference: the
         // clipboard refuses one, and an unrelated root would be pasted as an
         // ordinary block.
         out.blocks.retain(|b| self.xref(b.id).is_none());
+        // The blocks' attribute definitions keep their ids.
+        out.reserve_attribute_definition_ids(self.next_attribute_definition_id);
         out.current_layer = self.current_layer;
         out.units = self.units;
-        // A layout viewport belongs to its sheet and is never carried off.
+        out.set_layouts(sheet.cloned().into_iter().collect());
+        let on = sheet.map(|s| s.id);
         let objects = ids
             .iter()
             .filter_map(|id| self.object(*id))
-            .filter(|o| !matches!(o.entity, Entity::Viewport(_)))
-            .map(|o| Object::new(o.id, o.entity.clone(), o.attrs.clone(), None))
+            .filter(|o| on.is_some() || !matches!(o.entity, Entity::Viewport(_)))
+            .map(|o| Object::new(o.id, o.entity.clone(), o.attrs.clone(), on))
             .collect();
         out.push_many(objects);
         if !self.groups().is_empty() {
@@ -175,13 +187,20 @@ impl Document {
     }
 
     /// Bring the objects of `source` in, into `layout` (`None` for model
-    /// space). Returns what is needed to undo it.
+    /// space). Its viewports come only loose and on a sheet. Returns what is
+    /// needed to undo it.
     pub fn absorb(
         &mut self,
         source: &Document,
         placement: &Placement,
         layout: Option<LayoutId>,
     ) -> Absorbed {
+        let sheet = layout.filter(|_| matches!(placement, Placement::Loose { .. }));
+        let bare = match sheet {
+            Some(_) => None,
+            None => source.without_viewports(),
+        };
+        let source = bare.as_ref().unwrap_or(source);
         let before = self.tables();
         let mut merge = Merge {
             dst: self,
@@ -230,10 +249,13 @@ impl Document {
             }
         }
         let warnings = merge.warnings;
-        let objects: Vec<Object> = objects
+        let mut objects: Vec<Object> = objects
             .into_iter()
             .map(|(entity, attrs)| Object::new(self.allocate_id(), entity, attrs, layout))
             .collect();
+        if let Some(sheet) = sheet {
+            self.adopt_viewports(source, sheet, &mut objects);
+        }
         self.push_many(objects.clone());
         let mut copies = Vec::new();
         if matches!(placement, Placement::Loose { .. }) && !source.groups().is_empty() {
@@ -294,6 +316,7 @@ mod library_many;
 pub use library::{BlockClash, BlockNameClash, BringError, Brought, LibraryPlacement, Placed};
 mod merge;
 use merge::Merge;
+mod viewports;
 
 #[cfg(test)]
 mod tests {

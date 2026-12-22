@@ -1830,6 +1830,8 @@
 "Nothing to copy": "Niente da copiare"
 "Cut to the clipboard": "Tagliato negli appunti"
 "The clipboard is empty": "Gli appunti sono vuoti"
+"Viewports not pasted: only a layout's sheet can hold them.": "Finestre non incollate: solo il foglio di un layout può contenerle."
+"Viewports not pasted: a block cannot hold them.": "Finestre non incollate: un blocco non può contenerle."
 "Select objects first.": "Seleziona prima gli oggetti."
 "That command takes no second point.": "Quel comando non accetta un secondo punto."
 "%{objects} selected": "%{objects} selezionati"

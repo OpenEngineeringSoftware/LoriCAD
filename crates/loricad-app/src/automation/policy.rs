@@ -300,6 +300,7 @@ pub const TABLE: &[(&str, AutomationPolicy, CommandEffect)] = &[
     ("view.dynamic_input", ImmediateSafe, Ui),
     ("view.snap", ImmediateSafe, Ui),
     ("view.lineweights", ImmediateSafe, Ui),
+    ("view.scale_zones", ImmediateSafe, Ui),
     ("view.ortho", ImmediateSafe, Ui),
     ("view.polar", ImmediateSafe, Ui),
     ("view.otrack", ImmediateSafe, Ui),

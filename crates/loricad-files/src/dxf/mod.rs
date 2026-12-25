@@ -109,13 +109,15 @@ fn write_document(
     // reference is written as the block it draws now.
     let materialized = document.materialized_static();
     let document = materialized.as_ref().map_or(document, |m| &m.document);
-    if let Some(tag) = blocks::first_field(document) {
-        return Err(FileError::Unsupported(format!(
-            "attribute \"{tag}\" holds a data field, which DXF export cannot keep yet; save as .lcad"
-        )));
-    }
     let (flat, count) = dimensions::exploded(document);
     let mut encoded = write2000::write_with(&flat, block)?;
+    let fields = blocks::attributes_with_fields(document);
+    if fields > 0 {
+        encoded.notes.push(format!(
+            "{} held data fields, which the DXF file does not keep: written as the text shown.",
+            crate::plural(fields as u64, "attribute")
+        ));
+    }
     let tables = document
         .objects()
         .iter()

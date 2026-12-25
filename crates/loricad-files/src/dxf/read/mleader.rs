@@ -25,10 +25,11 @@ use loricad_core::text::percent_codes;
 use super::{aci_color, decode, Importer, Record};
 
 /// A colour code in a multileader record: by layer, by block, a true colour
-/// (`0xC2RRGGBB`) or an index.
+/// (`0xC2RRGGBB`) or an index (`0xC30000NN`, or the number alone).
 const BY_LAYER: u32 = 0xC000_0000;
 const BY_BLOCK: u32 = 0xC100_0000;
 const TRUE_COLOUR: u32 = 0xC2;
+const INDEX: u32 = 0xC3;
 
 /// The multileader styles the file named: the style's name by the handle of
 /// its object.
@@ -47,6 +48,7 @@ fn colour(value: Option<i64>) -> Attr<Color> {
         c if c >> 24 == TRUE_COLOUR => {
             Attr::Set(Color::Rgb((c >> 16) as u8, (c >> 8) as u8, c as u8))
         }
+        c if c >> 24 == INDEX => Attr::Set(aci_color(i64::from(c & 0xFF))),
         c if (1..=255).contains(&c) => Attr::Set(aci_color(i64::from(c))),
         _ => Attr::ByLayer,
     }

@@ -12,13 +12,14 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use loricad_core::{Color, Document, Entity, LayerId, Layout, Lineweight, Viewport};
+use loricad_core::{Document, Entity, LayerId, Layout, Lineweight, Viewport};
 
 mod arrows;
 mod attribute_lines;
 mod blocks;
 mod classes;
 mod clip;
+mod colours;
 mod dimension;
 mod encode;
 mod entities;
@@ -129,13 +130,6 @@ fn weight_code(weight: Lineweight) -> i32 {
         .copied()
         .unwrap_or(Lineweight::DEFAULT);
     i32::from(nearest.0)
-}
-
-fn true_color(color: Color) -> Option<i32> {
-    match color {
-        Color::Foreground => None,
-        Color::Rgb(r, g, b) => Some((i32::from(r) << 16) | (i32::from(g) << 8) | i32::from(b)),
-    }
 }
 
 #[cfg(test)]
@@ -443,7 +437,9 @@ fn block_at(
 mod tests {
     use std::collections::HashSet;
 
-    use loricad_core::{Attr, Attributes, Ellipse, Entity, Layer, Layout, LayoutId, Point, Spline};
+    use loricad_core::{
+        Attr, Attributes, Color, Ellipse, Entity, Layer, Layout, LayoutId, Point, Spline,
+    };
 
     use super::*;
 

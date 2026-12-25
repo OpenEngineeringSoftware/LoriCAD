@@ -3,13 +3,13 @@
 use loricad_core::block::{TextHorizontal, TextVertical};
 use loricad_core::mtext::{BackgroundFill, LineSpacingStyle, MTextBackground, MTextFlow};
 use loricad_core::{
-    Color, Document, FontDescriptor, MText, SingleLineText, TextAlignmentMode, TextStyle,
-    TextStyleId,
+    Document, FontDescriptor, MText, SingleLineText, TextAlignmentMode, TextStyle, TextStyleId,
 };
 
+use super::colours::{colour_groups, packed_colour};
 use super::version::Version;
-use super::{true_color, Handles, Ids};
-use crate::dxf::write::{aci_for, dxf_name, finite, Out};
+use super::{Handles, Ids};
+use crate::dxf::write::{dxf_name, finite, Out};
 use crate::FileError;
 
 /// Characters per `MTEXT` text group; longer text goes in several.
@@ -112,8 +112,9 @@ fn background(out: &mut Out, back: &MTextBackground, extra: i32) -> Result<(), F
         }
         BackgroundFill::Color(color) => {
             out.pair(90, 1 | extra);
-            out.pair(63, aci_for(color).0);
-            if let Some(rgb) = true_color(color) {
+            let (index, true_color) = colour_groups(color);
+            out.pair(63, index);
+            if let Some(rgb) = true_color {
                 out.pair(421, rgb);
             }
         }
@@ -130,8 +131,7 @@ fn extended_background(out: &mut Out, back: &MTextBackground, extra: i32) -> Res
     // A colour packed in 32 bits: its kind (by layer, index or RGB), then it.
     let (flags, color): (i32, [u8; 4]) = match back.fill {
         BackgroundFill::Window => (3, [0xC0, 0, 0, 0]),
-        BackgroundFill::Color(Color::Foreground) => (1, [0xC3, 0, 0, 7]),
-        BackgroundFill::Color(Color::Rgb(r, g, b)) => (1, [0xC2, r, g, b]),
+        BackgroundFill::Color(color) => (1, packed_colour(color)),
     };
     out.pair(1001, "ACAD");
     out.pair(1000, "ACAD_MTEXT_BBRT");

@@ -2,8 +2,9 @@
 
 use loricad_core::{arc, Attr, Attributes, Document, Entity, EntityId, Layout, Object, Viewport};
 
-use super::{hex, true_color, weight_code, Handles, Ids};
-use crate::dxf::write::{aci_for, dxf_layer_name, finite, Out};
+use super::colours::object_groups;
+use super::{hex, weight_code, Handles, Ids};
+use crate::dxf::write::{dxf_layer_name, finite, Out};
 use crate::FileError;
 
 /// The sheet-wide viewport AutoCAD keeps first in a layout, and `made_up`,
@@ -198,20 +199,17 @@ pub(super) fn entity_head(
     if attrs.linetype_scale != 1.0 {
         out.pair(48, attrs.linetype_scale);
     }
-    match attrs.color {
-        Attr::Set(color) => out.pair(62, aci_for(color).0),
-        Attr::ByBlock => out.pair(62, 0),
-        Attr::ByLayer => {}
+    let (index, true_color) = object_groups(&attrs.color);
+    if let Some(index) = index {
+        out.pair(62, index);
     }
     match attrs.lineweight {
         Attr::Set(weight) => out.pair(370, weight_code(weight)),
         Attr::ByBlock => out.pair(370, -2),
         Attr::ByLayer => {}
     }
-    if let Attr::Set(color) = attrs.color {
-        if let Some(rgb) = true_color(color) {
-            out.pair(420, rgb);
-        }
+    if let Some(rgb) = true_color {
+        out.pair(420, rgb);
     }
     handle
 }

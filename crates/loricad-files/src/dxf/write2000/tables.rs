@@ -5,9 +5,10 @@ use std::collections::BTreeSet;
 
 use loricad_core::{Attr, Document};
 
-use super::{hex, true_color, weight_code, Handles, Ids};
+use super::colours::colour_groups;
+use super::{hex, weight_code, Handles, Ids};
 use crate::dxf::model_freeze;
-use crate::dxf::write::{aci_for, dxf_name, Out};
+use crate::dxf::write::{dxf_name, Out};
 
 /// `*Paper_Space`, `*Paper_Space0`, `*Paper_Space1`... by tab position.
 pub(super) fn block_name(index: usize) -> String {
@@ -118,7 +119,7 @@ pub(super) fn write_tables(out: &mut Out, h: &mut Handles, ids: &Ids, document: 
     let owner = table(out, h, "LAYER", document.layers().len());
     for layer in document.layers() {
         let handle = ids.layers[&layer.id];
-        let (index, _) = aci_for(layer.color);
+        let (index, true_color) = colour_groups(layer.color);
         record(out, "LAYER", owner, "AcDbLayerTableRecord", handle);
         out.pair(2, crate::dxf::write::dxf_layer_name(document, layer));
         // Frozen, locked, and (for a bound layer) externally dependent and
@@ -132,7 +133,7 @@ pub(super) fn write_tables(out: &mut Out, h: &mut Handles, ids: &Ids, document: 
         }
         out.pair(70, flags);
         out.pair(62, if layer.on { index } else { -index });
-        if let Some(rgb) = true_color(layer.color) {
+        if let Some(rgb) = true_color {
             out.pair(420, rgb);
         }
         out.pair(6, crate::dxf::linetypes::name_for(document, layer.linetype));

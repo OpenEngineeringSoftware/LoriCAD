@@ -13,6 +13,7 @@ use loricad_core::mleader::{
 };
 use loricad_core::{Attr, Color, Document, Lineweight};
 
+use super::colours::packed_colour;
 use super::text::escaped;
 use super::{hex, Ids};
 use crate::dxf::write::{dxf_name, finite, Out};
@@ -27,12 +28,19 @@ const ATTACH_DIRECTION: i32 = 9;
 
 fn colour_code(colour: &Attr<Color>) -> i64 {
     match colour {
-        Attr::Set(Color::Rgb(r, g, b)) => {
-            0xC200_0000_i64 | (i64::from(*r) << 16) | (i64::from(*g) << 8) | i64::from(*b)
-        }
+        Attr::Set(colour) => i64::from(i32::from_be_bytes(packed_colour(*colour))),
         Attr::ByBlock => BY_BLOCK,
-        _ => BY_LAYER,
+        Attr::ByLayer => BY_LAYER,
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_colour_is_written_in_the_signed_32_bits_autocad_reads() {
+    let code = |r, g, b| colour_code(&Attr::Set(Color::Rgb(r, g, b)));
+    assert_eq!(code(255, 0, 0), -1_023_410_175, "0xC3000001");
+    assert_eq!(code(1, 2, 3), -1_040_121_341, "0xC2010203");
+    assert_eq!(colour_code(&Attr::ByLayer), BY_LAYER);
 }
 
 fn weight_code(weight: &Attr<Lineweight>) -> i32 {

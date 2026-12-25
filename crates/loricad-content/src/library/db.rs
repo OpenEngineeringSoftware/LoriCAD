@@ -14,6 +14,7 @@ use std::path::Path;
 use loricad_core::{Entity, InsertUnits};
 use rusqlite::{params, Connection, OpenFlags, Transaction};
 
+use super::durability::{pragmas, Durability};
 use super::error::LibraryError;
 use super::state::TrashRecord;
 use super::BlockInfo;
@@ -78,17 +79,10 @@ pub struct Index {
     pub table_styles: super::shelf::Shelf<super::TableStyleDef>,
 }
 
-fn pragmas(conn: &Connection) -> rusqlite::Result<()> {
-    conn.busy_timeout(std::time::Duration::from_secs(5))?;
-    conn.pragma_update(None, "synchronous", "FULL")?;
-    conn.pragma_update(None, "journal_mode", "DELETE")?;
-    Ok(())
-}
-
 /// Opens the file at `path` for work, making the schema when it is a new one.
-pub(super) fn open(path: &Path) -> Result<Connection, LibraryError> {
+pub(super) fn open(path: &Path, durability: Durability) -> Result<Connection, LibraryError> {
     let conn = Connection::open(path)?;
-    pragmas(&conn)?;
+    pragmas(&conn, durability)?;
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     let application: i64 = conn.pragma_query_value(None, "application_id", |r| r.get(0))?;
     if version == 0 && application == 0 {
@@ -166,7 +160,9 @@ pub(super) fn refresh_backup(root: &Path, conn: &Connection) {
     let (main, backup) = (root.join(FILE), root.join(BACKUP));
     let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
     if let (Some(a), Some(b)) = (modified(&main), modified(&backup)) {
-        if b >= a {
+        // The same time says nothing: a change can follow the backup within one
+        // tick of the clock that dates files.
+        if b > a {
             return;
         }
     }

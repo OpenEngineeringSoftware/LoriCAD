@@ -2,7 +2,7 @@
 //! `loricad_content::library::Library`, opened on first use in the folder of
 //! `Location::Library` and closed again when that folder changes.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use loricad_content::library::{Library, LibraryError};
@@ -95,7 +95,7 @@ impl LibraryHandle {
                 .folder
                 .clone()
                 .ok_or_else(|| LibraryError::Io("there is no library folder".into()))?;
-            let library = Library::open(&folder)?;
+            let library = open_library(&folder)?;
             inner.notices.extend(library.notices().iter().cloned());
             inner.library = Some(library);
         }
@@ -112,6 +112,16 @@ impl LibraryHandle {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Opens the library in `folder`. The app's own tests do not wait for the disk:
+/// on a CI runner that took some of them over a minute.
+fn open_library(folder: &Path) -> Result<Library, LibraryError> {
+    if cfg!(test) {
+        Library::open_unsynced(folder)
+    } else {
+        Library::open(folder)
     }
 }
 

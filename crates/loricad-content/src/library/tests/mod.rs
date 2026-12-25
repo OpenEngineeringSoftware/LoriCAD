@@ -19,24 +19,14 @@ mod trash;
 
 pub(super) const NOW: u64 = 1_000_000;
 
-/// The library itself syncs every commit to disk (`synchronous=FULL`); a test
-/// has nothing to lose in a crash, and on a CI disk each sync is slow (this
-/// crate's tests took 43 s on a Windows runner, 4 s on a workstation).
-fn unsynced(lib: Library) -> Library {
-    lib.conn
-        .pragma_update(None, "synchronous", "OFF")
-        .expect("pragma");
-    lib
-}
-
 pub(super) fn open() -> (tempfile::TempDir, Library) {
     let dir = tempfile::tempdir().expect("temp dir");
-    let lib = Library::open(&dir.path().join("Library")).expect("opens");
-    (dir, unsynced(lib))
+    let lib = Library::open_unsynced(&dir.path().join("Library")).expect("opens");
+    (dir, lib)
 }
 
 pub(super) fn reopen(lib: &Library) -> Library {
-    unsynced(Library::open(lib.root()).expect("reopens"))
+    Library::open_unsynced(lib.root()).expect("reopens")
 }
 
 /// Captures a new one-circle block called `name` at the top level.
@@ -57,6 +47,22 @@ fn file_of(lib: &Library) -> std::path::PathBuf {
 
 fn backup_of(lib: &Library) -> std::path::PathBuf {
     lib.root().join(db::BACKUP)
+}
+
+/// The user's library must never be the unsynced one the tests use.
+#[test]
+fn only_the_library_opened_for_tests_skips_the_syncs() {
+    let synchronous = |lib: &Library| -> i64 {
+        lib.conn
+            .pragma_query_value(None, "synchronous", |r| r.get(0))
+            .expect("reads")
+    };
+    let (_dir, lib) = open();
+    assert_eq!(synchronous(&lib), 0, "OFF");
+    let root = lib.root().to_owned();
+    drop(lib);
+    let lib = Library::open(&root).expect("opens");
+    assert_eq!(synchronous(&lib), 2, "FULL");
 }
 
 #[test]
@@ -126,6 +132,23 @@ fn the_backup_is_the_library_as_it_was_when_last_opened() {
     let mut lib = reopen(&lib);
     assert!(backup_of(&lib).is_file());
     add(&mut lib, "two", 2.0);
+    let backup = Connection::open(backup_of(&lib)).expect("opens");
+    let count: i64 = backup
+        .query_row("SELECT count(*) FROM blocks", [], |r| r.get(0))
+        .expect("counts");
+    assert_eq!(count, 1);
+}
+
+#[test]
+fn a_change_dated_the_same_as_the_backup_is_still_backed_up() {
+    let (_dir, mut lib) = open();
+    add(&mut lib, "one", 1.0);
+    let same = std::time::SystemTime::now();
+    for path in [file_of(&lib), backup_of(&lib)] {
+        let file = fs::File::options().write(true).open(path).expect("opens");
+        file.set_modified(same).expect("dates");
+    }
+    let lib = reopen(&lib);
     let backup = Connection::open(backup_of(&lib)).expect("opens");
     let count: i64 = backup
         .query_row("SELECT count(*) FROM blocks", [], |r| r.get(0))

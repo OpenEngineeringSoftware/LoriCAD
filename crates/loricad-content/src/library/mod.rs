@@ -27,6 +27,7 @@ use crate::lcblock::BlockFile;
 mod capture;
 mod db;
 mod dim_styles;
+mod durability;
 mod error;
 mod folder_layers;
 mod import;
@@ -62,6 +63,7 @@ pub use table_styles::{TableStyleDef, TableStyleInfo, TableStyles};
 pub use text_styles::{same_text_style, TextStyleDef, TextStyleInfo, TextStyles};
 
 use db::Index;
+use durability::Durability;
 
 /// A library open on a folder.
 #[derive(Debug)]
@@ -77,10 +79,21 @@ impl Library {
     /// Opens the library in `root`, making the folder if it is not there.
     /// What had to be put right on the way is in [`Library::notices`].
     pub fn open(root: &Path) -> Result<Library, LibraryError> {
+        Self::open_with(root, Durability::Synced)
+    }
+
+    /// As [`Library::open`], but no commit waits for the disk. Only for tests,
+    /// which have nothing to lose in a crash: making a library syncs many
+    /// times, and on a CI disk each sync is slow.
+    pub fn open_unsynced(root: &Path) -> Result<Library, LibraryError> {
+        Self::open_with(root, Durability::Unsynced)
+    }
+
+    fn open_with(root: &Path, durability: Durability) -> Result<Library, LibraryError> {
         fs::create_dir_all(root)?;
         let mut notices = Vec::new();
         let fresh = prepare(root, &mut notices)?;
-        let mut conn = db::open(&root.join(db::FILE))?;
+        let mut conn = db::open(&root.join(db::FILE), durability)?;
         if fresh {
             legacy::migrate(root, &mut conn, &mut notices)?;
         }

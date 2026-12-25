@@ -10,8 +10,8 @@
 
 use std::path::Path;
 
-use loricad_commands::ModifyEntities;
-use loricad_core::block::{update_all_fields, FieldContext};
+use loricad_commands::{ModifyEntities, SetBlocks, Transaction};
+use loricad_core::block::{update_all_fields, FieldContext, FieldUpdate};
 use loricad_core::Document;
 
 use crate::field_context::current_time;
@@ -21,6 +21,19 @@ use crate::state::AppState;
 pub(crate) const ON_OPEN: u8 = 1;
 pub(crate) const ON_SAVE: u8 = 2;
 pub(crate) const ON_PLOT: u8 = 4;
+
+/// The name of the undo step.
+pub(crate) const STEP: &str = "Update fields";
+
+/// Make the changes of `update` in `tx`.
+pub(crate) fn apply(tx: &mut Transaction, update: FieldUpdate) {
+    if let Some(blocks) = update.blocks {
+        tx.perform(SetBlocks::new(STEP, blocks));
+    }
+    if !update.edits.is_empty() {
+        tx.perform(ModifyEntities::new(STEP, update.edits));
+    }
+}
 
 impl AppState {
     /// Update the fields of drawing `index` if `FIELDEVAL` asks for it at
@@ -36,12 +49,15 @@ impl AppState {
             return 0;
         };
         let update = update_all_fields(doc.session.document(), &context);
-        if update.edits.is_empty() {
+        if update.is_empty() {
             return 0;
         }
-        doc.session
-            .perform(ModifyEntities::new("Update fields", update.edits));
-        update.changed
+        let changed = update.changed;
+        let done = doc.session.transaction(STEP, |tx| {
+            apply(tx, update);
+            Ok::<_, std::convert::Infallible>(changed)
+        });
+        done.unwrap_or(0)
     }
 
     /// Update the fields of a drawing just read from `path`, before it is
@@ -55,7 +71,11 @@ impl AppState {
             now: Some(current_time()),
             properties: document.properties().clone(),
         };
-        for (id, entity) in update_all_fields(document, &context).edits {
+        let update = update_all_fields(document, &context);
+        if let Some(blocks) = update.blocks {
+            document.set_blocks(blocks);
+        }
+        for (id, entity) in update.edits {
             document.replace(id, entity);
         }
     }

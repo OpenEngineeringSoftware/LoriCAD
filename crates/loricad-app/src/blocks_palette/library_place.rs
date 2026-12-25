@@ -58,7 +58,7 @@ pub fn place_source(
         Origin::Library(id) => of_block(&defaults.library, id),
         Origin::File => None,
     };
-    let Some(def) = source.block(root).cloned() else {
+    let Some(def) = source.block(root).map(|b| b.with_unresolved_fields()) else {
         return Ok(());
     };
     let clashes = {

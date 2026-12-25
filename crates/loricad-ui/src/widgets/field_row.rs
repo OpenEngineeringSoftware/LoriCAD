@@ -11,11 +11,25 @@ use egui::{Align, Layout, Response, TextEdit, Ui};
 /// own window grew to fit it. `after` adds its widgets right to left, so the
 /// last one added sits next to the field.
 pub fn field_row(ui: &mut Ui, text: &mut String, after: impl FnOnce(&mut Ui)) -> Response {
+    field_row_with(ui, Align::Center, after, |ui, room| {
+        ui.add(TextEdit::singleline(text).desired_width(room))
+    })
+}
+
+/// As [`field_row`], for a field of another kind: `field` draws it in the
+/// width it is given. `align` places the widgets beside a field taller than
+/// they are (`Align::Min`: at its top).
+pub fn field_row_with<R>(
+    ui: &mut Ui,
+    align: Align,
+    after: impl FnOnce(&mut Ui),
+    field: impl FnOnce(&mut Ui, f32) -> R,
+) -> R {
     let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
-    ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+    ui.allocate_ui_with_layout(size, Layout::right_to_left(align), |ui| {
         after(ui);
         let room = ui.available_width();
-        ui.add(TextEdit::singleline(text).desired_width(room))
+        field(ui, room)
     })
     .inner
 }

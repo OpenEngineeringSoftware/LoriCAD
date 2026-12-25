@@ -2,9 +2,11 @@
 //! Attribute Editor (AutoCAD's EATTEDIT). The command-line forms
 //! are `-ATTDEF` (`attdef_cmd.rs`) and `-ATTEDIT` (`attribute_edit.rs`).
 
-use loricad_commands::{AttributeEditorAnswer, Cancelled, Editor, PointOptions};
+use loricad_commands::{
+    AttributeDefinitionAnswer, AttributeEditorAnswer, Cancelled, Editor, PointOptions,
+};
 use loricad_core::block::attribute_draft::{DefinitionDraft, EditorDraft};
-use loricad_core::block::{AttributeDefinitionId, AttributeFlags};
+use loricad_core::block::{AttributeDefinitionId, AttributeFlags, DataField};
 use loricad_core::{Attributes, Entity, EntityId, Insert};
 use loricad_ui::key;
 
@@ -26,7 +28,16 @@ pub fn attdef_dialog(ed: &mut Editor) -> Result<(), Cancelled> {
     );
     draft.multiline = modes.multiline;
     loop {
-        draft = ed.ask_attribute_definition(draft)?;
+        match ed.ask_attribute_definition(draft)? {
+            AttributeDefinitionAnswer::Ok(back) => draft = back,
+            AttributeDefinitionAnswer::InsertField(back) => {
+                draft = back;
+                if let Some(field) = chosen_field(ed)? {
+                    draft.set_field(field);
+                }
+                continue;
+            }
+        }
         match draft.problem() {
             None => break,
             Some(why) => ed.say(why),
@@ -64,6 +75,17 @@ pub fn attdef_dialog(ed: &mut Editor) -> Result<(), Cancelled> {
         )));
         Ok(())
     })
+}
+
+/// The data field chosen in the Field dialog, evaluated so that it shows its
+/// value; `None` when that dialog is cancelled, which leaves the one that
+/// asked as it was.
+fn chosen_field(ed: &mut Editor) -> Result<Option<DataField>, Cancelled> {
+    let Ok(field) = crate::field_dialog_cmd::choose_field(ed) else {
+        return Ok(None);
+    };
+    let context = crate::field_cmd::field_context(ed);
+    ed.read(move |doc| Some(field.evaluated(doc, &context)))
 }
 
 /// The insert `id` and its own properties.
@@ -106,10 +128,7 @@ pub fn eattedit_dialog(ed: &mut Editor) -> Result<(), Cancelled> {
                 Err(_) => back = Some(draft),
             },
             AttributeEditorAnswer::InsertField(mut draft) => {
-                // Cancelling the Field dialog comes back to the editor as it was.
-                if let Ok(field) = crate::field_dialog_cmd::choose_field(ed) {
-                    let context = crate::field_cmd::field_context(ed);
-                    let field = ed.read(move |doc| field.evaluated(doc, &context))?;
+                if let Some(field) = chosen_field(ed)? {
                     draft.set_field(field);
                 }
                 back = Some(draft);
@@ -140,6 +159,10 @@ fn change(
         Ok(())
     })
 }
+
+#[cfg(test)]
+#[path = "attribute_definition_field_tests.rs"]
+mod field_tests;
 
 #[cfg(test)]
 mod tests {

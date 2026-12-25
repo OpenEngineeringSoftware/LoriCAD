@@ -6,12 +6,15 @@
 use eframe::egui;
 use loricad_commands::{Reply, Wants};
 use loricad_core::block::attribute_draft::{DefinitionDraft, Justification};
+use loricad_core::block::field_edit;
 use loricad_core::TextStyleId;
 use loricad_ui::i18n::tr;
-use loricad_ui::{key, widgets};
+use loricad_ui::icon_set::Icon;
+use loricad_ui::{icons, key, widgets};
 use rust_i18n::t;
 
 use super::LoriCADApp;
+use crate::field_text_edit;
 
 const WIDTH: f32 = 560.0;
 /// How the two columns share the body: the left one takes this much of the room
@@ -65,6 +68,7 @@ impl LoriCADApp {
             .collect();
         let problem = draft.problem();
         let (mut open, mut ok, mut cancel) = (true, false, false);
+        let mut field = false;
         let theme = &self.theme;
         widgets::dialog(
             ctx,
@@ -87,7 +91,7 @@ impl LoriCADApp {
                     ui.add_space(COLUMN_GAP);
                     ui.vertical(|ui| {
                         ui.set_width(room - left);
-                        attribute(ui, theme, &mut draft);
+                        field = attribute(ui, theme, &mut draft);
                         ui.add_space(6.0);
                         text_settings(ui, theme, &mut draft, &styles);
                     });
@@ -118,6 +122,9 @@ impl LoriCADApp {
         if ok {
             self.state
                 .reply(Reply::AttributeDefinition(Box::new(draft)));
+        } else if field {
+            self.state
+                .reply(Reply::AttributeDefinitionField(Box::new(draft)));
         } else if !open {
             self.state.cancel_command();
         } else {
@@ -166,7 +173,10 @@ fn insertion(ui: &mut egui::Ui, theme: &loricad_ui::Theme, draft: &mut Definitio
     });
 }
 
-fn attribute(ui: &mut egui::Ui, theme: &loricad_ui::Theme, draft: &mut DefinitionDraft) {
+/// The tag, the prompt and the default. Returns whether the default's field
+/// button was clicked.
+fn attribute(ui: &mut egui::Ui, theme: &loricad_ui::Theme, draft: &mut DefinitionDraft) -> bool {
+    let mut field = false;
     widgets::group_box(ui, theme, &t!("Attribute"), |ui| {
         egui::Grid::new("attdef_attribute")
             .num_columns(2)
@@ -188,22 +198,57 @@ fn attribute(ui: &mut egui::Ui, theme: &loricad_ui::Theme, draft: &mut Definitio
                 );
                 ui.end_row();
                 ui.label(t!("Default:"));
-                if draft.multiline {
-                    // Enter starts a new line of the default.
-                    ui.add(
-                        egui::TextEdit::multiline(&mut draft.default_value)
-                            .desired_rows(3)
-                            .desired_width(ui.available_width()),
-                    );
-                } else {
-                    widgets::field_row(ui, &mut draft.default_value, |ui| {
-                        ui.add_enabled(false, egui::Button::new("\u{2630}"))
-                            .on_disabled_hover_text(t!("Fields are not evaluated yet."));
-                    });
-                }
+                // One cell of the grid, whatever is laid out in it.
+                field = ui.scope(|ui| default_value(ui, theme, draft)).inner;
                 ui.end_row();
             });
     });
+    field
+}
+
+/// The default, text and data fields, with the button that puts a field in
+/// it. Returns whether that was clicked.
+fn default_value(
+    ui: &mut egui::Ui,
+    theme: &loricad_ui::Theme,
+    draft: &mut DefinitionDraft,
+) -> bool {
+    let mut runs = field_edit::runs_of(&draft.default_value);
+    let mut icon = Icon::new(icons::INSERT_FIELD, 14.0).button();
+    if draft.default_value.has_fields() {
+        icon = icon.color(theme.colors.accent_text);
+    }
+    let id = egui::Id::unique("attdef_default");
+    // Enter starts a new line of a multiline default, whose box grows
+    // downwards from the button.
+    let (align, show): (_, fn(&mut _, &_, _, &mut _, _) -> _) = if draft.multiline {
+        (egui::Align::Min, field_text_edit::show_lines)
+    } else {
+        (egui::Align::Center, field_text_edit::show)
+    };
+    let mut place = egui::Rect::NOTHING;
+    let edited = widgets::field_row_with(
+        ui,
+        align,
+        |ui| {
+            let side = egui::Vec2::splat(ui.spacing().interact_size.y);
+            place = ui.allocate_exact_size(side, egui::Sense::hover()).0;
+        },
+        |ui, room| show(ui, theme, id, &mut runs, room),
+    );
+    // Drawn after the field, so that Tab goes from the prompt to the default
+    // and then to its button.
+    let clicked = ui
+        .put(place, icon)
+        .on_hover_text(t!("Insert a field"))
+        .clicked();
+    if edited.response.changed() {
+        draft.default_value = field_edit::text_of(&runs);
+    }
+    if edited.caret.is_some() {
+        draft.caret = edited.caret;
+    }
+    clicked
 }
 
 fn text_settings(
@@ -278,4 +323,43 @@ fn pick_button(ui: &mut egui::Ui) {
         .on_disabled_hover_text(t!(
             "Picking on the screen from this dialog is not built yet."
         ));
+}
+
+#[cfg(test)]
+mod tests {
+    use loricad_core::block::AttributeFlags;
+
+    use super::*;
+
+    /// The Attribute group laid out in `room` points for some frames: its
+    /// width and the default's box.
+    fn lay_out(room: f32, multiline: bool) -> (f32, egui::Rect) {
+        let ctx = egui::Context::default();
+        let theme = loricad_ui::Theme::default();
+        let mut draft = DefinitionDraft::new(AttributeFlags(0), false, 2.5, TextStyleId::STANDARD);
+        draft.multiline = multiline;
+        let mut width = 0.0;
+        for _ in 0..4 {
+            ctx.run_pass(egui::RawInput::default(), |ctx| {
+                egui::Area::new(egui::Id::unique("group")).show(ctx, |ui| {
+                    ui.set_width(room);
+                    let group = ui.scope(|ui| attribute(ui, &theme, &mut draft));
+                    width = group.response.rect.width();
+                });
+            })
+            .drop_without_applying_deltas();
+        }
+        let id = egui::Id::unique("attdef_default");
+        let field = ctx.read_response(id).map(|r| r.rect);
+        (width, field.expect("the box was drawn"))
+    }
+
+    #[test]
+    fn the_default_leaves_room_for_its_button_and_the_group_keeps_its_width() {
+        for multiline in [false, true] {
+            let (width, field) = lay_out(330.0, multiline);
+            assert!(width <= 330.5, "the group is {width} wide");
+            assert!(field.width() > 150.0, "the box is {field:?}");
+        }
+    }
 }

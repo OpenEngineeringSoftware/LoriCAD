@@ -4,7 +4,8 @@
 //! (Cancel keeps the defaults; a verify attribute is seen there, not asked
 //! again; each row can take a data field from the Field dialog); otherwise
 //! they are asked at the command line in the order the definitions are in,
-//! and a verify attribute is confirmed.
+//! and a verify attribute is confirmed. A default that holds data fields is
+//! evaluated first, whichever way it is used.
 //!
 //! An attribute whose definition numbers itself ("+1") starts from the next
 //! number of its series instead of the default, wherever it is asked (or
@@ -36,6 +37,16 @@ pub(crate) struct Values {
 /// Per tag, whether "+1" is ticked and the value it offers.
 type Numbering = HashMap<String, (bool, Option<String>)>;
 
+/// `block` with the data fields in its attributes' defaults evaluated now: a
+/// date or a file name is that of the insert, not of the definition.
+pub(crate) fn with_fresh_defaults(
+    ed: &Editor,
+    block: &Arc<BlockDef>,
+) -> Result<Arc<BlockDef>, Cancelled> {
+    let (block, context) = (block.clone(), crate::field_cmd::field_context(ed));
+    ed.read(move |doc| block.with_fresh_defaults(doc, &context))
+}
+
 /// The values for a new insert of `block`, placed at `scale` and
 /// `rotation` (which the dialog's preview shows).
 pub(crate) fn ask_values(
@@ -47,6 +58,7 @@ pub(crate) fn ask_values(
     let memory = ed.defaults().attribute.get();
     let asks = memory.prompt_on_insert;
     let numbering = numbering(ed, block)?;
+    let block = &with_fresh_defaults(ed, block)?;
     if asks && memory.dialog_on_insert {
         let mut draft = ValuesDraft::new(block.clone(), scale, rotation);
         draft.number_with(

@@ -157,11 +157,12 @@ impl crate::state::AppState {
 /// turn, its attribute values, and the reference.
 fn place_block(ed: &mut Editor, block: Arc<BlockDef>) -> Result<(), Cancelled> {
     let units = crate::space_unit::block_ratio(ed, &block)?;
+    let sketch = crate::attribute_prompt::with_fresh_defaults(ed, &block)?;
     let mut scale = (1.0, 1.0);
     // Level with the coordinate system's X axis unless turned.
     let mut rotation = ed.read(|doc| doc.ccs().angle)?;
     let at = loop {
-        let (shown, s, r) = (block.clone(), (scale.0 * units, scale.1 * units), rotation);
+        let (shown, s, r) = (sketch.clone(), (scale.0 * units, scale.1 * units), rotation);
         let options = PointOptions::new(key!("Specify insertion point"))
             .keyword("Scale", "S")
             .keyword("Rotate", "R")

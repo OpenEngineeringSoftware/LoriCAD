@@ -4,7 +4,7 @@
 //! dialog); it offers the fields of `field_kinds::KINDS`, as the dialog does,
 //! with their formats.
 
-use loricad_commands::{Answer, Cancelled, Editor, ModifyEntities, Options, Picked};
+use loricad_commands::{Answer, Cancelled, Editor, Options, Picked};
 use loricad_core::block::{update_fields, FieldContext, FieldRun, FieldText};
 use loricad_core::{Entity, EntityId};
 use loricad_ui::key;
@@ -24,7 +24,8 @@ pub(crate) fn field_context(ed: &Editor) -> FieldContext {
 }
 
 /// UPDATEFIELD: evaluate every data field in the attributes of the selected
-/// block references. One undo step.
+/// block references, those of their blocks' constant attributes included.
+/// One undo step.
 pub fn update_field(ed: &mut Editor) -> Result<(), Cancelled> {
     let ids = ed.pickset_or_select(key!("Select objects"))?;
     let context = field_context(ed);
@@ -52,12 +53,11 @@ pub fn update_field(ed: &mut Editor) -> Result<(), Cancelled> {
         )
     };
     ed.say(report.part("fields", fields));
-    let edits = update.edits;
-    if edits.is_empty() {
+    if update.is_empty() {
         return Ok(());
     }
-    ed.transaction("Update fields", move |tx| {
-        tx.perform(ModifyEntities::new("Update fields", edits));
+    ed.transaction(crate::field_refresh::STEP, move |tx| {
+        crate::field_refresh::apply(tx, update);
         Ok(())
     })
 }

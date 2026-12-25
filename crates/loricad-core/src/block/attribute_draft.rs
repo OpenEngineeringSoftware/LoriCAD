@@ -104,8 +104,12 @@ pub struct DefinitionDraft {
     pub multiline: bool,
     pub tag: String,
     pub prompt: String,
-    /// As it reads; a line break is a new line of a multiline attribute.
-    pub default_value: String,
+    /// Text and data fields as they are typed; a line break is a new line
+    /// of a multiline attribute.
+    pub default_value: FieldText,
+    /// Where the caret was in the default, in characters as it reads, for a
+    /// field to go in there; the end when it is not known.
+    pub caret: Option<usize>,
     pub justification: Justification,
     pub style: TextStyleId,
     pub height: f64,
@@ -136,7 +140,8 @@ impl DefinitionDraft {
             multiline: false,
             tag: String::new(),
             prompt: String::new(),
-            default_value: String::new(),
+            default_value: FieldText::default(),
+            caret: None,
             justification: Justification::Left,
             style,
             height,
@@ -146,6 +151,15 @@ impl DefinitionDraft {
             x: 0.0,
             y: 0.0,
         }
+    }
+
+    /// Put the data field `field` (evaluated, so it shows its value) in the
+    /// default, where the caret was.
+    pub fn set_field(&mut self, field: DataField) {
+        let runs = field_edit::runs_of(&self.default_value);
+        let caret = self.caret.take();
+        let at = caret.unwrap_or_else(|| field_edit::shown(&runs).chars().count());
+        self.default_value = field_edit::text_of(&field_edit::with_field(&runs, at, field));
     }
 
     /// The modes, as stored. A constant attribute is never asked for, so it
@@ -190,14 +204,13 @@ impl DefinitionDraft {
         text.rotation = crate::arc::normalize(self.rotation.to_radians());
         text.horizontal = horizontal;
         text.vertical = vertical;
-        let typed = FieldRun::Literal(self.default_value.clone());
         let default_value = if self.multiline {
             text.lines = Some(AttributeLines {
                 width: self.boundary_width,
             });
-            contents_of(&[typed])
+            contents_of(&field_edit::runs_of(&self.default_value))
         } else {
-            FieldText::Literal(self.default_value.clone())
+            self.default_value.clone()
         };
         AttributeDefinition {
             id,
@@ -424,6 +437,31 @@ mod tests {
         assert_eq!(def.flags.0, AttributeFlags::CONSTANT);
         assert_eq!(def.prompt, "", "a constant has no prompt");
         assert!(def.lock_position);
+    }
+
+    #[test]
+    fn a_field_goes_into_the_default_where_the_caret_was() {
+        use crate::block::FieldValue;
+        let field = DataField::new("AcVar", "x", Some(FieldValue::Text("now".into())));
+        let mut d = DefinitionDraft::new(AttributeFlags(0), false, 1.0, TextStyleId::STANDARD);
+        d.tag = "A".into();
+        d.default_value = "on {}\nend".into();
+        d.caret = Some(3);
+        d.set_field(field.clone());
+        assert_eq!(d.default_value.display(), "on now{}\nend");
+        assert_eq!(d.caret, None);
+        d.multiline = true;
+        let def = d.definition(AttributeDefinitionId(1), Point::default());
+        assert!(def.default_value.has_fields());
+        assert_eq!(
+            field_edit::shown(&plain_runs(&def.default_value)),
+            "on now{}\nend",
+            "the text is escaped, the field is not"
+        );
+        // With no caret known, at the end.
+        d.default_value = "on ".into();
+        d.set_field(field);
+        assert_eq!(d.default_value.display(), "on now");
     }
 
     #[test]

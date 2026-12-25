@@ -209,6 +209,7 @@ pub fn ask_placement(
     ratio: Ratio,
 ) -> Result<Option<Placement>, Cancelled> {
     let Ratio { units, level } = ratio;
+    let block = &crate::attribute_prompt::with_fresh_defaults(ed, block)?;
     let Some(mut placement) = ask_point(ed, block, live, level, units)? else {
         return Ok(None);
     };

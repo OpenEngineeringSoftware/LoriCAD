@@ -176,6 +176,7 @@ pub(crate) fn make_block(ed: &Editor, made: Made) -> Result<Option<BlockId>, Can
     }
     let redefining = existing.is_some();
     let label = name.clone();
+    let context = crate::field_cmd::field_context(ed);
     let result = ed.transaction("Block", move |tx| {
         let doc = tx.document();
         let id = existing.unwrap_or(BlockId(doc.next_block_id()));
@@ -213,7 +214,9 @@ pub(crate) fn make_block(ed: &Editor, made: Made) -> Result<Option<BlockId>, Can
         }
         if action == ObjectsAction::Convert {
             let mut insert = Insert::new(record.clone(), base);
-            insert.attributes = record.new_references(|d| d.default_value.clone());
+            insert.attributes = record
+                .with_fresh_defaults(tx.document(), &context)
+                .new_references(|d| d.default_value.clone());
             tx.add(Entity::Insert(Box::new(insert)));
         }
         Ok(Ok((count, id)))

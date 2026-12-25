@@ -12,6 +12,16 @@ use loricad_core::{key, overkill};
 use super::{Cancelled, Editor, Options, Prompt, Reply, Wants};
 use crate::{BlockDialogButton, ValuesButton};
 
+/// What the user did with the Attribute Definition dialog.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AttributeDefinitionAnswer {
+    /// OK: define the attribute.
+    Ok(DefinitionDraft),
+    /// Field: choose a data field for the default; what was typed comes
+    /// back.
+    InsertField(DefinitionDraft),
+}
+
 /// What the user did with the Attribute Editor.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AttributeEditorAnswer {
@@ -37,17 +47,20 @@ pub enum FieldAnswer {
 }
 
 impl Editor {
-    /// Open the Attribute Definition dialog on `draft` and wait for OK.
-    /// Cancel is `Err(Cancelled)`.
+    /// Open the Attribute Definition dialog on `draft` and wait for what the
+    /// user does with it. Cancel is `Err(Cancelled)`.
     pub fn ask_attribute_definition(
         &self,
         draft: DefinitionDraft,
-    ) -> Result<DefinitionDraft, Cancelled> {
+    ) -> Result<AttributeDefinitionAnswer, Cancelled> {
         let options = Options::<()>::new(key!("Attribute Definition"));
         let mut prompt = Prompt::new(Wants::AttributeDefinitionDialog, &options, None);
         prompt.attribute_definition = Some(Box::new(draft));
         match self.ask(prompt)? {
-            Reply::AttributeDefinition(draft) => Ok(*draft),
+            Reply::AttributeDefinition(draft) => Ok(AttributeDefinitionAnswer::Ok(*draft)),
+            Reply::AttributeDefinitionField(draft) => {
+                Ok(AttributeDefinitionAnswer::InsertField(*draft))
+            }
             _ => Err(Cancelled),
         }
     }

@@ -42,6 +42,9 @@ pub enum Reply {
     Overkill(overkill::Settings),
     /// The Attribute Definition dialog, accepted.
     AttributeDefinition(Box<DefinitionDraft>),
+    /// The Attribute Definition dialog, closed to choose a data field for
+    /// the default.
+    AttributeDefinitionField(Box<DefinitionDraft>),
     /// The Attribute Editor: what it holds, and whether it is
     /// closing (OK) or staying open (Apply).
     AttributeEditor(Box<EditorDraft>, bool),

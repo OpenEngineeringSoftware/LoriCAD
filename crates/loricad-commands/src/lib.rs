@@ -66,7 +66,7 @@ pub use changes::Changes;
 pub use context::{Context, Waker, XrefHostDir};
 pub use dim_style_action::SetDimStyle;
 pub use dim_styles_action::SetDimStyles;
-pub use editor::{AttributeEditorAnswer, Editor, FieldAnswer};
+pub use editor::{AttributeDefinitionAnswer, AttributeEditorAnswer, Editor, FieldAnswer};
 pub use history::{History, Provenance, Step, StepInfo};
 pub use layer_action::{AddLayer, ModifyLayers, RemoveLayer, SetCurrentLayer, SetNewObjectStyle};
 pub use layout_action::{SetLayouts, SetModelPlot};

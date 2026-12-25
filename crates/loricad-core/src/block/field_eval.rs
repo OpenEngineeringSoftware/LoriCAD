@@ -9,14 +9,19 @@
 //! (its object is gone, the property does not suit it, the drawing has no file
 //! yet) keeps its last value and says `EvaluationFailed`.
 
+use std::collections::HashSet;
+use std::sync::Arc;
+
 use crate::drawing_properties::DrawingProperties;
 use crate::units::{format_area, format_length};
 use crate::{arc, bulge, Document, Entity, EntityId};
 
+use super::definition_fields::{constant_blocks, tally, with_constants_updated};
 use super::field::{
     DataField, FieldObjectRef, FieldRun, FieldStatus, FieldText, FieldValue, MAX_TEXT_BYTES,
 };
 use super::field_kinds::{apply_case, format_time, FieldTime, DEFAULT_DATE};
+use super::{BlockDef, BlockId};
 
 /// The evaluator of object properties.
 pub const OBJECT_PROPERTY: &str = "AcObjProp";
@@ -276,6 +281,10 @@ impl FieldText {
 /// What an update did.
 #[derive(Debug, Default, PartialEq)]
 pub struct FieldUpdate {
+    /// The new block table, when the field of a constant attribute changed
+    /// (every insert draws it from the block's definition). Set before
+    /// `edits`, which point at its records.
+    pub blocks: Option<Vec<Arc<BlockDef>>>,
     /// The inserts to replace, with their new contents.
     pub edits: Vec<(EntityId, Entity)>,
     /// Fields looked at, and fields whose value or status changed.
@@ -285,12 +294,35 @@ pub struct FieldUpdate {
     pub failed: usize,
 }
 
+impl FieldUpdate {
+    /// Whether it leaves the drawing as it is.
+    pub fn is_empty(&self) -> bool {
+        self.blocks.is_none() && self.edits.is_empty()
+    }
+}
+
 /// The data fields of the objects `ids` that hold any, evaluated: the
-/// attributes of block references, and multiline and single-line text.
-/// Other objects, and
+/// attributes of block references (the constant ones of their blocks
+/// included), and multiline and single-line text. Other objects, and
 /// ones without fields, are passed over.
 pub fn update_fields(doc: &Document, ids: &[EntityId], context: &FieldContext) -> FieldUpdate {
+    let mut blocks = constant_blocks(doc);
+    blocks.retain(|block| {
+        ids.iter()
+            .any(|id| matches!(doc.get(*id), Some(Entity::Insert(i)) if i.block.holds(*block)))
+    });
+    update(doc, ids, &blocks, context)
+}
+
+fn update(
+    doc: &Document,
+    ids: &[EntityId],
+    blocks: &[BlockId],
+    context: &FieldContext,
+) -> FieldUpdate {
     let mut update = FieldUpdate::default();
+    let constants = with_constants_updated(doc, blocks, context, &mut update);
+    let doc = constants.as_ref().map_or(doc, |(doc, _)| doc);
     for id in ids {
         let edited = match doc.get(*id) {
             Some(Entity::Insert(insert)) => update_insert(doc, insert, context, &mut update),
@@ -310,13 +342,26 @@ pub fn update_fields(doc: &Document, ids: &[EntityId], context: &FieldContext) -
             update.edits.push((*id, entity));
         }
     }
+    if let Some((doc, moved)) = &constants {
+        // The inserts of a changed block that no field of their own changed.
+        let edited: HashSet<EntityId> = update.edits.iter().map(|(id, _)| *id).collect();
+        let others = doc
+            .objects()
+            .iter()
+            .filter(|o| moved.contains(&o.id) && !edited.contains(&o.id));
+        update
+            .edits
+            .extend(others.map(|o| (o.id, o.entity.clone())));
+        update.blocks = Some(doc.blocks().to_vec());
+    }
     update
 }
 
-/// Every data field in the drawing, evaluated (see [`update_fields`]).
+/// Every data field in the drawing, evaluated (see [`update_fields`]), and
+/// those of the constant attributes of its blocks, inserted or not.
 pub fn update_all_fields(doc: &Document, context: &FieldContext) -> FieldUpdate {
     let ids: Vec<EntityId> = doc.objects().iter().map(|o| o.id).collect();
-    update_fields(doc, &ids, context)
+    update(doc, &ids, &constant_blocks(doc), context)
 }
 
 /// `insert` with its attributes' fields evaluated, if that changes it.
@@ -336,17 +381,7 @@ fn update_insert(
             continue;
         }
         let value = r.value.evaluated(doc, context);
-        update.found += r.value.fields().count();
-        update.failed += value
-            .fields()
-            .filter(|f| f.status == FieldStatus::EvaluationFailed)
-            .count();
-        update.changed += r
-            .value
-            .fields()
-            .zip(value.fields())
-            .filter(|(before, after)| before != after)
-            .count();
+        tally(&r.value, &value, update);
         if value != r.value {
             r.value = value;
             touched = true;

@@ -63,7 +63,7 @@ mod steps;
 mod sweep_ask;
 mod xref_asks;
 
-pub use dialog_asks::{AttributeEditorAnswer, FieldAnswer};
+pub use dialog_asks::{AttributeDefinitionAnswer, AttributeEditorAnswer, FieldAnswer};
 
 impl Editor {
     pub(crate) fn new(

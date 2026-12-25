@@ -177,7 +177,11 @@ pub fn library_insert(ed: &mut Editor) -> Result<(), Cancelled> {
     let id = chosen.id;
     let found = defaults.library.with(|lib| {
         let (doc, block) = lib.source(id)?;
-        Some((doc.clone(), block, doc.block(block)?.clone()))
+        Some((
+            doc.clone(),
+            block,
+            doc.block(block)?.with_unresolved_fields(),
+        ))
     });
     let Ok(Some((source, root, def))) = found else {
         ed.say(key!("That block is no longer in the library."));
@@ -273,6 +277,7 @@ fn ask_placement(
     block: &Arc<BlockDef>,
     units: f64,
 ) -> Result<(loricad_core::Point, (f64, f64), f64), Cancelled> {
+    let block = &crate::attribute_prompt::with_fresh_defaults(ed, block)?;
     let mut scale = (1.0, 1.0);
     // Level with the coordinate system's X axis unless turned.
     let mut rotation = ed.read(|doc: &Document| doc.ccs().angle)?;

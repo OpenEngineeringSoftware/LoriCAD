@@ -46,19 +46,17 @@ impl AppState {
                 self.folder_for_dialogs(doc.source_path()),
             ),
         };
-        let Some(chosen) = self.picker.save(
-            title,
-            &suggested,
-            directory.as_deref(),
-            if as_dxf {
-                loricad_files::dxf_filter()
-            } else {
-                loricad_files::native_filter()
-            },
-        ) else {
+        // A DXF can stay one or become a drawing of our own: the name's
+        // extension, which follows the kind picked in the dialog, says which.
+        let kinds = [loricad_files::dxf_filter(), loricad_files::native_filter()];
+        let kinds = if as_dxf { &kinds[..] } else { &kinds[1..] };
+        let Some(chosen) =
+            self.picker
+                .save_as_one_of(title, &suggested, directory.as_deref(), kinds)
+        else {
             return false;
         };
-        let path = if as_dxf {
+        let path = if as_dxf && !loricad_files::is_native(&chosen) {
             chosen.with_extension("dxf")
         } else {
             loricad_files::native_path(&chosen)

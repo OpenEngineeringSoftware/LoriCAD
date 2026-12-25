@@ -394,9 +394,9 @@ Rules that follow:
   when the importer reported no warnings and `Loaded::flattened` is 0
   (`file_open.rs`, `keep_dxf_path`), the drawing opens saved and Save writes
   back to the same DXF through the DXF writer, the drawing lock and the atomic
-  replace (`file_save.rs`); Save As offers a DXF name for it, and the writer's
-  notes go to the command history. An import with warnings or flattened heights
-  opens as a new unsaved drawing with no file of its own, so Save asks for an
+  replace (`file_save.rs`); Save As offers a DXF name for it, or an `.lcad`
+  one picked in the dialog's list of kinds, and the writer's notes go to the
+  command history. An import with warnings or flattened heights opens as a new unsaved drawing with no file of its own, so Save asks for an
   `.lcad` name and the source cannot be overwritten with what the import left
   out. The writer still drops what it does not model, so a clean
   import can lose content on Save; there is no first-Save confirmation.

@@ -730,6 +730,39 @@ mod tests {
     }
 
     #[test]
+    fn a_dxf_is_saved_as_another_dxf_or_as_a_drawing_of_our_own() {
+        let dir = Scratch::new("dxfsaveas");
+        write_raised_line(&dir.path("flat.dxf"), "0");
+        let before = std::fs::read(dir.path("flat.dxf")).unwrap();
+        let (mut state, script) = state();
+        state.open_path(&dir.path("flat.dxf"));
+
+        // A name with no extension stays a DXF, the kind offered first.
+        script.will_save_to(Some(dir.path("copy")));
+        assert!(state.save_active_as());
+        assert_eq!(state.docs[0].path, Some(dir.path("copy.dxf")));
+
+        script.will_save_to(Some(dir.path("plan.lcad")));
+        assert!(state.save_active_as());
+        assert_eq!(state.docs[0].path, Some(dir.path("plan.lcad")));
+        let saved = loricad_files::load(&dir.path("plan.lcad")).unwrap();
+        assert!(!saved.imported, "written in our own format");
+        assert_eq!(saved.document.len(), 1);
+        assert_eq!(std::fs::read(dir.path("flat.dxf")).unwrap(), before);
+
+        // From then on it is a drawing like any other.
+        script.will_save_to(None);
+        assert!(!state.save_active_as());
+        let (dxf, native) = (
+            loricad_files::dxf_filter().0,
+            loricad_files::native_filter().0,
+        );
+        let both = format!("{dxf} | {native}");
+        assert_eq!(script.filters(), [both.as_str(), both.as_str(), native]);
+        assert_eq!(script.suggested(), ["flat.dxf", "copy.dxf", "plan.lcad"]);
+    }
+
+    #[test]
     fn a_dxf_with_a_filled_arrowhead_is_saved_back_to_its_own_file() {
         let dir = Scratch::new("dimarrow");
         // As AutoCAD writes it: the arrowhead is a SOLID in the dimension's

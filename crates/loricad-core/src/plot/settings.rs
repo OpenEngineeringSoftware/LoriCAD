@@ -1,5 +1,6 @@
 //! Apply persisted page setup to already-generated sheet-space geometry.
 
+use crate::plot::pens::Pens;
 use crate::plot::{clip_polyline, Painted, PlotError, PlotPath, PlotSheet};
 use crate::plot_plan::{prints_lineweights, PlotValidationError};
 use crate::plot_settings::flags;
@@ -7,8 +8,14 @@ use crate::{
     plot_text::clip_polygon, Bounds, PlotArea, PlotRotation, PlotScale, PlotSettings, Point,
 };
 
-pub(super) fn apply(mut sheet: PlotSheet, settings: &PlotSettings) -> Result<PlotSheet, PlotError> {
-    if identity_layout(settings, &sheet) {
+/// The sheet placed on the paper. `pens` give the lines their widths, which
+/// a plot without lineweights keeps, as in AutoCAD.
+pub(super) fn apply(
+    mut sheet: PlotSheet,
+    settings: &PlotSettings,
+    pens: Option<&Pens>,
+) -> Result<PlotSheet, PlotError> {
+    if pens.is_none() && identity_layout(settings, &sheet) {
         return Ok(sheet);
     }
     // What lies outside the printable area is cut off, as on a printer: the
@@ -57,7 +64,8 @@ pub(super) fn apply(mut sheet: PlotSheet, settings: &PlotSettings) -> Result<Plo
         match item {
             Painted::Path(path) => {
                 let points: Vec<_> = path.points.iter().copied().map(map).collect();
-                let mut width = if exact { path.width } else { 0.0 };
+                let own = if exact { path.width } else { 0.0 };
+                let mut width = pens.and_then(|p| p.width(path.rgb)).unwrap_or(own);
                 if settings.flags & flags::SCALE_LINEWEIGHTS != 0 {
                     // Against 1:1, where an inch of sheet is 25.4 mm of paper.
                     width *= factor / settings.paper_unit_mm();
@@ -280,6 +288,10 @@ fn scale_factor(settings: &PlotSettings, source: &Bounds, printable: &Bounds) ->
 mod tests {
     use super::*;
     use crate::plot::{PlotPath, PlotSheet};
+
+    fn apply(sheet: PlotSheet, settings: &PlotSettings) -> Result<PlotSheet, PlotError> {
+        super::apply(sheet, settings, None)
+    }
 
     fn sheet() -> PlotSheet {
         PlotSheet {

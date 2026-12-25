@@ -87,17 +87,20 @@ pub(in crate::app) fn left_column(
 }
 
 /// Page Setup's right column: the options, the plot style table, and what is
-/// stored but not applied yet.
+/// stored but not applied yet. Returns whether a table is to be added from a
+/// file.
 pub(in crate::app) fn right_column(
     ui: &mut egui::Ui,
     theme: &loricad_ui::Theme,
     draft: &mut PageDraft,
-) {
+    tables: &mut crate::plot_controls::tables::TableList,
+) -> bool {
     options_box(ui, theme, draft, true);
     ui.add_space(6.0);
-    styles::style_box(ui, theme, draft, true);
+    let add = styles::style_box(ui, theme, draft, tables, true);
     ui.add_space(6.0);
     shade_box(ui, theme, draft);
+    add
 }
 
 /// Whether the sheet is a size of its own rather than a named paper.

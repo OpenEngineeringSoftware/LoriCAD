@@ -15,7 +15,7 @@ use loricad_core::Document;
 
 use crate::plot_picture::{prepare, PRINT_PIXELS_PER_MM};
 
-use crate::{write_atomically, FileError};
+use crate::{write_atomically, FileError, PlotFolders};
 
 /// What SVG draws for a hairline, which it has no width for, in millimetres.
 const HAIRLINE_MM: f64 = 0.05;
@@ -39,7 +39,7 @@ pub fn plot_cancellable(
     path: &Path,
     document: &Document,
     space: PlotSpace,
-    folder: Option<&Path>,
+    folders: &PlotFolders,
     cancelled: &AtomicBool,
 ) -> Result<Vec<String>, FileError> {
     let extension = path
@@ -48,14 +48,15 @@ pub fn plot_cancellable(
         .map(str::to_ascii_lowercase);
     // A file is read, not fed through a printer: its page is turned the way
     // the plot is.
-    let mut sheet = plot_page(document, space).map_err(|e| match e {
+    let pens = folders.pens(document, space);
+    let mut sheet = plot_page(document, space, pens.as_ref()).map_err(|e| match e {
         PlotError::NoLayout | PlotError::Invalid(_) => FileError::Invalid(e.to_string()),
         PlotError::TooDetailed
         | PlotError::HatchTooDense
         | PlotError::UnsupportedArea
         | PlotError::ResourceLimit => FileError::Unsupported(e.to_string()),
     })?;
-    crate::plot_picture::check_pictures(&mut sheet, folder);
+    crate::plot_picture::check_pictures(&mut sheet, folders.drawing.as_deref());
     let bytes = match extension.as_deref() {
         Some("pdf") => pdf(&sheet),
         Some("svg") => svg(&sheet).into_bytes(),
@@ -518,7 +519,14 @@ mod tests {
         document.set_model_plot(model);
         let landscape = dir.join("model.pdf");
         let never = AtomicBool::new(false);
-        plot_cancellable(&landscape, &document, PlotSpace::Model, None, &never).unwrap();
+        plot_cancellable(
+            &landscape,
+            &document,
+            PlotSpace::Model,
+            &PlotFolders::default(),
+            &never,
+        )
+        .unwrap();
         let text = String::from_utf8_lossy(&std::fs::read(&landscape).unwrap()).into_owned();
         assert!(text.contains("/MediaBox [0 0 841.89 595.276]"), "{text}");
         std::fs::remove_file(&landscape).unwrap();
@@ -534,7 +542,14 @@ mod tests {
         for name in ["sheet.pdf", "sheet.SVG"] {
             let path = dir.join(name);
             assert_eq!(
-                plot_cancellable(&path, &document, PlotSpace::Layout(id), None, &never).unwrap(),
+                plot_cancellable(
+                    &path,
+                    &document,
+                    PlotSpace::Layout(id),
+                    &PlotFolders::default(),
+                    &never
+                )
+                .unwrap(),
                 Vec::<String>::new()
             );
             assert!(std::fs::metadata(&path).unwrap().len() > 100);
@@ -544,7 +559,7 @@ mod tests {
                 &dir.join("sheet.png"),
                 &document,
                 PlotSpace::Layout(id),
-                None,
+                &PlotFolders::default(),
                 &never
             ),
             Err(FileError::UnknownFormat(_))
@@ -554,7 +569,7 @@ mod tests {
                 &dir.join("x.pdf"),
                 &document,
                 PlotSpace::Layout(loricad_core::LayoutId(99)),
-                None,
+                &PlotFolders::default(),
                 &never
             ),
             Err(FileError::Invalid(_))

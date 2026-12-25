@@ -7,16 +7,20 @@ use rust_i18n::t;
 
 use super::{controls_of, flag_checkbox, has_flag, set_flag, styles};
 use crate::layouts::PageDraft;
+use crate::plot_controls::tables::TableList;
 
-/// The Plot dialog's: the plot style table, then the options.
+/// The Plot dialog's: the plot style table, then the options. Returns whether
+/// a table is to be added from a file.
 pub(in crate::app) fn options_boxes(
     ui: &mut egui::Ui,
     theme: &loricad_ui::Theme,
     draft: &mut PageDraft,
-) {
-    styles::style_box(ui, theme, draft, false);
+    tables: &mut TableList,
+) -> bool {
+    let add = styles::style_box(ui, theme, draft, tables, false);
     ui.add_space(6.0);
     options_box(ui, theme, draft, false);
+    add
 }
 
 /// The plot options in two columns. `full` adds the one that no 2D plot

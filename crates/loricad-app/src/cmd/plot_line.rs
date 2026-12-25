@@ -52,6 +52,8 @@ pub struct Setup {
     pub last_device: String,
     pub dpi: u32,
     pub layouts_in_mm: bool,
+    /// Where the plot style tables are.
+    pub folders: loricad_files::PlotFolders,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -178,7 +180,8 @@ fn set_upside_down(plot: &mut PlotSettings, upside: bool) {
 /// The page setup questions of a detailed -PLOT, applied to `draft`. With
 /// `in_mm` (the setting "Layouts always in mm") a layout's paper unit and
 /// scale are not asked, unless it has its own.
-fn detailed(ed: &Editor, draft: &mut PageDraft, in_mm: bool) -> Result<(), Cancelled> {
+fn detailed(ed: &Editor, draft: &mut PageDraft, setup: &Setup) -> Result<(), Cancelled> {
+    let in_mm = setup.layouts_in_mm;
     loop {
         let landscape = draft.width >= draft.height;
         let current = draft.plot.canonical_media_name.clone();
@@ -234,7 +237,7 @@ fn detailed(ed: &Editor, draft: &mut PageDraft, in_mm: bool) -> Result<(), Cance
     }
     offset(ed, draft)?;
     let plot = &mut draft.plot;
-    ask_styles(ed, plot)?;
+    ask_styles(ed, plot, &setup.folders)?;
     let lineweights = yes_no(
         ed,
         key!("Plot with lineweights?"),
@@ -383,7 +386,7 @@ pub fn plot_prompt(ed: &mut Editor, setup: Setup) -> Result<(), Cancelled> {
     };
     draft.plot.device_name = device.name();
     if detail {
-        detailed(ed, &mut draft, setup.layouts_in_mm)?;
+        detailed(ed, &mut draft, &setup)?;
     }
     draft.plot.paper_width_mm = draft.width;
     draft.plot.paper_height_mm = draft.height;

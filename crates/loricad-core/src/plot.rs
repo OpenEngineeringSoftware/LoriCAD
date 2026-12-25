@@ -6,7 +6,6 @@
 //! `loricad-files` turn it into SVG or PDF.
 
 use crate::plot_hatch;
-use crate::plot_plan::{validate_plot, within_limits};
 use crate::plot_settings::flags;
 use crate::plot_text::{clip_polygon, object_fills};
 use crate::{Bounds, Color, Document, Entity, LayoutId, Point};
@@ -16,20 +15,24 @@ mod error;
 mod model_space;
 mod outlines;
 mod page;
+mod pens;
 mod picture;
 mod settings;
 mod styles;
 mod vector_selection;
 mod viewports;
+mod whole;
 pub use vector_selection::{vector_selection, SVG_PIXEL_MM};
 
 pub use error::PlotError;
 use outlines::dashed_outlines;
 pub use page::{centred_origin, page_as_read, paper_on_sheet, placed, plot_page};
+pub use pens::{PenStyle, PenTable};
 use picture::add_picture;
 pub use picture::PlotPicture;
 pub use styles::{FillRole, StyleTable};
 use viewports::add_viewports;
+pub use whole::{plot_layout, plot_sheet, plot_sheet_with};
 
 /// How far a flattened curve may stray from the true one, in paper millimetres.
 pub(crate) const TOLERANCE_MM: f64 = 0.02;
@@ -116,27 +119,6 @@ impl PlotSheet {
 pub enum PlotSpace {
     Model,
     Layout(LayoutId),
-}
-
-/// The Model tab or a layout, as a sheet made with its own page setup.
-pub fn plot_sheet(document: &Document, space: PlotSpace) -> Result<PlotSheet, PlotError> {
-    match space {
-        PlotSpace::Model => model_space::plot_model(document),
-        PlotSpace::Layout(id) => plot_layout(document, id),
-    }
-}
-
-/// The layout as paths.
-pub fn plot_layout(document: &Document, layout: LayoutId) -> Result<PlotSheet, PlotError> {
-    let layout = document.layout(layout).ok_or(PlotError::NoLayout)?;
-    validate_plot(&layout.plot).map_err(PlotError::Invalid)?;
-    let sheet = settings::apply(layout_sheet(document, layout)?, &layout.plot)?;
-    let sheet = styles::coloured(sheet, &layout.plot);
-    if within_limits(&sheet) {
-        Ok(sheet)
-    } else {
-        Err(PlotError::ResourceLimit)
-    }
 }
 
 /// The layout's objects and viewports on its sheet, before the page setup
@@ -287,7 +269,10 @@ pub(crate) fn add_viewed(
         for (solid, own) in plot_hatch::fill(h, tolerance)?.unwrap_or_default() {
             let contours = clipped(&solid);
             if !contours.is_empty() {
-                sheet.push_fill(contours, own.unwrap_or(rgb));
+                match own {
+                    Some(own) => sheet.push_text_fill(contours, own, FillRole::Shade),
+                    None => sheet.push_fill(contours, rgb),
+                }
             }
         }
     }

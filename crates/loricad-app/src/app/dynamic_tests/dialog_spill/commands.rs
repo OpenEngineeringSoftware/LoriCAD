@@ -71,6 +71,24 @@ fn plot_keeps_to_its_width() {
 }
 
 #[test]
+fn a_long_table_name_and_its_remarks_keep_plot_and_page_setup_to_their_width() {
+    let long = "Charte graphique du bureau, traits fins et gris, version de decembre.ctb";
+    for title in ["Plot", "Page Setup"] {
+        let mut app = app();
+        run_command(&mut app, &title.replace(' ', "").to_uppercase());
+        let dialogs = &mut app.state.command_dialogs;
+        dialogs.plot_tables.problem = Some(loricad_commands::Wording::new(
+            "LoriCAD's folder already has another table called %{name}.",
+            &[("name", long)],
+        ));
+        let plot = dialogs.plot.as_mut().map(|d| &mut d.draft);
+        let draft = plot.or(dialogs.page_setup.as_mut()).unwrap();
+        crate::plot_controls::tables::choose(draft, long);
+        keeps_to_its_width(&mut app, title);
+    }
+}
+
+#[test]
 fn field_keeps_to_its_width() {
     let mut app = app();
     run_command(&mut app, "FIELD");

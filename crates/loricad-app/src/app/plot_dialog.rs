@@ -28,6 +28,7 @@ const PREVIEW_HEIGHT: f32 = 345.0;
 
 enum Action {
     PickWindow,
+    AddTable,
     Apply,
     Plot,
     Cancel,
@@ -84,6 +85,7 @@ impl LoriCADApp {
         };
         let texture = preview_texture(ctx, &dialog);
         let mut zoom = std::mem::take(&mut self.state.command_dialogs.plot_zoom);
+        let mut tables = std::mem::take(&mut self.state.command_dialogs.plot_tables);
         let speed = self.state.settings.zoom_speed as f32 / 100.0;
         let in_mm = self.state.settings.layouts_in_mm;
         let (mut open, mut action) = (true, None);
@@ -110,7 +112,9 @@ impl LoriCADApp {
                                 action = Some(Action::PickWindow);
                             }
                             ui.add_space(6.0);
-                            options_boxes(ui, theme, &mut dialog.draft);
+                            if options_boxes(ui, theme, &mut dialog.draft, &mut tables) {
+                                action = Some(Action::AddTable);
+                            }
                         });
                         ui.add_space(GAP);
                         ui.vertical(|ui| {
@@ -132,7 +136,7 @@ impl LoriCADApp {
                 });
             ui.add_space(6.0);
             if let Some(why) = dialog.error.as_deref().or(controls.reason) {
-                ui.colored_label(theme.colors.accent, loricad_ui::i18n::tr(why));
+                ui.colored_label(ui.visuals().error_fg_color, loricad_ui::i18n::tr(why));
             }
             ui.horizontal(|ui| {
                 ui.checkbox(
@@ -176,9 +180,11 @@ impl LoriCADApp {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
         self.state.command_dialogs.plot_zoom = zoom;
+        self.state.command_dialogs.plot_tables = tables;
         self.state.command_dialogs.plot = Some(dialog);
         match action {
             Some(Action::PickWindow) => self.state.plot_dialog_pick_window(),
+            Some(Action::AddTable) => self.state.add_plot_table(),
             Some(Action::Apply) => self.state.plot_dialog_apply(),
             Some(Action::Plot) => plot_start::clicked(ctx),
             Some(Action::Cancel) => self.state.command_dialogs.plot = None,

@@ -5,6 +5,7 @@
 //! is applied to the finished sheet, so nothing drawn can miss it. Pictures
 //! keep their colours.
 
+use super::pens::Pens;
 use super::PlotSheet;
 use crate::plot_settings::flags;
 use crate::PlotSettings;
@@ -14,6 +15,8 @@ use crate::PlotSettings;
 pub enum FillRole {
     /// Something drawn: text, a hatch, an arrowhead, a wide line.
     Ink,
+    /// One shade of a gradient, which no pen of a table is for.
+    Shade,
     /// The colour behind words (a text's background, a table cell's fill).
     Backdrop,
     /// The paper itself, hiding what is under it (a text's mask in the
@@ -33,8 +36,9 @@ pub enum StyleTable {
     Monochrome,
     /// `grayscale.ctb`: each colour as the grey of its lightness.
     Grayscale,
-    /// A table LoriCAD does not have (an office's own `.ctb`, a `.stb`): the
-    /// drawing's colours, and the name is kept.
+    /// A table that is not built in: an office's own `.ctb`, applied from its
+    /// file (`PenTable`) when there is one, or a `.stb`. Without a file, the
+    /// drawing's colours. The name is kept.
     Unknown,
 }
 
@@ -93,21 +97,31 @@ impl StyleTable {
 }
 
 /// How light a colour looks, as a grey (Rec. 601 weights).
-fn grey([r, g, b]: [u8; 3]) -> u8 {
+pub(super) fn grey([r, g, b]: [u8; 3]) -> u8 {
     let [r, g, b] = [r, g, b].map(u32::from);
     ((299 * r + 587 * g + 114 * b + 500) / 1000) as u8
 }
 
-/// The sheet with the colours the table of its page setup gives.
-pub(super) fn coloured(mut sheet: PlotSheet, settings: &PlotSettings) -> PlotSheet {
+/// The sheet with the colours the table of its page setup gives: the one read
+/// from a file (`pens`), or else the built-in one.
+pub(super) fn coloured(
+    mut sheet: PlotSheet,
+    settings: &PlotSettings,
+    pens: Option<&Pens>,
+) -> PlotSheet {
     let table = StyleTable::in_use(settings);
+    let ink = |rgb| pens.map_or_else(|| table.ink(rgb), |p| p.ink(rgb));
     for path in &mut sheet.paths {
-        path.rgb = table.ink(path.rgb);
+        path.rgb = ink(path.rgb);
     }
     for fill in &mut sheet.fills {
         fill.rgb = match fill.role {
-            FillRole::Ink => table.ink(fill.rgb),
-            FillRole::Backdrop => table.backdrop(fill.rgb),
+            FillRole::Ink => ink(fill.rgb),
+            FillRole::Shade if pens.is_some() => fill.rgb,
+            FillRole::Shade => table.ink(fill.rgb),
+            FillRole::Backdrop => {
+                pens.map_or_else(|| table.backdrop(fill.rgb), |p| p.backdrop(fill.rgb))
+            }
             FillRole::Paper => fill.rgb,
         };
     }

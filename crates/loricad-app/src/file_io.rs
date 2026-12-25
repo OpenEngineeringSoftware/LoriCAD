@@ -343,15 +343,9 @@ impl AppState {
             &[("name", &display_name(path))],
         ));
         let path = path.to_owned();
-        let folder = self.xref_host_dir().map(std::path::PathBuf::from);
+        let folders = self.plot_folders();
         self.submit_cancellable(move |cancelled| Done::Exported {
-            result: loricad_files::plot_cancellable(
-                &path,
-                &copy,
-                space,
-                folder.as_deref(),
-                cancelled,
-            ),
+            result: loricad_files::plot_cancellable(&path, &copy, space, &folders, cancelled),
             path,
             view,
             moved: Vec::new(),

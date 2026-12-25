@@ -83,6 +83,8 @@ pub struct CommandDialogs {
     pub properties: Option<DrawingProperties>,
     /// The Plot dialog (`PLOT`, `PREVIEW`), while it is open.
     pub plot: Option<crate::plot_job::PlotDialog>,
+    /// The plot style tables that dialog and Page Setup offer.
+    pub plot_tables: crate::plot_controls::tables::TableList,
     /// How far its preview is zoomed in, and the sharp picture of the part in view.
     pub plot_zoom: crate::plot_zoom::Zoom,
     /// What finished -PLOT commands asked for.

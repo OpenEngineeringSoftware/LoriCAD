@@ -246,6 +246,7 @@ impl AppState {
             .space()
             .layout()
             .map_or(PlotSpace::Model, PlotSpace::Layout);
+        self.read_plot_tables();
         self.command_dialogs.page_setup = PageDraft::of(self.session().document(), space);
     }
 

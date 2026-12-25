@@ -190,6 +190,7 @@ mod tests {
         "object_styles",
         "overkill_cmd",
         "overkill_line",
+        "plot_controls/tables",
         "plot_job",
         "plot_line",
         "plot_line_scale",

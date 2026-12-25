@@ -20,14 +20,17 @@ pub enum Location {
     Library,
     /// Spelling dictionaries: `<code>.aff` and `<code>.dic` pairs.
     Dictionaries,
+    /// Plot style tables: `.ctb` files.
+    PlotStyles,
 }
 
 impl Location {
-    pub const ALL: [Location; 4] = [
+    pub const ALL: [Location; 5] = [
         Location::Templates,
         Location::Recovery,
         Location::Library,
         Location::Dictionaries,
+        Location::PlotStyles,
     ];
 
     pub fn label(self) -> &'static str {
@@ -36,6 +39,7 @@ impl Location {
             Self::Recovery => key!("Recovery folder"),
             Self::Library => key!("Block library folder"),
             Self::Dictionaries => key!("Dictionary folder"),
+            Self::PlotStyles => key!("Plot style table folder"),
         }
     }
 
@@ -49,6 +53,7 @@ impl Location {
             Self::Dictionaries => {
                 key!("Spelling dictionaries for more languages: a .aff and a .dic file for each, such as fr_FR.aff and fr_FR.dic.")
             }
+            Self::PlotStyles => key!("Your .ctb files, offered in Plot and Page Setup. A table beside the drawing is used first."),
         }
     }
 
@@ -59,6 +64,7 @@ impl Location {
             Self::Recovery => settings.recovery_dir.as_ref(),
             Self::Library => settings.library_dir.as_ref(),
             Self::Dictionaries => settings.dictionaries_dir.as_ref(),
+            Self::PlotStyles => settings.plot_styles_dir.as_ref(),
         }
     }
 
@@ -68,6 +74,7 @@ impl Location {
             Self::Recovery => settings.recovery_dir = folder,
             Self::Library => settings.library_dir = folder,
             Self::Dictionaries => settings.dictionaries_dir = folder,
+            Self::PlotStyles => settings.plot_styles_dir = folder,
         }
     }
 
@@ -78,6 +85,7 @@ impl Location {
             Self::Recovery => app_data().map(|d| d.join("recovery")),
             Self::Library => app_data().map(|d| d.join("library")),
             Self::Dictionaries => app_data().map(|d| d.join("dictionaries")),
+            Self::PlotStyles => app_data().map(|d| d.join("plot-styles")),
         }
     }
 

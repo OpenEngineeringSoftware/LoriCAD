@@ -6,7 +6,7 @@
 //! has no printer to feed: its page is turned a quarter too, so it opens the
 //! way it is read.
 
-use super::{plot_sheet, PlotError, PlotSheet, PlotSpace};
+use super::{plot_sheet_with, PenTable, PlotError, PlotSheet, PlotSpace};
 use crate::plot_plan::validate_plot;
 use crate::{Bounds, Document, LayoutId, PlotRotation, Point};
 
@@ -18,11 +18,16 @@ fn quarter(rotation: PlotRotation) -> bool {
     )
 }
 
-/// The Model tab or a layout as a page to read: [`plot_sheet`], with the page
+/// The Model tab or a layout as a page to read: the sheet of a plot, with the page
 /// turned a quarter clockwise when the plot is turned a quarter on its paper.
 /// A plot turned the other way (landscape upside-down) stays upside-down.
-pub fn plot_page(document: &Document, space: PlotSpace) -> Result<PlotSheet, PlotError> {
-    let sheet = plot_sheet(document, space)?;
+/// `table` is the plot style table read from a file, if its page setup names one.
+pub fn plot_page(
+    document: &Document,
+    space: PlotSpace,
+    table: Option<&PenTable>,
+) -> Result<PlotSheet, PlotError> {
+    let sheet = plot_sheet_with(document, space, table)?;
     let rotation = match space {
         PlotSpace::Model => document.model_plot().rotation,
         PlotSpace::Layout(id) => {
@@ -193,6 +198,7 @@ pub fn placed(document: &Document, space: PlotSpace) -> Result<(Point, f64), Plo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plot::plot_sheet;
     use crate::{Entity, PlotSettings};
 
     /// A horizontal line, left to right, plotted from the Model tab on A4
@@ -217,7 +223,7 @@ mod tests {
     }
 
     fn page(rotation: PlotRotation) -> PlotSheet {
-        plot_page(&drawing(rotation, [0.0; 4]), PlotSpace::Model).unwrap()
+        plot_page(&drawing(rotation, [0.0; 4]), PlotSpace::Model, None).unwrap()
     }
 
     #[test]
@@ -245,12 +251,16 @@ mod tests {
         for rotation in [PlotRotation::Degrees0, PlotRotation::Degrees180] {
             let doc = drawing(rotation, [0.0; 4]);
             assert_eq!(
-                plot_page(&doc, PlotSpace::Model),
+                plot_page(&doc, PlotSpace::Model, None),
                 plot_sheet(&doc, PlotSpace::Model)
             );
         }
         assert_eq!(
-            plot_page(&Document::default(), PlotSpace::Layout(crate::LayoutId(9))),
+            plot_page(
+                &Document::default(),
+                PlotSpace::Layout(crate::LayoutId(9)),
+                None
+            ),
             Err(PlotError::NoLayout)
         );
     }
@@ -269,7 +279,7 @@ mod tests {
             (297.0, 210.0, [2.0, 3.0, 4.0, 1.0])
         );
         let doc = drawing(PlotRotation::CounterClockwise90, margins);
-        let sheet = plot_page(&doc, PlotSpace::Model).unwrap();
+        let sheet = plot_page(&doc, PlotSpace::Model, None).unwrap();
         let points = sheet.paths.iter().flat_map(|p| p.points.iter());
         let near = |v: f64, edge: f64| (v - edge).abs() < 1e-6;
         let (mut touches_left, mut touches_right) = (false, false);

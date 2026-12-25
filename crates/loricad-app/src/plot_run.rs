@@ -21,6 +21,7 @@ impl AppState {
             last_device: self.settings.plot_device.clone(),
             dpi: self.settings.plot_dpi,
             layouts_in_mm: self.settings.layouts_in_mm,
+            folders: self.plot_folders(),
         };
         self.start_command("-PLOT", move |ed| plot_prompt(ed, setup));
     }

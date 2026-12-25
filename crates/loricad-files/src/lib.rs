@@ -5,6 +5,7 @@
 //! [`format_for`] what to use for a path and never names a format itself.
 
 mod block_import;
+mod ctb;
 mod dimension_import;
 mod dimstyle_import;
 mod svg_vectors;
@@ -18,6 +19,7 @@ mod layout_import;
 mod linetype_import;
 mod native;
 mod plot;
+mod plot_folders;
 mod plot_picture;
 mod plot_png;
 mod raster_ops;
@@ -32,12 +34,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use loricad_core::Document;
 
+pub use ctb::{read_ctb, TableError};
 pub use dwg::DwgFormat;
 pub use dxf::block_file::{block_header, export_block, BlockHeader};
 pub use dxf::{dynamic, r12_refusals, DxfFormat, R12Format, R12Refusal};
 pub use error::FileError;
 pub use native::{NativeFormat, CURRENT_VERSION, NATIVE_EXTENSION};
 pub use plot::{pdf, pdf_filter, plot_cancellable, svg, svg_filter};
+pub use plot_folders::{ctb_filter, read_table, table_of, NamedTable, PlotFolders};
 pub use plot_picture::check_pictures;
 pub use plot_png::{png, png_size, rgba_part, PngError};
 pub use raster_ops::apply_pixel_ops;

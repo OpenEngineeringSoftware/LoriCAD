@@ -30,6 +30,8 @@ impl LoriCADApp {
         let error: Option<String> = ctx.data(|d| d.get_temp(error_id));
         let placed = placed_of(ctx, self.state.session().document(), &draft);
         let in_mm = self.state.settings.layouts_in_mm;
+        let tables = &mut self.state.command_dialogs.plot_tables;
+        let mut add_table = false;
         widgets::dialog(
             ctx,
             theme,
@@ -56,7 +58,7 @@ impl LoriCADApp {
                     });
                     ui.vertical(|ui| {
                         ui.set_width(column);
-                        right_column(ui, theme, &mut draft);
+                        add_table = right_column(ui, theme, &mut draft, tables);
                     });
                     ui.vertical(|ui| {
                         ui.set_width(column);
@@ -64,7 +66,7 @@ impl LoriCADApp {
                     });
                 });
                 if let Some(why) = &error {
-                    ui.colored_label(theme.colors.accent, why);
+                    ui.colored_label(ui.visuals().error_fg_color, why);
                 }
                 ui.horizontal(|ui| {
                     if widgets::primary_button(ui, theme, &t!("OK")).clicked() {
@@ -93,6 +95,9 @@ impl LoriCADApp {
                 ctx.data_mut(|d| d.remove_temp::<String>(error_id));
             }
             None => self.state.command_dialogs.page_setup = Some(draft),
+        }
+        if add_table {
+            self.state.add_plot_table();
         }
     }
 }

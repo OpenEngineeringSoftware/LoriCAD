@@ -1,15 +1,18 @@
 //! The plot style table of a page setup: the built-in ones by what they do,
-//! and one from the drawing that LoriCAD does not have by its name.
+//! the files by their names, and one from the drawing that is not found.
 
 use eframe::egui;
 use loricad_core::plot::StyleTable;
 use loricad_core::plot_settings::flags;
+use loricad_files::NamedTable;
 use loricad_ui::i18n::{tr, tr_in};
 use loricad_ui::{key, widgets};
 use rust_i18n::t;
 
-use super::{controls_of, flag_checkbox, has_flag, set_flag};
+use super::{controls_of, flag_checkbox, has_flag};
 use crate::layouts::PageDraft;
+use crate::message_language::shown;
+use crate::plot_controls::tables::{choose, remarks, unusable, TableList};
 
 /// What a built-in table is called in the list; nothing for one that is not.
 fn label(table: StyleTable) -> Option<&'static str> {
@@ -22,61 +25,100 @@ fn label(table: StyleTable) -> Option<&'static str> {
     })
 }
 
-/// Use the table called `name`. Choosing one asks for it to be applied, so
-/// "Use plot styles" comes on with it.
-fn choose(draft: &mut PageDraft, name: &str) {
-    draft.plot.style_sheet = name.to_owned();
-    if !name.is_empty() {
-        set_flag(draft, flags::PLOT_PLOT_STYLES, true);
+/// What the table called `name` is called in the list. An office's own
+/// version of a built-in one may do anything, so it goes by its file name.
+fn shown_name(name: &str, tables: &TableList) -> String {
+    match tables.find(name) {
+        NamedTable::BuiltIn(table) => label(table).map(tr_in).unwrap_or_default().into_owned(),
+        _ => name.to_owned(),
     }
 }
 
-/// What the user should know about the table chosen: that it is not applied,
-/// or that LoriCAD does not have it.
-fn remark(draft: &PageDraft) -> Option<String> {
-    let table = StyleTable::named(&draft.plot.style_sheet);
-    match table {
-        StyleTable::None => None,
-        _ if !has_flag(draft, flags::PLOT_PLOT_STYLES) => {
-            Some(t!("Not applied: \"Use plot styles\" is off.").into_owned())
-        }
-        StyleTable::Unknown => Some(
-            t!("LoriCAD does not have this table: the plot keeps the drawing's colors. Its name stays in the drawing.")
-                .into_owned(),
-        ),
-        _ => None,
+/// What the user should know about the table chosen, and whether it is an
+/// error.
+fn about(draft: &PageDraft, tables: &TableList) -> (Vec<String>, bool) {
+    let name = &draft.plot.style_sheet;
+    let table = tables.find(name);
+    if table == NamedTable::BuiltIn(StyleTable::None) {
+        (Vec::new(), false)
+    } else if !has_flag(draft, flags::PLOT_PLOT_STYLES) {
+        let off = t!("Not applied: \"Use plot styles\" is off.").into_owned();
+        (vec![off], false)
+    } else {
+        let said = remarks(name, &table).iter().map(shown).collect();
+        (said, unusable(&table))
     }
+}
+
+/// The list and the button that adds a file to it. Returns whether the
+/// button was pressed.
+fn table_row(
+    ui: &mut egui::Ui,
+    theme: &loricad_ui::Theme,
+    draft: &mut PageDraft,
+    tables: &mut TableList,
+) -> bool {
+    let current = draft.plot.style_sheet.trim().to_owned();
+    let mut chosen = None;
+    let row = egui::vec2(ui.available_width(), theme.control_height);
+    let from_right = egui::Layout::right_to_left(egui::Align::Center);
+    let add = ui.allocate_ui_with_layout(row, from_right, |ui| {
+        let add = widgets::secondary_button(ui, theme, &t!("Add..."))
+            .on_hover_text(t!(
+                "Copy a .ctb file, such as one from AutoCAD's Plot Styles folder, to LoriCAD's folder and use it."
+            ))
+            .clicked();
+        let (selected, width) = (shown_name(&current, tables), ui.available_width());
+        // A long file name is cut short: it would widen the dialog.
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+        widgets::dropdown(ui, theme, "plot_style_table", &selected, width, |ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            let known = tables.stored_name(&current).is_some() || current.is_empty();
+            if !known {
+                // The drawing's own stays in the list while it is the choice.
+                let _ = ui.selectable_label(true, &selected);
+            }
+            let built_in = [StyleTable::None].into_iter().chain(StyleTable::BUILT_IN);
+            let built_in = built_in.map(|table| -> &str { table.file_name() });
+            for name in built_in.chain(tables.others()) {
+                let picked = current.eq_ignore_ascii_case(name);
+                let text = shown_name(name, tables);
+                if ui.selectable_label(picked, text).clicked() {
+                    chosen = Some(name.to_owned());
+                }
+            }
+        });
+        add
+    });
+    if let Some(name) = chosen {
+        choose(draft, &name);
+        tables.problem = None;
+    }
+    add.inner
 }
 
 /// `full` adds "Display plot styles", which no layout does yet, shown
-/// disabled.
+/// disabled. Returns whether a table is to be added from a file.
 pub(super) fn style_box(
     ui: &mut egui::Ui,
     theme: &loricad_ui::Theme,
     draft: &mut PageDraft,
+    tables: &mut TableList,
     full: bool,
-) {
+) -> bool {
+    let mut add = false;
     widgets::group_box(ui, theme, &t!("Plot style table (pen assignments)"), |ui| {
-        let current = StyleTable::named(&draft.plot.style_sheet);
-        let shown = match label(current) {
-            Some(label) => tr_in(label).into_owned(),
-            None => draft.plot.style_sheet.clone(),
-        };
-        let width = ui.available_width();
-        widgets::dropdown(ui, theme, "plot_style_table", &shown, width, |ui| {
-            if current == StyleTable::Unknown {
-                // The drawing's own stays in the list while it is the choice.
-                let _ = ui.selectable_label(true, &shown);
+        add = table_row(ui, theme, draft, tables);
+        let (lines, error) = about(draft, tables);
+        for line in lines {
+            let mut text = egui::RichText::new(line).small();
+            if error {
+                text = text.color(ui.visuals().error_fg_color);
             }
-            for table in [StyleTable::None].into_iter().chain(StyleTable::BUILT_IN) {
-                let name = label(table).map(tr_in).unwrap_or_default();
-                if ui.selectable_label(table == current, name).clicked() {
-                    choose(draft, table.file_name());
-                }
-            }
-        });
-        if let Some(remark) = remark(draft) {
-            ui.small(remark);
+            ui.label(text);
+        }
+        if let Some(problem) = &tables.problem {
+            ui.colored_label(ui.visuals().error_fg_color, shown(problem));
         }
         if full {
             let shows = controls_of(draft).can_display_styles;
@@ -94,11 +136,13 @@ pub(super) fn style_box(
             )));
         }
     });
+    add
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::page_setup_dialog::boxes::set_flag;
     use loricad_core::{LayoutId, PlotSettings};
 
     fn draft(table: &str, on: bool) -> PageDraft {
@@ -131,10 +175,18 @@ mod tests {
 
     #[test]
     fn a_table_that_does_nothing_says_why() {
-        assert_eq!(remark(&draft("", false)), None);
-        assert_eq!(remark(&draft("monochrome.ctb", true)), None);
-        let off = remark(&draft("monochrome.ctb", false)).unwrap();
-        let unknown = remark(&draft("bureau.ctb", true)).unwrap();
-        assert!(off != unknown && remark(&draft("bureau.ctb", false)) == Some(off));
+        let none = TableList::default();
+        let about = |table, on| about(&draft(table, on), &none);
+        assert_eq!(about("", false), (Vec::new(), false));
+        assert_eq!(about("monochrome.ctb", true), (Vec::new(), false));
+        let off = about("monochrome.ctb", false);
+        let missing = about("bureau.ctb", true);
+        let by_name = about("bureau.stb", true);
+        assert!([&off, &missing, &by_name]
+            .iter()
+            .all(|said| said.0.len() == 1));
+        assert_eq!([off.1, missing.1, by_name.1], [false, true, true]);
+        assert!(off != missing && missing != by_name);
+        assert_eq!(about("bureau.ctb", false), off);
     }
 }

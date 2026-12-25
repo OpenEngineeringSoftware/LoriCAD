@@ -15,7 +15,7 @@ use loricad_api::view::{
     RenderArgs, RenderFormat, RenderResult, FIDELITY, FIDELITY_PNG, WIDTH_DEFAULT, WIDTH_MIN,
 };
 use loricad_api::{ApiError, ErrorCode, WireId};
-use loricad_core::plot::{plot_layout, PlotError, PlotSheet};
+use loricad_core::plot::{plot_sheet_with, PlotError, PlotSheet, PlotSpace};
 use loricad_core::plot_model::plot_region;
 use loricad_core::{Bounds, EntityId, LayoutId, Point};
 
@@ -199,6 +199,11 @@ pub fn render(
         )));
     }
     let document = doc.session.document();
+    let folder = doc.path.as_deref().and_then(std::path::Path::parent);
+    let folders = loricad_files::PlotFolders {
+        drawing: folder.map(std::path::Path::to_owned),
+        styles: crate::locations::Location::PlotStyles.resolve(&state.settings),
+    };
     let (sheet, region) = match &args.space {
         Some(SpaceFilter::Paper { layout_id }) => {
             if args.entity_ids.is_some() || args.bounds.is_some() {
@@ -211,7 +216,10 @@ pub fn render(
                 ApiError::new(ErrorCode::InvalidReference, "No such layout.")
                     .detail("layout_id", layout_id)
             })?;
-            (plot_layout(document, id).map_err(plot_error)?, None)
+            let space = PlotSpace::Layout(id);
+            let pens = folders.pens(document, space);
+            let sheet = plot_sheet_with(document, space, pens.as_ref());
+            (sheet.map_err(plot_error)?, None)
         }
         None | Some(SpaceFilter::Model) => {
             let only = args
@@ -236,7 +244,6 @@ pub fn render(
         }
     };
     let mut sheet = sheet;
-    let folder = doc.path.as_deref().and_then(std::path::Path::parent);
     loricad_files::check_pictures(&mut sheet, folder);
     let count = vertices(&sheet);
     if count > VECTOR_VERTICES_MAX {

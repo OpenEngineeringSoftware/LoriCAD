@@ -2,6 +2,8 @@
 //! from the draft alone so every widget agrees. A control that is off keeps
 //! its value: the draft is never changed by being disabled.
 
+pub mod tables;
+
 use loricad_core::plot_plan::validate_plot;
 use loricad_core::{plot_settings::flags, PlotArea, PlotScale, PlotSettings, StandardScale};
 use loricad_ui::key;

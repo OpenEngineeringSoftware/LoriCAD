@@ -7,9 +7,10 @@ use std::io::Cursor;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
-use loricad_core::plot::{plot_page, plot_sheet, PlotSpace};
+use loricad_core::plot::{plot_page, plot_sheet_with, PlotSpace};
 use loricad_core::plot_plan::validate_plot;
 use loricad_core::Document;
+use loricad_files::PlotFolders;
 
 use crate::layouts::PageDraft;
 use crate::plot_state::PlotFormat;
@@ -112,8 +113,8 @@ pub struct PlotDialog {
     /// Bumped whenever the preview picture changes, so the window knows to
     /// upload it again.
     pub preview_serial: u64,
-    /// The drawing's folder, to find its pictures by a relative path.
-    pub folder: Option<std::path::PathBuf>,
+    /// Where the plot finds the drawing's pictures and its plot style table.
+    pub folders: PlotFolders,
 }
 
 /// One step of keeping the preview up to date: take a finished picture, and
@@ -146,11 +147,11 @@ fn keep_preview_current(dialog: &mut PlotDialog, document: &Document, now: Insta
     if dialog.drawing.is_none() && settled {
         let (send, receive) = channel();
         let (document, draft) = (document.clone(), dialog.draft.clone());
-        let folder = dialog.folder.clone();
+        let folders = dialog.folders.clone();
         let spawned = std::thread::Builder::new()
             .name("loricad-plot-preview".into())
             .spawn(move || {
-                let result = render_preview(&document, &draft, folder.as_deref());
+                let result = render_preview(&document, &draft, &folders);
                 let _ = send.send((draft, result));
             });
         if spawned.is_ok() {
@@ -193,13 +194,14 @@ pub fn document_with_draft(document: &Document, draft: &PageDraft) -> Result<Doc
 pub fn render_preview(
     document: &Document,
     draft: &PageDraft,
-    folder: Option<&std::path::Path>,
+    folders: &PlotFolders,
 ) -> Result<PlotPreview, String> {
     let copy = document_with_draft(document, draft)?;
     // The page the way it is read, even when the paper goes through a printer
     // the other way.
-    let mut sheet = plot_page(&copy, draft.space).map_err(|e| e.to_string())?;
-    loricad_files::check_pictures(&mut sheet, folder);
+    let pens = folders.pens(&copy, draft.space);
+    let mut sheet = plot_page(&copy, draft.space, pens.as_ref()).map_err(|e| e.to_string())?;
+    loricad_files::check_pictures(&mut sheet, folders.drawing.as_deref());
     let (width, height) = loricad_files::png_size(&sheet, PREVIEW_WIDTH);
     if height > PREVIEW_MAX_HEIGHT {
         return Err(key!("The sheet is too tall to preview.").to_owned());
@@ -248,6 +250,7 @@ impl AppState {
         }
         let (target, remembered) =
             initial_device(&draft.plot.device_name, &self.settings.plot_device);
+        self.read_plot_tables();
         let backend = self.command_dialogs.print.0.clone();
         let (send, answer) = channel();
         let asked = std::thread::Builder::new()
@@ -276,7 +279,7 @@ impl AppState {
             seen: None,
             error: None,
             preview_serial: 0,
-            folder: self.xref_host_dir().map(std::path::PathBuf::from),
+            folders: self.plot_folders(),
         });
         if preview {
             self.plot_dialog_preview();
@@ -289,11 +292,7 @@ impl AppState {
         let Some(mut dialog) = self.command_dialogs.plot.take() else {
             return;
         };
-        match render_preview(
-            self.session().document(),
-            &dialog.draft,
-            dialog.folder.as_deref(),
-        ) {
+        match render_preview(self.session().document(), &dialog.draft, &dialog.folders) {
             Ok(preview) => {
                 dialog.preview = Some(preview);
                 dialog.previewed = Some(dialog.draft.clone());
@@ -412,7 +411,7 @@ impl AppState {
             return false;
         };
         let space = draft.space;
-        let folder = self.xref_host_dir().map(std::path::PathBuf::from);
+        let folders = self.plot_folders();
         let backend = self.command_dialogs.print.0.clone();
         let name = printer.0.clone();
         self.set_message(Wording::new(
@@ -420,10 +419,10 @@ impl AppState {
             &[("name", &name)],
         ));
         self.submit_cancellable(move |cancel| {
-            let result = plot_sheet(&copy, space)
+            let result = plot_sheet_with(&copy, space, folders.pens(&copy, space).as_ref())
                 .map_err(|e| PrintError::Plot(e.to_string()))
                 .and_then(|mut sheet| {
-                    loricad_files::check_pictures(&mut sheet, folder.as_deref());
+                    loricad_files::check_pictures(&mut sheet, folders.drawing.as_deref());
                     let job = PrintJob {
                         printer,
                         copies,

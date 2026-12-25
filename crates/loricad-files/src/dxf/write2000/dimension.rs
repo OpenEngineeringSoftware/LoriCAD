@@ -61,14 +61,7 @@ pub(super) fn block_pieces(object: &Object) -> Vec<Object> {
         .dimension_picture()
         .unwrap_or_default()
         .iter()
-        .map(|piece| {
-            Object::new(
-                loricad_core::EntityId(0),
-                piece.clone(),
-                attrs.clone(),
-                None,
-            )
-        })
+        .map(|piece| Object::new(super::blocks::NO_OBJECT, piece.clone(), attrs.clone(), None))
         .collect()
 }
 

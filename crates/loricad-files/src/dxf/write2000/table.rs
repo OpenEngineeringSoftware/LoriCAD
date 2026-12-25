@@ -23,6 +23,7 @@ use loricad_core::{
     table_style_key, Attr, Color, Document, Entity, EntityId, Object, Point, Table,
 };
 
+use super::blocks::NO_OBJECT;
 use super::text::escaped;
 use super::{hex, Ids};
 use crate::dxf::write::{finite, Out};
@@ -56,7 +57,7 @@ pub(super) fn block_pieces(object: &Object, table: &Table) -> Vec<Object> {
         rotation: 0.0,
         ..table.clone()
     };
-    let own = |entity: Entity| Object::new(EntityId(0), entity, object.attrs.clone(), None);
+    let own = |entity: Entity| Object::new(NO_OBJECT, entity, object.attrs.clone(), None);
     let mut pieces = Vec::new();
     // As AutoCAD draws them: each filled cell as a solid hatch, then the
     // lines, each border with its own colour and lineweight.

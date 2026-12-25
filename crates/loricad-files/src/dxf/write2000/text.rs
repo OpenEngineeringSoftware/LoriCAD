@@ -3,7 +3,7 @@
 use loricad_core::block::{TextHorizontal, TextVertical};
 use loricad_core::mtext::{BackgroundFill, LineSpacingStyle, MTextBackground, MTextFlow};
 use loricad_core::{
-    Color, Document, FontDescriptor, MText, SingleLineText, TextAlignmentMode, TextStyle,
+    Color, Document, FontDescriptor, MText, Point, SingleLineText, TextAlignmentMode, TextStyle,
     TextStyleId,
 };
 
@@ -68,7 +68,13 @@ pub(super) fn mtext(
             MTextFlow::ByStyle => 5,
         },
     );
-    let contents: Vec<char> = escaped(&text.flattened_contents()).chars().collect();
+    let contents = text.flattened_contents();
+    // Escapes are for the older file only, and there a chunk counts them.
+    let contents: Vec<char> = if version > Version::R2000 {
+        contents.chars().collect()
+    } else {
+        escaped(&contents).chars().collect()
+    };
     let mut chunks = contents.chunks(CHUNK).map(|c| c.iter().collect::<String>());
     let last = chunks.next_back().unwrap_or_default();
     for chunk in chunks {
@@ -152,6 +158,31 @@ fn extended_background(out: &mut Out, back: &MTextBackground, extra: i32) -> Res
     Ok(())
 }
 
+/// Where the baseline of a single-line text starts: group 10. AutoCAD works
+/// it out again from group 11 when it opens a DXF, but not for a DWG another
+/// program made from that DXF, so it has to be the real one.
+pub(super) fn first_point(document: &Document, text: &SingleLineText) -> Point {
+    let p = &text.placement;
+    if text.alignment.is_some()
+        || (p.horizontal == TextHorizontal::Left && p.vertical == TextVertical::Baseline)
+    {
+        return p.position;
+    }
+    let stock;
+    let style = match document.text_style(p.style) {
+        Some(style) => style,
+        None => {
+            stock = TextStyle::standard();
+            &stock
+        }
+    };
+    let projection = text.projection();
+    let layout = projection.layout(style);
+    layout.lines.first().map_or(p.position, |line| {
+        projection.world_point(&layout, 0.0, line.baseline)
+    })
+}
+
 /// The `AcDbText` part of a single-line text whose common entity part is
 /// already written.
 pub(super) fn single_line(
@@ -161,25 +192,7 @@ pub(super) fn single_line(
 ) -> Result<(), FileError> {
     let p = &text.placement;
     out.pair(100, "AcDbText");
-    let first = if text.alignment.is_none()
-        && (p.horizontal != TextHorizontal::Left || p.vertical != TextVertical::Baseline)
-    {
-        let stock;
-        let style = match document.text_style(p.style) {
-            Some(style) => style,
-            None => {
-                stock = TextStyle::standard();
-                &stock
-            }
-        };
-        let projection = text.projection();
-        let layout = projection.layout(style);
-        layout.lines.first().map_or(p.position, |line| {
-            projection.world_point(&layout, 0.0, line.baseline)
-        })
-    } else {
-        p.position
-    };
+    let first = first_point(document, text);
     out.point3(10, finite(first.x)?, finite(first.y)?, 0.0);
     out.pair(40, finite(p.height)?);
     // A field is written as what it shows, as for multiline text.

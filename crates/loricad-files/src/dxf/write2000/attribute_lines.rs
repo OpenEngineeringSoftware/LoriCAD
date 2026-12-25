@@ -8,7 +8,6 @@
 use loricad_core::block::AttributeText;
 use loricad_core::{Document, Entity};
 
-use super::text::escaped;
 use crate::dxf::write::{dxf_name, finite, Out};
 use crate::FileError;
 
@@ -40,7 +39,7 @@ pub(super) fn embedded(
     out.pair(71, i32::from(shape.attachment.code()));
     // Flow by style, as AutoCAD writes it.
     out.pair(72, 5);
-    let chars: Vec<char> = escaped(contents).chars().collect();
+    let chars: Vec<char> = contents.chars().collect();
     let mut chunks = chars.chunks(CHUNK).map(|c| c.iter().collect::<String>());
     let last = chunks.next_back().unwrap_or_default();
     for chunk in chunks {

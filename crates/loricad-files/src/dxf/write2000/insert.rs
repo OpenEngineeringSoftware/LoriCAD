@@ -4,19 +4,20 @@
 //!
 //! An `ATTRIB` is written where it is drawn (the insert's transform applied
 //! to the block's coordinates), unmirrored, in the normal plane. For text
-//! that is justified, AutoCAD recomputes the first point from the second
-//! when it opens the file, so both carry the one point. A multiline one
-//! carries its value in an embedded text (`attribute_lines`).
+//! that is justified, the first point is where its baseline starts and the
+//! second the point it is justified at. A multiline one carries its value in an
+//! embedded text (`attribute_lines`).
 
 use loricad_core::arc;
 use loricad_core::block::{
     shown_contents, AttributeDefinition, AttributeFlags, AttributeText, FieldText, TextHorizontal,
     TextVertical,
 };
-use loricad_core::{Document, EntityId, Insert, Object};
+use loricad_core::{Document, EntityId, Insert, Object, SingleLineText};
 
 use super::attribute_lines::embedded;
 use super::entities::entity_head;
+use super::text::first_point;
 use super::{Handles, Ids};
 use crate::dxf::write::{dxf_name, finite, Out};
 use crate::FileError;
@@ -47,7 +48,14 @@ fn text_part(
 ) -> Result<(), FileError> {
     let (x, y) = (finite(t.position.x)?, finite(t.position.y)?);
     out.pair(100, "AcDbText");
-    out.point3(10, x, y, 0.0);
+    let first = if t.lines.is_some() {
+        t.position
+    } else {
+        let mut line = SingleLineText::new(t.position, t.height, value, t.style);
+        line.placement = t.clone();
+        first_point(document, &line)
+    };
+    out.point3(10, finite(first.x)?, finite(first.y)?, 0.0);
     out.pair(40, finite(t.height)?);
     out.pair(1, value);
     if t.rotation != 0.0 {
@@ -198,4 +206,50 @@ pub(super) fn insert(
     }
     entity_head(out, h, ids, document, head, "SEQEND", handle, paper);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use loricad_core::{Point, TextStyleId};
+
+    use super::*;
+
+    /// Groups 10, 20, 11 and 21 of an attribute's text part.
+    fn points(t: &AttributeText, value: &str) -> [f64; 4] {
+        let mut out = Out::new();
+        text_part(&mut out, &Document::default(), t, value).unwrap();
+        let lines: Vec<&str> = out.text.split("\r\n").collect();
+        [10, 20, 11, 21].map(|code: i32| {
+            let pairs = &mut lines.as_chunks::<2>().0.iter();
+            let found = pairs.find(|[c, _]| c.trim().parse() == Ok(code));
+            found.unwrap()[1].trim().parse().unwrap()
+        })
+    }
+
+    #[test]
+    fn a_justified_attribute_has_the_start_of_its_baseline() {
+        let mut t = AttributeText::new(Point::new(50.0, 9.0), 7.0, TextStyleId::STANDARD);
+        t.horizontal = TextHorizontal::Center;
+        t.vertical = TextVertical::Middle;
+        let [x, y, ax, ay] = points(&t, "123456");
+        assert_eq!([ax, ay], [50.0, 9.0]);
+        assert!((y - 5.5).abs() < 1e-6, "half its height down: {y}");
+        assert!(x < 40.0, "half its width to the left: {x}");
+
+        t.horizontal = TextHorizontal::Right;
+        let [right, ..] = points(&t, "123456");
+        assert!((right - 50.0 - 2.0 * (x - 50.0)).abs() < 1e-6, "{right}");
+
+        t.rotation = std::f64::consts::FRAC_PI_2;
+        let [x, y, ..] = points(&t, "123456");
+        assert!((x - 53.5).abs() < 1e-6 && y < 0.0, "turned: {x}, {y}");
+    }
+
+    #[test]
+    fn an_empty_justified_attribute_is_written() {
+        let mut t = AttributeText::new(Point::new(1.0, 2.0), 2.5, TextStyleId::STANDARD);
+        t.horizontal = TextHorizontal::Center;
+        let [x, y, ..] = points(&t, "");
+        assert!((x - 1.0).abs() < 2.5 && (y - 2.0).abs() < 1e-6, "{x}, {y}");
+    }
 }

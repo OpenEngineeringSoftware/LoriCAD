@@ -28,6 +28,7 @@ mod autocad;
 mod autocad_record;
 mod external;
 mod images;
+pub(crate) use images::pictures_to_back;
 mod keys;
 mod origin;
 pub use keys::shortcut;

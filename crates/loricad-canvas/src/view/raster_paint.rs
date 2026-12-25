@@ -8,11 +8,11 @@ use std::sync::Arc;
 
 use egui::{Color32, Mesh, Pos2, Rect, Shape};
 use loricad_core::{
-    Document, Entity, ImageEntity, LayerId, LayoutId, RasterImageDefId, NEUTRAL_LEVEL,
+    BlockId, Document, Entity, ImageEntity, LayerId, LayoutId, RasterImageDefId, NEUTRAL_LEVEL,
 };
 
 use super::*;
-use crate::picture_mesh::PictureMesh;
+use crate::picture_mesh::{PictureId, PictureMesh};
 
 /// What the app has for a picture's definition.
 #[derive(Clone, Debug, PartialEq)]
@@ -78,7 +78,12 @@ pub(super) struct Pictures {
     /// The definitions drawn since the app last asked.
     used: std::cell::RefCell<HashSet<ImageKey>>,
     meshes: std::cell::RefCell<crate::picture_mesh::PictureMeshes>,
+    /// The blocks that draw a picture, and the state of the drawing they were
+    /// found in.
+    blocks: std::cell::RefCell<BlocksKept>,
 }
+
+type BlocksKept = Option<((u64, u64), Arc<HashSet<BlockId>>)>;
 
 impl View {
     /// The pictures the app has ready, for this frame.
@@ -134,28 +139,73 @@ impl View {
             return;
         }
         let visible = self.camera.visible_world(rect);
+        let blocks = self.blocks_with_pictures(document);
         for object in document.visible_in_rect(space, frozen, visible) {
-            let Entity::Image(image) = &object.entity else {
-                continue;
-            };
-            if !image.show || self.hidden == Some(object.id) {
+            if self.hidden == Some(object.id) || over_lines.contains(&object.id) != over {
                 continue;
             }
-            if over_lines.contains(&object.id) != over {
-                continue;
-            }
-            let key = ImageKey::of(image);
-            self.pictures.used.borrow_mut().insert(key);
-            match self.slot_for(key) {
-                Some(ImageSlot::Ready(texture)) => {
-                    let mut meshes = self.pictures.meshes.borrow_mut();
-                    if let Some(mesh) = meshes.get(object.id, image) {
-                        painter.add(Shape::mesh(self.textured(*texture, image, mesh, rect)));
+            match &object.entity {
+                Entity::Image(image) => {
+                    self.paint_picture(painter, rect, (object.id, None), image);
+                }
+                // A block's pictures are behind the lines, at the place of
+                // the reference among the other pictures.
+                Entity::Insert(insert) if blocks.contains(&insert.block.id) => {
+                    let pieces = {
+                        let mut kept = self.insert_pieces.borrow_mut();
+                        kept.of(self.document_token, document, object)
+                    };
+                    for (index, piece) in pieces.iter().flat_map(|p| p.iter()).enumerate() {
+                        let Entity::Image(image) = &piece.entity else {
+                            continue;
+                        };
+                        if !frozen.contains(&piece.attrs.layer)
+                            && image.bounds().intersects(&visible)
+                        {
+                            self.paint_picture(painter, rect, (object.id, Some(index)), image);
+                        }
                     }
                 }
-                Some(ImageSlot::Failed(why)) => self.say_failed(painter, rect, image, why),
-                Some(ImageSlot::Loading) | None => {}
+                _ => {}
             }
+        }
+    }
+
+    /// The blocks that draw a picture, found once for each state of the
+    /// drawing.
+    fn blocks_with_pictures(&self, document: &Document) -> Arc<HashSet<BlockId>> {
+        let mut kept = self.pictures.blocks.borrow_mut();
+        if let (Some(token), Some((of, blocks))) = (self.document_token, kept.as_ref()) {
+            if token == *of {
+                return blocks.clone();
+            }
+        }
+        let found = Arc::new(document.blocks_with_pictures());
+        *kept = self.document_token.map(|token| (token, found.clone()));
+        found
+    }
+
+    fn paint_picture(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        id: PictureId,
+        image: &ImageEntity,
+    ) {
+        if !image.show {
+            return;
+        }
+        let key = ImageKey::of(image);
+        self.pictures.used.borrow_mut().insert(key);
+        match self.slot_for(key) {
+            Some(ImageSlot::Ready(texture)) => {
+                let mut meshes = self.pictures.meshes.borrow_mut();
+                if let Some(mesh) = meshes.get(id, image) {
+                    painter.add(Shape::mesh(self.textured(*texture, image, mesh, rect)));
+                }
+            }
+            Some(ImageSlot::Failed(why)) => self.say_failed(painter, rect, image, why),
+            Some(ImageSlot::Loading) | None => {}
         }
     }
 
@@ -220,3 +270,7 @@ impl View {
             );
     }
 }
+
+#[cfg(test)]
+#[path = "raster_paint_tests.rs"]
+mod tests;

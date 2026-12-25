@@ -224,6 +224,8 @@ impl<'a> Binder<'a> {
                 Entity::Hatch(_) => Some("hatch"),
                 Entity::Xline { .. } => Some("construction line"),
                 Entity::Ray { .. } => Some("ray"),
+                // Its file is known to the source drawing only.
+                Entity::Image(_) => Some("raster image"),
                 _ => None,
             };
             if let Some(what) = what {

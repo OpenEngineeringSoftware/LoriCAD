@@ -77,10 +77,11 @@ pub fn wblock(ed: &mut Editor, folder: Option<PathBuf>) -> Result<(), Cancelled>
     let (file, warnings) = match BlockFile::from_block(&source, block, &[]) {
         Ok(made) => made,
         Err(why) => {
-            ed.say(Wording::new(
+            let said = Wording::new(
                 key!("Block \"%{name}\" cannot be written: %{why}"),
-                &[("name", &name), ("why", &why.to_string())],
-            ));
+                &[("name", &name)],
+            );
+            ed.say(said.part("why", crate::why_language::wording(&why.to_string())));
             return Ok(());
         }
     };

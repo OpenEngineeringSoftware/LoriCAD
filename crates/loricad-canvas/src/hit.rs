@@ -46,8 +46,12 @@ pub fn distance_to_object(object: &Object, p: Point) -> f64 {
 /// by what it draws, not by its whole snapshot.
 fn distance_to_drawn(document: Option<&Document>, object: &Object, p: Point) -> f64 {
     if let Some(pieces) = document.and_then(|document| document.insert_pieces(object)) {
+        // A hidden picture frame has nothing to click on, in a block either.
+        let frames = document
+            .is_some_and(|document| document.raster_settings().frame != ImageFrameMode::Hidden);
         let d = pieces
             .iter()
+            .filter(|piece| frames || !matches!(piece.entity, Entity::Image(_)))
             .map(|piece| distance_to_entity(&piece.entity, p))
             .fold(f64::INFINITY, f64::min);
         if d.is_finite() {

@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use loricad_canvas::View;
 use loricad_commands::{
     AddLayer, Cancelled, Editor, ModifyEntities, ModifyLayers, Session, SetBlocks,
+    SetRasterDefinitions,
 };
 use loricad_core::block::{Affine, BlockEditSave};
 use loricad_core::{BlockId, Document, Entity, EntityId};
@@ -278,6 +279,9 @@ impl AppState {
             }
             if !save.changed_layers.is_empty() {
                 tx.perform(ModifyLayers::new("Layers", save.changed_layers));
+            }
+            if let Some((defs, next)) = save.rasters {
+                tx.perform(SetRasterDefinitions::new(defs, next));
             }
             tx.perform(SetBlocks::new("Block", save.blocks));
             if !save.objects.is_empty() {

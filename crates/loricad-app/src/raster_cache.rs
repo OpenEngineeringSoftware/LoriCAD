@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 use loricad_canvas::{ImageKey, ImageSlot, ImageSlots};
-use loricad_core::{Document, Entity, RasterImageDef, RasterImageDefId};
+use loricad_core::{Document, RasterImageDef, RasterImageDefId};
 
 use crate::state::Doc;
 
@@ -211,17 +211,13 @@ impl RasterCache {
             .collect();
         let mut keys: HashSet<ImageKey> = HashSet::new();
         let mut ops = HashMap::new();
-        for object in document.objects() {
-            if let Entity::Image(image) = &object.entity {
-                if loaded.contains(&image.def) {
-                    keys.insert(ImageKey::plain(image.def));
-                    let key = ImageKey::of(image);
-                    keys.insert(key);
-                    if !image.ops.is_empty() {
-                        ops.entry(key)
-                            .or_insert_with(|| Arc::new(image.ops.clone()));
-                    }
-                }
+        for image in document.images().filter(|i| loaded.contains(&i.def)) {
+            keys.insert(ImageKey::plain(image.def));
+            let key = ImageKey::of(image);
+            keys.insert(key);
+            if !image.ops.is_empty() {
+                ops.entry(key)
+                    .or_insert_with(|| Arc::new(image.ops.clone()));
             }
         }
         let mut keys: Vec<ImageKey> = keys.into_iter().collect();

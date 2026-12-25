@@ -359,8 +359,10 @@ fn uneven(entity: &Entity, map: &Affine) -> Vec<Entity> {
             .flat_map(|p| uneven(p, map))
             .collect(),
         Entity::Hatch(h) => hatch_piece(h, map),
-        // An image cannot be placed in a block (the table refuses it).
-        Entity::Image(_) => Vec::new(),
+        // Its two pixel steps say any map exactly, an uneven one too.
+        Entity::Image(i) => (map.image(i).into_iter())
+            .map(|i| Entity::Image(Box::new(i)))
+            .collect(),
     }
 }
 

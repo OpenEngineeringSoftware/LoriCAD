@@ -203,6 +203,94 @@ fn every_handle_an_image_uses_names_an_object_of_the_file() {
     assert_eq!(kinds.into_iter().collect::<Vec<_>>(), expected);
 }
 
+/// A drawing with the block "Title", a clipped logo placed twice, and the
+/// same picture on its own.
+fn title_block() -> Document {
+    let mut doc = Document::default();
+    let def = definition(&mut doc, "logo", "logo.png");
+    add(&mut doc, image(def));
+    let mut logo = image(def);
+    logo.clip = rectangle(false);
+    logo.clipping = true;
+    doc.push_block(std::sync::Arc::new(loricad_core::BlockDef {
+        unit: Default::default(),
+        id: loricad_core::BlockId(1),
+        name: "Title".to_owned(),
+        base: Point::new(0.0, 0.0),
+        description: String::new(),
+        entities: vec![loricad_core::BlockEntity::new(
+            loricad_core::BlockObjectId(0),
+            Entity::Image(Box::new(logo)),
+            loricad_core::Attributes::on_layer(loricad_core::LayerId::DEFAULT),
+        )],
+        dynamic: None,
+    }));
+    for x in [0.0, 50.0] {
+        let block = doc.blocks()[0].clone();
+        let placed = loricad_core::Insert::new(block, Point::new(x, 0.0));
+        doc.add(Entity::Insert(Box::new(placed)));
+    }
+    doc
+}
+
+#[test]
+fn an_image_in_a_block_comes_back_in_it() {
+    let doc = title_block();
+    let loaded = DxfFormat.read(text_of(&doc).as_bytes()).unwrap();
+    let back = loaded.document;
+    assert_eq!(back.validate(), Ok(()));
+    assert_eq!(back.raster_defs().len(), 1);
+    let kinds: Vec<_> = (back.objects().iter())
+        .map(|o| (o.entity.kind(), o.layout.is_some()))
+        .collect();
+    use loricad_core::EntityKind::{Image, Insert, Viewport};
+    // The reader gives every file a sheet with its viewport.
+    let wanted = [
+        (Image, false),
+        (Insert, false),
+        (Insert, false),
+        (Viewport, true),
+    ];
+    assert_eq!(kinds, wanted);
+    let held = |doc: &Document| match &doc.blocks()[0].entities[0].entity {
+        Entity::Image(image) => (**image).clone(),
+        other => panic!("not an image: {other:?}"),
+    };
+    let (was, now) = (held(&doc), held(&back));
+    assert_eq!((now.insertion, now.u, now.v), (was.insertion, was.u, was.v));
+    assert_eq!((now.clip, now.clipping), (was.clip, true));
+    assert_eq!(back.raster_uses(now.def), 2);
+}
+
+#[test]
+fn an_image_in_a_block_has_its_own_handles_and_belongs_to_the_block() {
+    let text = text_of(&title_block());
+    let records = records(&text);
+    let named = |kind: &str| -> Vec<Vec<(i32, String)>> {
+        let found = records.iter().filter(|(name, _)| name == kind);
+        found.map(|(_, groups)| groups.clone()).collect()
+    };
+    let group = |groups: &[(i32, String)], code: i32| {
+        let found = groups.iter().find(|(c, _)| *c == code);
+        found.map(|(_, value)| value.clone()).unwrap()
+    };
+    let images = named("IMAGE");
+    let reactors = named("IMAGEDEF_REACTOR");
+    assert_eq!((images.len(), reactors.len()), (2, 2));
+    for image in &images {
+        let mine = group(image, 360);
+        let reactor = reactors.iter().find(|r| group(r, 5) == mine).unwrap();
+        assert_eq!(group(reactor, 330), group(image, 5));
+    }
+    assert_ne!(group(&images[0], 5), group(&images[1], 5));
+    let title = named("BLOCK_RECORD")
+        .into_iter()
+        .find(|r| group(r, 2) == "Title")
+        .unwrap();
+    let owned = images.iter().filter(|i| group(i, 330) == group(&title, 5));
+    assert_eq!(owned.count(), 1);
+}
+
 #[test]
 fn a_grouped_image_on_a_sheet_stays_on_it_and_in_its_group() {
     let mut doc = Document::default();

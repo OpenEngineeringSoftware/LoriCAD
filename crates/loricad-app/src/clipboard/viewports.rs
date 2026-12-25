@@ -1,6 +1,5 @@
 //! What of a copy can be pasted where. Only a sheet takes layout viewports,
-//! as separate objects (`loricad-core/src/document/transplant/viewports.rs`),
-//! and a block takes no picture.
+//! as separate objects (`loricad-core/src/document/transplant/viewports.rs`).
 
 use loricad_ui::key;
 
@@ -26,12 +25,6 @@ impl Clipboard {
         if let Some(drawing) = self.drawing.without_viewports() {
             self.drawing = drawing;
             left_out.push(why);
-        }
-        if how == Paste::Block {
-            if let Some(drawing) = self.without_images() {
-                self.drawing = drawing;
-                left_out.push(key!("Images not pasted: a block cannot hold them."));
-            }
         }
         (self, left_out)
     }

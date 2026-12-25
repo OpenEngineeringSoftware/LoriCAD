@@ -114,14 +114,41 @@ fn in_another_drawing_the_path_is_written_for_its_folder() {
 }
 
 #[test]
-fn pasted_as_a_block_the_picture_is_left_out() {
+fn pasted_as_a_block_the_picture_goes_into_it_and_explodes_behind_the_lines() {
     let (_dir, mut state) = drawing();
     copy_all(&mut state);
     state.paste_clipboard(Paste::Block);
     state.settle_command();
     state.answer_point(Point::new(100.0, 0.0));
     state.settle_command();
-    assert_eq!(pictures(&state), 1);
-    assert_eq!(document(&state).blocks()[0].entities.len(), 1);
+    assert_eq!((pictures(&state), paths(&state).len()), (2, 1));
+    assert_eq!(document(&state).blocks()[0].entities.len(), 2);
     assert_eq!(document(&state).validate(), Ok(()));
+
+    let reference = document(&state).objects().last().unwrap().id;
+    state.click_select(Some(reference), false);
+    state.start_command("Explode", crate::explode::explode_objects);
+    state.settle_command();
+    assert_eq!((pictures(&state), document(&state).len()), (3, 4));
+    assert!(document(&state).pictures_over_lines(None).is_empty());
+    let first = &document(&state).objects()[0];
+    assert!(matches!(first.entity, Entity::Image(_)), "behind the line");
+}
+
+#[test]
+fn a_block_with_a_picture_takes_it_to_another_drawing() {
+    let (dir, mut state) = drawing();
+    copy_all(&mut state);
+    state.paste_clipboard(Paste::Block);
+    state.settle_command();
+    state.answer_point(Point::new(100.0, 0.0));
+    state.settle_command();
+    let reference = document(&state).objects().last().unwrap().id;
+    assert!(state.copy_to_clipboard(&[reference], None));
+    let mut other = AppState::new();
+    other.docs[0].path = Some(dir.path().join("sent").join("b.lcad"));
+    other.paste_clipboard(Paste::Original);
+    assert_eq!(paths(&other), ["../images/logo.png"]);
+    assert_eq!((pictures(&other), document(&other).len()), (1, 1));
+    assert_eq!(document(&other).validate(), Ok(()));
 }

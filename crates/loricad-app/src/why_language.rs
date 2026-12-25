@@ -47,6 +47,12 @@ const TEMPLATES: &[&str] = &[
     key!("has two rows with the same values"),
 ];
 
+/// Why a block cannot go in the library or in a file
+/// (`loricad_content::lcblock::HOLDS_IMAGE`, which a test compares), here so
+/// that it is translated.
+#[cfg(test)]
+const HOLDS_IMAGE: &str = key!("A block with an image can only be used inside its drawing for now: it cannot go in the library or in a file of its own.");
+
 /// A piece of a template: text to find, or a field to read.
 enum Piece<'a> {
     Text(&'a str),
@@ -121,7 +127,12 @@ pub fn wording(why: &str) -> Wording {
 mod tests {
     use std::borrow::Cow;
 
-    use super::{wording, TEMPLATES};
+    use super::{wording, HOLDS_IMAGE, TEMPLATES};
+
+    #[test]
+    fn the_refusal_of_a_block_with_an_image_is_the_one_translated() {
+        assert_eq!(HOLDS_IMAGE, loricad_content::lcblock::HOLDS_IMAGE);
+    }
 
     fn french(why: &str) -> String {
         wording(why).shown(&|text| Cow::Owned(rust_i18n::t!(text, locale = "fr").into_owned()))

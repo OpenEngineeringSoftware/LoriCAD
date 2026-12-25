@@ -41,6 +41,11 @@ pub(crate) fn piece_key(id: EntityId, index: usize) -> u64 {
         .wrapping_add(index as u64 + 1)
 }
 
+/// Whether the pictures' frames show (`IMAGEFRAME`).
+pub(super) fn shows_frames(document: &Document) -> bool {
+    document.raster_settings().frame != loricad_core::ImageFrameMode::Hidden
+}
+
 impl View {
     /// Paint the pieces of a block reference that is neither selected nor
     /// hovered (those are drawn whole in the highlight colour). Pieces on
@@ -59,10 +64,12 @@ impl View {
     ) {
         let visible = self.visible_in(rect);
         let named = |i: &usize| only.is_none_or(|o| o.binary_search(i).is_ok());
+        let frames = shows_frames(document);
         for (index, piece) in pieces
             .iter()
             .enumerate()
             .filter(|(i, p)| named(i) && !frozen.contains(&p.attrs.layer))
+            .filter(|(_, p)| frames || !matches!(p.entity, Entity::Image(_)))
         {
             let point = matches!(piece.entity, Entity::Point { .. });
             let key = piece_key(id, index);

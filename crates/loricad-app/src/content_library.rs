@@ -226,7 +226,7 @@ pub fn error_text(error: &LibraryError) -> String {
         LibraryError::InUse(parents) => {
             t!("It is part of %{names}.", names = parents.join(", ")).into_owned()
         }
-        other => other.to_string(),
+        other => loricad_ui::i18n::tr(&other.to_string()).into_owned(),
     }
 }
 

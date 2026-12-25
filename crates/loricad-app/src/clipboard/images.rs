@@ -31,15 +31,6 @@ impl Clipboard {
             .move_reference_paths(&|path| carried.path(path));
         self
     }
-
-    /// This copy without its pictures, or `None` when it has none.
-    pub(super) fn without_images(&self) -> Option<Document> {
-        let rest: Vec<EntityId> = (self.drawing.objects().iter())
-            .filter(|o| !matches!(o.entity, Entity::Image(_)))
-            .map(|o| o.id)
-            .collect();
-        (rest.len() < self.drawing.len()).then(|| self.drawing.extract(&rest))
-    }
 }
 
 /// Do `paste`, then put its pictures behind the lines, where IMAGEATTACH puts
@@ -47,7 +38,13 @@ impl Clipboard {
 pub(super) fn paste_in(tx: &mut Transaction, paste: PasteDrawing) {
     let before = tx.document().len();
     tx.perform(paste);
-    let pictures: Vec<EntityId> = (tx.document().objects().iter().skip(before))
+    pictures_to_back(tx, before);
+}
+
+/// Put the pictures among the last objects, from place `first`, behind the
+/// lines.
+pub(crate) fn pictures_to_back(tx: &mut Transaction, first: usize) {
+    let pictures: Vec<EntityId> = (tx.document().objects().iter().skip(first))
         .filter(|o| matches!(o.entity, Entity::Image(_)))
         .map(|o| o.id)
         .collect();

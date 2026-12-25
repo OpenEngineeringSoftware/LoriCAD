@@ -255,6 +255,6 @@ fn a_picture_is_left_out_of_the_block_and_said_so() {
     assert_eq!(file.definition().expect("the block").entities.len(), 1);
     assert_eq!(
         warnings,
-        ["Skipped 1 image: a block cannot hold a raster image."]
+        ["Skipped 1 image: a block from a file comes without its images for now."]
     );
 }

@@ -1,9 +1,10 @@
 //! The image-definition table and the drawing's raster display settings.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::{after, Document};
-use crate::{Entity, RasterImageDef, RasterImageDefId, RasterSettings};
+use crate::block::{BlockDef, BlockId};
+use crate::{Entity, ImageEntity, RasterImageDef, RasterImageDefId, RasterSettings};
 
 impl Document {
     /// Image definitions in table order.
@@ -96,33 +97,94 @@ impl Document {
         &self.raster_features
     }
 
-    /// How many image entities name this definition. It scans the objects; a
+    /// The blocks that are the drawing's own, whose pictures name its
+    /// definitions; an external reference's name none.
+    fn blocks_with_own_images(&self) -> impl Iterator<Item = &std::sync::Arc<BlockDef>> {
+        self.blocks().iter().filter(|b| !self.is_xref_block(b.id))
+    }
+
+    /// Every picture of the drawing: its objects, then those its block
+    /// definitions hold, each once however often the block is placed.
+    pub fn images(&self) -> impl Iterator<Item = &ImageEntity> {
+        let loose = self.objects().iter().map(|o| &o.entity);
+        let held = self
+            .blocks_with_own_images()
+            .flat_map(|b| b.entities.iter().map(|e| &e.entity));
+        loose.chain(held).filter_map(|entity| match entity {
+            Entity::Image(image) => Some(&**image),
+            _ => None,
+        })
+    }
+
+    /// How many pictures name this definition. It scans the drawing; a
     /// manager listing many definitions should call [`Document::raster_use_counts`]
     /// once instead of this in a per-row loop.
     pub fn raster_uses(&self, id: RasterImageDefId) -> usize {
-        self.objects()
-            .iter()
-            .filter(|o| matches!(&o.entity, Entity::Image(i) if i.def == id))
-            .count()
+        self.images().filter(|i| i.def == id).count()
     }
 
-    /// One scan of the objects for every definition, for the Image Manager and
+    /// One scan of the pictures for every definition, for the Image Manager and
     /// `-IMAGE ?`.
     pub fn raster_use_counts(&self) -> HashMap<RasterImageDefId, usize> {
         let mut counts = HashMap::new();
-        for object in self.objects() {
-            if let Entity::Image(image) = &object.entity {
-                *counts.entry(image.def).or_insert(0) += 1;
-            }
+        for image in self.images() {
+            *counts.entry(image.def).or_insert(0) += 1;
         }
         counts
     }
 
-    /// Whether any image entity names this definition.
+    /// Whether any picture names this definition.
     pub fn raster_in_use(&self, id: RasterImageDefId) -> bool {
-        self.objects()
-            .iter()
-            .any(|o| matches!(&o.entity, Entity::Image(i) if i.def == id))
+        self.images().any(|i| i.def == id)
+    }
+
+    /// The blocks that hold a picture of this definition themselves, by name.
+    pub fn blocks_showing(&self, id: RasterImageDefId) -> Vec<&BlockDef> {
+        let shows = |b: &&BlockDef| {
+            (b.entities.iter()).any(|e| matches!(&e.entity, Entity::Image(i) if i.def == id))
+        };
+        self.blocks_with_own_images()
+            .map(|b| &**b)
+            .filter(shows)
+            .collect()
+    }
+
+    /// The blocks whose references draw a picture, from the block itself or
+    /// from one it nests.
+    pub fn blocks_with_pictures(&self) -> HashSet<BlockId> {
+        let mut found: HashSet<BlockId> = HashSet::new();
+        // Each pass takes one more level of nesting.
+        loop {
+            let more: Vec<BlockId> = self
+                .blocks_with_own_images()
+                .filter(|b| !found.contains(&b.id))
+                .filter(|b| {
+                    b.entities.iter().any(|e| match &e.entity {
+                        Entity::Image(_) => true,
+                        Entity::Insert(i) => found.contains(&i.block.id),
+                        _ => false,
+                    })
+                })
+                .map(|b| b.id)
+                .collect();
+            if more.is_empty() {
+                return found;
+            }
+            found.extend(more);
+        }
+    }
+
+    /// Why `image` cannot be one of this drawing's pictures, or `None`.
+    pub(crate) fn image_problem(&self, image: &ImageEntity) -> Option<String> {
+        let Some(def) = self.raster_def(image.def) else {
+            return Some("its definition is not in the drawing".to_owned());
+        };
+        if let Err(why) = image.validate() {
+            return Some(why.to_string());
+        }
+        // A definition that knows its size says what the picture is.
+        (def.size_px != (0, 0) && def.size_px != image.size_px)
+            .then(|| "its size differs from its definition's".to_owned())
     }
 }
 

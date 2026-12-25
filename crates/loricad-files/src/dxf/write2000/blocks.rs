@@ -57,11 +57,12 @@ pub(super) fn write_definition(
         (i32::from(def.name.starts_with("*D")), false),
         "",
         |out, h| {
-            // Nothing is looked up under this id.
-            let none = EntityId(u64::MAX);
             for child in &def.entities {
+                // Nothing but an image is looked up under its id.
+                let id = ids.images.in_block(def.id, child);
+                let id = id.unwrap_or(EntityId(u64::MAX));
                 for entity in pieces(&child.entity) {
-                    let object = Object::new(none, entity, child.attrs.clone(), None);
+                    let object = Object::new(id, entity, child.attrs.clone(), None);
                     write_object(out, h, ids, document, &object, record, false)?;
                 }
             }

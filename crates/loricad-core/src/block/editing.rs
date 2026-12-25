@@ -10,10 +10,11 @@
 //! Everything is worked out on a copy first, so a save that cannot be made
 //! (a block that would hold itself) changes nothing.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::block::{Affine, BlockDef, BlockEntity, BlockId, BlockObjectId};
-use crate::{Document, Entity, EntityId, Layer, LayerId, Point};
+use crate::{Document, Entity, EntityId, Layer, LayerId, Point, RasterImageDef, RasterImageDefId};
 
 /// What saving the Block Editor changes in the drawing, ready to be
 /// recorded as actions.
@@ -21,6 +22,9 @@ use crate::{Document, Entity, EntityId, Layer, LayerId, Point};
 pub struct BlockEditSave {
     pub new_layers: Vec<Layer>,
     pub changed_layers: Vec<Layer>,
+    /// The whole image definition table and its id counter, when a picture
+    /// attached or changed in the editor changes it.
+    pub rasters: Option<(Vec<RasterImageDef>, u64)>,
     /// The whole block table after the save.
     pub blocks: Vec<Arc<BlockDef>>,
     /// Inserts that now point at new records.
@@ -140,6 +144,9 @@ impl Document {
                 Some(_) => {}
             }
         }
+        let renumbered = take_pictures(&mut work, editor);
+        let rasters = (work.raster_defs() != self.raster_defs())
+            .then(|| (work.raster_defs().to_vec(), work.next_raster_def_id()));
         // Blocks made or redefined in the editor, then the edited block.
         let mut defs: Vec<BlockDef> = editor
             .blocks()
@@ -193,7 +200,12 @@ impl Document {
         // A copied definition arrives with its original's id.
         edited.renumber_duplicate_attributes(|| work.allocate_attribute_definition_id());
         defs.push(edited);
-        for def in defs {
+        for mut def in defs {
+            for child in &mut def.entities {
+                if let Entity::Image(image) = &mut child.entity {
+                    image.def = *renumbered.get(&image.def).unwrap_or(&image.def);
+                }
+            }
             let change = work.redefined_blocks(def)?;
             work.set_blocks(change.blocks);
             for (object, entity) in change.objects {
@@ -221,6 +233,7 @@ impl Document {
         Ok(BlockEditSave {
             new_layers,
             changed_layers,
+            rasters,
             blocks: work.blocks().to_vec(),
             objects,
             states_changed,
@@ -228,6 +241,50 @@ impl Document {
             notes,
         })
     }
+}
+
+/// Puts in `work` the image definitions the editor's pictures need and the
+/// drawing lacks, and those changed there (unloaded, or given another path).
+/// Returns the ids that could not be kept, because the drawing has given them
+/// to another picture since the editor opened, with their new ones.
+fn take_pictures(
+    work: &mut Document,
+    editor: &Document,
+) -> HashMap<RasterImageDefId, RasterImageDefId> {
+    let mut renumbered = HashMap::new();
+    let used = editor.raster_use_counts();
+    for def in editor.raster_defs() {
+        let known = work.raster_def(def.id).cloned();
+        if known.as_ref() == Some(def) {
+            continue;
+        }
+        if known.as_ref().is_some_and(|known| known.name == def.name) {
+            let mut defs = work.raster_defs().to_vec();
+            for d in defs.iter_mut().filter(|d| d.id == def.id) {
+                d.clone_from(def);
+            }
+            work.replace_raster_defs(defs, work.next_raster_def_id());
+            continue;
+        }
+        if !used.contains_key(&def.id) {
+            continue;
+        }
+        let same = (work.raster_defs().iter())
+            .find(|d| d.path == def.path && d.size_px == def.size_px)
+            .map(|d| d.id);
+        let id = same.unwrap_or_else(|| {
+            let mut new = def.clone();
+            if known.is_some() {
+                new.id = work.allocate_raster_def_id();
+            }
+            new.name = work.unique_raster_name(&def.name);
+            let id = new.id;
+            work.push_raster_def(new);
+            id
+        });
+        renumbered.insert(def.id, id);
+    }
+    renumbered
 }
 
 /// The objects of `editor`'s model space as the block's own. For an edit in

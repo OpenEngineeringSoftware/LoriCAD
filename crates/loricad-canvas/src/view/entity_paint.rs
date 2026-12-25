@@ -165,10 +165,8 @@ impl View {
         }
         // A picture's frame is its only line: hidden (`IMAGEFRAME` 0) it
         // shows again only while the picture is selected.
-        if matches!(entity, Entity::Image(_))
-            && document.raster_settings().frame == loricad_core::ImageFrameMode::Hidden
-            && !selection.contains(id)
-        {
+        let frames = selection.contains(id) || super::insert_paint::shows_frames(document);
+        if matches!(entity, Entity::Image(_)) && !frames {
             return;
         }
         let line = match document.color_of(object) {
@@ -260,6 +258,7 @@ impl View {
                 .iter()
                 .enumerate()
                 .filter(|(_, p)| !frozen.contains(&p.attrs.layer))
+                .filter(|(_, p)| frames || !matches!(p.entity, Entity::Image(_)))
             {
                 let key = super::insert_paint::piece_key(*id, index);
                 if let Some(strength) = self.coverage_of(&piece.entity, &visible, key) {

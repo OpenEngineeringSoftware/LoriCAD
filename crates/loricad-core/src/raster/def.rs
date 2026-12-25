@@ -6,6 +6,13 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RasterImageDefId(pub u64);
 
+impl RasterImageDefId {
+    /// Names no definition of any drawing (a table's ids stay below its
+    /// counter): what an external reference's pictures have in the drawing
+    /// that shows it, where their own drawing's ids would mean other files.
+    pub const ELSEWHERE: RasterImageDefId = RasterImageDefId(u64::MAX);
+}
+
 /// The units a definition's resolution was given in (DXF group 281). An
 /// unknown value is preserved as [`RasterResolutionUnits::Other`] so a DXF
 /// round-trip never invents a unit.

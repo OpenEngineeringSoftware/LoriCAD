@@ -82,12 +82,8 @@ impl Importer {
         self.document.set_raster_settings(settings);
     }
 
-    /// An `IMAGE`. A block cannot hold one, so one inside a block is skipped.
+    /// An `IMAGE`, of the drawing or of the block being read.
     pub(super) fn image(&mut self, record: &Record) {
-        if self.reading_block() {
-            self.skip("IMAGE (in a block)");
-            return;
-        }
         match self.image_of(record) {
             Some(image) => {
                 self.flattened += usize::from(Self::lifted(record, &[30, 31, 32]));

@@ -1895,7 +1895,6 @@
 "Cut to the clipboard": "Coupé dans le presse-papiers"
 "The clipboard is empty": "Le presse-papiers est vide"
 "Viewports not pasted: only a layout's sheet can hold them.": "Fenêtres non collées : seule la feuille d'une présentation peut en contenir."
-"Images not pasted: a block cannot hold them.": "Images non collées : un bloc ne peut pas en contenir."
 "Viewports not pasted: a block cannot hold them.": "Fenêtres non collées : un bloc ne peut pas en contenir."
 "Select objects first.": "Sélectionnez d'abord des objets."
 "That command takes no second point.": "Cette commande ne prend pas de deuxième point."
@@ -2485,7 +2484,7 @@
 
 # Raster images
 "Raster image": "Image raster"
-"A block cannot hold a raster image.": "Un bloc ne peut pas contenir d'image raster."
+"A block with an image can only be used inside its drawing for now: it cannot go in the library or in a file of its own.": "Pour l'instant, un bloc avec une image ne peut servir que dans son dessin : il ne peut aller ni dans la bibliothèque, ni dans un fichier à part."
 "A block cannot hold an external reference. Leave it out of the selection.": "Un bloc ne peut pas contenir de référence externe. Retirez-la de la sélection."
 "Block \"%{name}\" holds an external reference: it cannot be taken out of this drawing.": "Le bloc « %{name} » contient une référence externe : il ne peut pas être sorti de ce dessin."
 
@@ -2587,6 +2586,7 @@
 "Loading": "Chargement"
 "Not found": "Introuvable"
 "That picture is no longer in the drawing.": "Cette image n'est plus dans le dessin."
+"This picture cannot be detached, because a block holds it: %{blocks}. Remove it there in the Block Editor first.": "Cette image ne peut pas être détachée, car un bloc la contient : %{blocks}. Retirez-la d'abord dans l'éditeur de bloc."
 "The new file is %{new} pixels; this picture is %{old}.": "Le nouveau fichier fait %{new} pixels ; cette image fait %{old}."
 "$IMAGE": "IMAGE"
 

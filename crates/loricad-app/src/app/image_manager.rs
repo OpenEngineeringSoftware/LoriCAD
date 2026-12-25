@@ -152,10 +152,19 @@ impl LoriCADApp {
         match (choice, id) {
             (Some(Choice::Reload), Some(id)) => self.state.image_reload(id),
             (Some(Choice::Unload), Some(id)) => self.state.image_set_loaded(id, false),
-            (Some(Choice::Detach), Some(id)) => {
-                self.state.image_detach(id);
-                manager.selected = None;
-            }
+            (Some(Choice::Detach), Some(id)) => match self.state.image_detach(id) {
+                Ok(()) => {
+                    manager.selected = None;
+                    manager.problem = None;
+                }
+                Err(held) => {
+                    let why = t!(
+                        "This picture cannot be detached, because a block holds it: %{blocks}. Remove it there in the Block Editor first.",
+                        blocks = held.0.join(", ")
+                    );
+                    manager.problem = Some(why.into_owned());
+                }
+            },
             (Some(Choice::Path), Some(_)) => {
                 manager.path = selected.map(|l| l.path.clone());
                 manager.problem = None;

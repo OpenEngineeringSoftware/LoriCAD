@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use loricad_core::block::{BlockDef, FieldObjectRef, FieldText};
 use loricad_core::mleader::MLeaderContent;
-use loricad_core::{Attr, Attributes, BlockId, Entity, Insert, LayerId, LinetypeId, TextStyleId};
+use loricad_core::{
+    Attr, Attributes, BlockId, Entity, Insert, LayerId, LinetypeId, RasterImageDefId, TextStyleId,
+};
 
 pub(super) struct Remap<'a> {
     pub layers: &'a HashMap<LayerId, LayerId>,
@@ -135,6 +137,12 @@ impl Remap<'_> {
                 }
                 h.associative = false;
                 Entity::Hatch(Box::new(h))
+            }
+            // Its definition is in the source; the same id here is another file.
+            Entity::Image(i) => {
+                let mut i = (**i).clone();
+                i.def = RasterImageDefId::ELSEWHERE;
+                Entity::Image(Box::new(i))
             }
             other => other.clone(),
         })

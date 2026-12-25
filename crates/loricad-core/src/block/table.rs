@@ -92,16 +92,6 @@ impl Document {
         {
             return Err(key!("A block cannot hold a construction line or a ray."));
         }
-        // A raster image is an external reference of its own kind, not part
-        // of a block definition.
-        if !is_xref
-            && def
-                .entities
-                .iter()
-                .any(|e| matches!(e.entity, Entity::Image(_)))
-        {
-            return Err(key!("A block cannot hold a raster image."));
-        }
         let loops = def.entities.iter().any(|e| match &e.entity {
             Entity::Insert(i) => self
                 .block(i.block.id)
@@ -262,8 +252,10 @@ impl Document {
                         ..
                     } => crate::polyline::check(points, bulges, widths).is_ok(),
                     Entity::Hatch(h) => h.validate().is_ok(),
-                    // Xref content can hold objects with no finite extent or an external file.
-                    Entity::Xline { .. } | Entity::Ray { .. } | Entity::Image(_) => xref.is_some(),
+                    // An xref's pictures name no definition of this drawing.
+                    Entity::Image(i) => xref.is_some() || self.image_problem(i).is_none(),
+                    // Xref content can hold objects with no finite extent.
+                    Entity::Xline { .. } | Entity::Ray { .. } => xref.is_some(),
                     _ => true,
                 };
                 if !layer_ok || !shape_ok {

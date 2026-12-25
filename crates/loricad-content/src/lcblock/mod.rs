@@ -42,6 +42,10 @@ pub const MAX_BYTES: usize = 32 * 1024 * 1024;
 const MAX_DEPTH: usize = 32;
 const MAX_VALUES: usize = 4_000_000;
 
+/// What [`LcblockError::HoldsImage`] says; the app translates it.
+pub const HOLDS_IMAGE: &str =
+    "A block with an image can only be used inside its drawing for now: it cannot go in the library or in a file of its own.";
+
 /// Why a file is not a readable `.lcblock`, or a block cannot be one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LcblockError {
@@ -60,6 +64,9 @@ pub enum LcblockError {
     NotOneBlock(usize),
     /// The block is not in the drawing it is taken from.
     NoSuchBlock,
+    /// The block, or one it nests, holds an image: a block file and the
+    /// library stand alone, and the image's file is somewhere else.
+    HoldsImage,
     /// Taking the block from its drawing failed.
     Refused(String),
     Io(String),
@@ -80,6 +87,7 @@ impl std::fmt::Display for LcblockError {
             LcblockError::NotOneBlock(0) => write!(f, "holds no block"),
             LcblockError::NotOneBlock(n) => write!(f, "holds {n} blocks, not one"),
             LcblockError::NoSuchBlock => write!(f, "There is no such block."),
+            LcblockError::HoldsImage => write!(f, "{HOLDS_IMAGE}"),
             LcblockError::Refused(why) | LcblockError::Io(why) => write!(f, "{why}"),
         }
     }
@@ -140,6 +148,9 @@ impl BlockFile {
         let roots = package.entries.iter().filter(|e| !e.component).count();
         if roots != 1 {
             return Err(LcblockError::NotOneBlock(roots));
+        }
+        if package.drawing.images().next().is_some() {
+            return Err(LcblockError::HoldsImage);
         }
         package.validate()?;
         Ok(BlockFile { package })

@@ -10,8 +10,10 @@
 //! drawing in the DesignCenter way) is not one block: its named blocks are
 //! offered one by one, by the importer that already does that.
 
+use std::collections::HashSet;
+
 use loricad_core::block::block_name_problem;
-use loricad_core::{BlockDef, Entity};
+use loricad_core::{BlockDef, BlockId, Document, Entity};
 use loricad_files::{DxfFormat, FileFormat};
 use serde_json::{json, Value};
 
@@ -87,12 +89,14 @@ impl BlockFile {
     /// there is one and otherwise after `file_stem`; `None` when model space
     /// is empty. The drawing's blocks come along as the blocks it nests.
     pub fn from_drawing(
-        mut document: loricad_core::Document,
+        mut document: Document,
         read_warnings: Vec<String>,
         insbase: loricad_core::Point,
         marker: Option<&str>,
         file_stem: &str,
     ) -> Result<Option<(BlockFile, Vec<String>)>, LcblockError> {
+        // A block file holds no picture: the rest of the file still comes in.
+        let in_blocks = drop_block_images(&mut document)?;
         let objects: Vec<_> = document
             .objects()
             .iter()
@@ -102,12 +106,12 @@ impl BlockFile {
         if objects.is_empty() {
             return Ok(None);
         }
-        // A block cannot hold a picture: the rest of the file still comes in.
         let images = document
             .objects()
             .iter()
             .filter(|o| o.layout.is_none() && is_image(&o.entity))
-            .count();
+            .count()
+            + in_blocks;
         let marker = marker.and_then(read_marker);
         let wanted = match &marker {
             Some(m) => m.name.clone(),
@@ -133,12 +137,43 @@ impl BlockFile {
         warnings.splice(0..0, read_warnings);
         if images > 0 {
             warnings.push(format!(
-                "Skipped {}: a block cannot hold a raster image.",
+                "Skipped {}: a block from a file comes without its images for now.",
                 loricad_core::plural(images, "image")
             ));
         }
         Ok(Some((file, warnings)))
     }
+}
+
+/// Takes the images out of the drawing's blocks, and says how many.
+fn drop_block_images(document: &mut Document) -> Result<usize, LcblockError> {
+    let holding: Vec<BlockId> = (document.blocks().iter())
+        .filter(|b| b.entities.iter().any(|e| is_image(&e.entity)))
+        .map(|b| b.id)
+        .collect();
+    let mut dropped = 0;
+    for id in holding {
+        let Some(def) = document.block(id) else {
+            continue;
+        };
+        let mut def = (**def).clone();
+        let before = def.entities.len();
+        def.entities.retain(|e| !is_image(&e.entity));
+        dropped += before - def.entities.len();
+        if let Some(schema) = &mut def.dynamic {
+            let kept: HashSet<_> = def.entities.iter().map(|e| e.id).collect();
+            **schema = schema.pruned(|o| kept.contains(&o)).schema;
+        }
+        // Redefined, so the inserts that hold the block hold the new one.
+        let change = document
+            .redefined_blocks(def)
+            .map_err(|why| LcblockError::Refused(why.to_owned()))?;
+        document.set_blocks(change.blocks);
+        for (object, entity) in change.objects {
+            document.replace(object, entity);
+        }
+    }
+    Ok(dropped)
 }
 
 fn is_image(entity: &Entity) -> bool {

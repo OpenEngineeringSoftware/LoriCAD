@@ -62,7 +62,7 @@ fn unloading_and_loading_are_one_undo_step_each() {
 #[test]
 fn detaching_removes_the_definition_and_every_picture_in_one_step() {
     let (mut state, _dir, _) = drawing();
-    state.image_detach(ID);
+    assert_eq!(state.image_detach(ID), Ok(()));
     let doc = state.session().document();
     assert!(doc.raster_defs().is_empty());
     assert_eq!(pictures(&state), 0);
@@ -71,6 +71,25 @@ fn detaching_removes_the_definition_and_every_picture_in_one_step() {
     assert_eq!(pictures(&state), 2);
     assert_eq!(state.session().document().raster_defs().len(), 1);
     assert_eq!(state.session().document().validate(), Ok(()));
+}
+
+#[test]
+fn a_picture_a_block_holds_is_not_detached() {
+    let (mut state, _dir, _) = drawing();
+    let doc = state.session().document();
+    let id = loricad_core::BlockId(doc.next_block_id());
+    let title = loricad_core::BlockDef::from_objects(
+        id,
+        "Title",
+        loricad_core::Point::new(0.0, 0.0),
+        doc.objects(),
+    );
+    let blocks = doc.redefined_blocks(title).unwrap().blocks;
+    state.perform(loricad_commands::SetBlocks::new("Block", blocks));
+    let held = state.image_detach(ID).unwrap_err();
+    assert_eq!(held.0, ["Title"]);
+    assert_eq!(pictures(&state), 2);
+    assert_eq!(state.session().document().raster_defs().len(), 1);
 }
 
 #[test]

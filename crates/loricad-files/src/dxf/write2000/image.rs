@@ -7,7 +7,8 @@
 use std::collections::{HashMap, HashSet};
 
 use loricad_core::{
-    Document, Entity, EntityId, ImageClipBoundary, ImageEntity, ImageQuality, Point, RasterImageDef,
+    BlockEntity, BlockId, BlockObjectId, Document, Entity, EntityId, ImageClipBoundary,
+    ImageEntity, ImageQuality, Point, RasterImageDef, RasterImageDefId,
 };
 
 use super::version::Version;
@@ -23,9 +24,19 @@ pub(super) struct ImageHandles {
     dictionary: Option<(u32, u32)>,
     /// One per definition, in table order.
     defs: Vec<u32>,
-    /// Each image and its reactor, in drawing order.
-    images: Vec<(EntityId, u32, u32)>,
+    /// Every image, those of block definitions after the drawing's own.
+    images: Vec<Written>,
     places: HashMap<EntityId, usize>,
+    /// The id an image of a block is written under.
+    in_blocks: HashMap<(BlockId, BlockObjectId), EntityId>,
+}
+
+/// One image of the file.
+struct Written {
+    handle: u32,
+    reactor: u32,
+    def: RasterImageDefId,
+    size_px: (u32, u32),
 }
 
 impl ImageHandles {
@@ -39,17 +50,47 @@ impl ImageHandles {
             ..Self::default()
         };
         for object in document.objects() {
-            if matches!(object.entity, Entity::Image(_)) {
-                made.places.insert(object.id, made.images.len());
-                made.images.push((object.id, h.next(), h.next()));
+            if let Entity::Image(image) = &object.entity {
+                made.add(object.id, image, h);
+            }
+        }
+        // An object of a block has no id in the drawing: its images take
+        // theirs from the far end, below the one no object is written under.
+        let mut free = u64::MAX;
+        for def in document.blocks() {
+            if document.is_xref_block(def.id) {
+                continue;
+            }
+            for child in &def.entities {
+                if let Entity::Image(image) = &child.entity {
+                    free -= 1;
+                    made.in_blocks.insert((def.id, child.id), EntityId(free));
+                    made.add(EntityId(free), image, h);
+                }
             }
         }
         made
     }
 
+    fn add(&mut self, id: EntityId, image: &ImageEntity, h: &mut Handles) {
+        self.places.insert(id, self.images.len());
+        self.images.push(Written {
+            handle: h.next(),
+            reactor: h.next(),
+            def: image.def,
+            size_px: image.size_px,
+        });
+    }
+
+    /// The id object `child` of block `block` is written under, when it is an
+    /// image.
+    pub fn in_block(&self, block: BlockId, child: &BlockEntity) -> Option<EntityId> {
+        self.in_blocks.get(&(block, child.id)).copied()
+    }
+
     /// The handle of the image `id`.
     pub fn entity(&self, id: EntityId) -> Option<u32> {
-        self.places.get(&id).map(|at| self.images[*at].1)
+        self.places.get(&id).map(|at| self.images[*at].handle)
     }
 
     /// Definitions and images, for the CLASSES section.
@@ -122,7 +163,7 @@ pub(super) fn entity(
     out.pair(281, image.brightness);
     out.pair(282, image.contrast);
     out.pair(283, image.fade);
-    out.pair(360, hex(ids.images.images[*place].2));
+    out.pair(360, hex(ids.images.images[*place].reactor));
     let whole = ImageClipBoundary::Rectangle {
         first: Point::new(0.0, 0.0),
         second: Point::new(width, height),
@@ -162,10 +203,7 @@ fn inverted(image: &ImageEntity) -> bool {
 
 /// Whether an image of the drawing has an inverted boundary.
 pub(super) fn any_inverted(document: &Document) -> bool {
-    document
-        .objects()
-        .iter()
-        .any(|o| matches!(&o.entity, Entity::Image(image) if inverted(image)))
+    document.images().any(inverted)
 }
 
 /// The dictionary, the definitions, the reactors and the raster variables.
@@ -189,23 +227,18 @@ pub(super) fn objects(
         out.pair(350, hex(*handle));
     }
     for (def, handle) in document.raster_defs().iter().zip(&handles.defs) {
-        let shown: Vec<(&ImageEntity, u32)> = handles
-            .images
-            .iter()
-            .filter_map(|(id, _, reactor)| match &document.object(*id)?.entity {
-                Entity::Image(image) if image.def == def.id => Some((&**image, *reactor)),
-                _ => None,
-            })
+        let shown: Vec<&Written> = (handles.images.iter())
+            .filter(|image| image.def == def.id)
             .collect();
         definition(out, def, *handle, dictionary, &shown)?;
     }
-    for (_, image, reactor) in &handles.images {
+    for image in &handles.images {
         out.pair(0, "IMAGEDEF_REACTOR");
-        out.pair(5, hex(*reactor));
-        out.pair(330, hex(*image));
+        out.pair(5, hex(image.reactor));
+        out.pair(330, hex(image.handle));
         out.pair(100, "AcDbRasterImageDefReactor");
         out.pair(90, 2);
-        out.pair(330, hex(*image));
+        out.pair(330, hex(image.handle));
     }
     let settings = document.raster_settings();
     out.pair(0, "RASTERVARIABLES");
@@ -228,14 +261,14 @@ fn definition(
     def: &RasterImageDef,
     handle: u32,
     dictionary: u32,
-    shown: &[(&ImageEntity, u32)],
+    shown: &[&Written],
 ) -> Result<(), FileError> {
     out.pair(0, "IMAGEDEF");
     out.pair(5, hex(handle));
     out.pair(102, "{ACAD_REACTORS");
     out.pair(330, hex(dictionary));
-    for (_, reactor) in shown {
-        out.pair(330, hex(*reactor));
+    for image in shown {
+        out.pair(330, hex(image.reactor));
     }
     out.pair(102, "}");
     out.pair(330, hex(dictionary));
@@ -244,7 +277,7 @@ fn definition(
     out.pair(1, &def.path);
     // A definition that does not know its size has the one its image has.
     let size = match (def.size_px, shown.first()) {
-        ((0, 0), Some((image, _))) => image.size_px,
+        ((0, 0), Some(image)) => image.size_px,
         (size, _) => size,
     };
     out.pair(10, f64::from(size.0));

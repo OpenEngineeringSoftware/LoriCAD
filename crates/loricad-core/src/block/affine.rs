@@ -107,6 +107,20 @@ impl Affine {
         )
     }
 
+    /// A raster image under this map, stretched or slanted as it may be;
+    /// `None` when that leaves it no area.
+    pub fn image(&self, image: &crate::ImageEntity) -> Option<crate::ImageEntity> {
+        let step =
+            |p: Point| Point::new(self.xx * p.x + self.xy * p.y, self.yx * p.x + self.yy * p.y);
+        let image = crate::ImageEntity {
+            insertion: self.apply(image.insertion),
+            u: step(image.u),
+            v: step(image.v),
+            ..image.clone()
+        };
+        image.validate().is_ok().then_some(image)
+    }
+
     pub fn determinant(&self) -> f64 {
         self.xx * self.yy - self.xy * self.yx
     }

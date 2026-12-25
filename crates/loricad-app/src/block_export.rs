@@ -80,7 +80,10 @@ impl AppState {
                 let Some(block) = doc.block_named(name) else {
                     return Err(t!("Block \"%{name}\" not found.", name = name).into_owned());
                 };
-                BlockFile::from_block(doc, block.id, &[]).map_err(|e| cannot(name, e.to_string()))
+                BlockFile::from_block(doc, block.id, &[]).map_err(|e| {
+                    let why = loricad_ui::i18n::tr(&e.to_string()).into_owned();
+                    cannot(name, why)
+                })
             }
             Exported::Library(id) => {
                 let library = &self.defaults().library;

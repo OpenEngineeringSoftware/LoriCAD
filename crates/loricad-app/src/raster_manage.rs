@@ -10,6 +10,10 @@ use loricad_ui::key;
 
 use crate::state::AppState;
 
+/// The names of the blocks that hold a picture, which keep it attached.
+#[derive(Debug, PartialEq)]
+pub(crate) struct HeldByBlocks(pub Vec<String>);
+
 impl AppState {
     /// Unload (`loaded` false) or load a definition: its pictures stay in
     /// the drawing, frame only, and the file is not read while unloaded.
@@ -36,8 +40,20 @@ impl AppState {
         self.raster_features.forget(uid, id);
     }
 
-    /// Remove a definition and every picture that shows it.
-    pub(crate) fn image_detach(&mut self, id: RasterImageDefId) {
+    /// Remove a definition and every picture that shows it. Refused while a
+    /// block holds one, as that would change the block. The block being
+    /// edited (`BEDIT`) does not count: its pictures are objects there.
+    pub(crate) fn image_detach(&mut self, id: RasterImageDefId) -> Result<(), HeldByBlocks> {
+        let doc = &self.docs[self.active];
+        let edited = doc.block_edit.as_ref().map(|edit| edit.block);
+        let document = doc.session.document();
+        let holding: Vec<String> = (document.blocks_showing(id).iter())
+            .filter(|b| Some(b.id) != edited)
+            .map(|b| b.name.clone())
+            .collect();
+        if !holding.is_empty() {
+            return Err(HeldByBlocks(holding));
+        }
         self.interrupt_command();
         let doc = &mut self.docs[self.active];
         let _ = doc.session.transaction("Detach image", |tx| {
@@ -58,6 +74,7 @@ impl AppState {
         doc.prune_selection();
         let uid = doc.uid;
         self.rasters.reload(uid, id);
+        Ok(())
     }
 
     /// Point a definition at another file. The new file must be a picture of

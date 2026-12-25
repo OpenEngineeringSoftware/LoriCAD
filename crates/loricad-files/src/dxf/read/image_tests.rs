@@ -164,7 +164,7 @@ fn an_image_without_its_definition_is_damaged() {
 }
 
 #[test]
-fn an_image_in_a_block_is_left_out_and_said_so() {
+fn an_image_in_a_block_is_read_into_it() {
     let mut blocks = vec![(0, "BLOCK"), (8, "0"), (2, "Title"), (10, "0"), (20, "0")];
     blocks.extend(entity("200.0", &[]));
     blocks.extend([
@@ -178,9 +178,7 @@ fn an_image_in_a_block_is_left_out_and_said_so() {
     blocks.push((0, "ENDBLK"));
     let loaded = file(&blocks, &[], &objects());
     loaded.document.validate().unwrap();
-    assert_eq!(loaded.document.blocks()[0].entities.len(), 1);
-    assert_eq!(
-        loaded.warnings,
-        ["Skipped 1 unsupported object: 1 IMAGE (in a block)."]
-    );
+    assert_eq!(loaded.document.blocks()[0].entities.len(), 2);
+    assert_eq!(loaded.document.images().count(), 1);
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
 }

@@ -85,18 +85,22 @@ pub fn mesh_of(image: &ImageEntity) -> Option<PictureMesh> {
     })
 }
 
-/// The meshes already made, by object, so a boundary of many vertices is
+/// Which picture a mesh is for: a picture of the drawing, or a block
+/// reference and the picture's place among its pieces.
+pub type PictureId = (loricad_core::EntityId, Option<usize>);
+
+/// The meshes already made, by picture, so a boundary of many vertices is
 /// filled once and not every frame.
 #[derive(Default)]
 pub struct PictureMeshes {
-    kept: std::collections::HashMap<loricad_core::EntityId, (MeshKey, Option<PictureMesh>)>,
+    kept: std::collections::HashMap<PictureId, (MeshKey, Option<PictureMesh>)>,
 }
 
 /// Most meshes kept before the cache is emptied and started again.
 const MAX_KEPT: usize = 256;
 
 impl PictureMeshes {
-    pub fn get(&mut self, id: loricad_core::EntityId, image: &ImageEntity) -> Option<&PictureMesh> {
+    pub fn get(&mut self, id: PictureId, image: &ImageEntity) -> Option<&PictureMesh> {
         let key = MeshKey::of(image);
         if self.kept.get(&id).is_none_or(|(old, _)| *old != key) {
             if self.kept.len() >= MAX_KEPT {
@@ -200,12 +204,12 @@ mod tests {
         let mut kept = PictureMeshes::default();
         let id = loricad_core::EntityId(1);
         let mut picture = clipped(square(2.0, 8.0), false);
-        let first = kept.get(id, &picture).unwrap().clone();
-        assert_eq!(kept.get(id, &picture).unwrap(), &first);
+        let first = kept.get((id, None), &picture).unwrap().clone();
+        assert_eq!(kept.get((id, None), &picture).unwrap(), &first);
         picture.clip = Some(ImageClip {
             boundary: square(1.0, 3.0),
             inside: false,
         });
-        assert!((area(kept.get(id, &picture).unwrap()) - 4.0).abs() < 1e-3);
+        assert!((area(kept.get((id, None), &picture).unwrap()) - 4.0).abs() < 1e-3);
     }
 }

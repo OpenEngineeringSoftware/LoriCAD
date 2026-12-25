@@ -90,12 +90,15 @@ pub fn explode_objects(ed: &mut Editor) -> Result<(), Cancelled> {
             return Ok(Vec::new());
         }
         let before = tx.document().objects().len();
+        let count = gone.len();
         tx.add_with(parts);
         let made: Vec<EntityId> = tx.document().objects()[before..]
             .iter()
             .map(|o| o.id)
             .collect();
         tx.remove(gone);
+        // A block shows its pictures behind the lines: they stay there.
+        crate::clipboard::pictures_to_back(tx, before - count);
         Ok(made)
     })?;
     if arrays > 0 {

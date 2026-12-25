@@ -282,7 +282,7 @@ fn import_blocks(
         let skipped: Vec<String> = report
             .skipped
             .iter()
-            .map(|(name, why)| format!("{name} ({why})"))
+            .map(|(name, why)| format!("{name} ({})", loricad_ui::i18n::tr(why)))
             .collect();
         said.push(' ');
         said.push_str(&t!("Not imported: %{names}.", names = skipped.join(", ")));

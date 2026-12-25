@@ -12,14 +12,7 @@ pub(super) fn notes(document: &Document) -> Vec<String> {
         .objects()
         .iter()
         .any(|o| matches!(o.entity, Entity::MText(_) | Entity::Text(_)));
-    let images: Vec<&loricad_core::ImageEntity> = document
-        .objects()
-        .iter()
-        .filter_map(|o| match &o.entity {
-            Entity::Image(image) => Some(&**image),
-            _ => None,
-        })
-        .collect();
+    let images: Vec<&loricad_core::ImageEntity> = document.images().collect();
     let mut notes = Vec::new();
     if document
         .objects()

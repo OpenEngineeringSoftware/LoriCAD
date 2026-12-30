@@ -21,8 +21,12 @@ pub enum Edit {
     },
     /// Layer, colour, linetype or lineweight.
     Attr { edit: AttrEdit, kind: Option<Group> },
-    /// The dimension style of dimensions or the text style of text.
-    Style(StyleEdit),
+    /// The dimension style of dimensions, or the text style or the
+    /// justification of text.
+    Style {
+        edit: StyleEdit,
+        kind: Option<Group>,
+    },
     /// The value of an attribute of the selected block references.
     Attribute {
         tag: String,
@@ -71,7 +75,7 @@ impl AppState {
                 kind,
             } => self.set_property(field, label, value, kind),
             Edit::Attr { edit, kind } => self.set_attrs(&edit, kind),
-            Edit::Style(edit) => self.set_object_style(&edit),
+            Edit::Style { edit, kind } => self.set_object_style(&edit, kind),
             Edit::Attribute { tag, value, kind } => self.set_attribute_value(&tag, &value, kind),
             Edit::Schema(edit) => self.apply_schema_edit(edit),
             Edit::Dynamic {

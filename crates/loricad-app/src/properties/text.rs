@@ -21,9 +21,25 @@ pub(super) const ATTRIBUTE_DEFINITION: &[Row] = &[
     row(Field::Y1, key!("Position Y"), Unit::Length, true),
     row(Field::Angle, key!("Rotation"), Unit::Angle, true),
     row(Field::Height, key!("Text height"), Unit::Length, true),
+    row(Field::WidthFactor, key!("Width factor"), Unit::Factor, true),
+    row(Field::Oblique, key!("Oblique angle"), Unit::Slant, true),
     row(Field::Backward, key!("Backwards"), Unit::Flag, true),
     row(Field::UpsideDown, key!("Upside down"), Unit::Flag, true),
 ];
+
+/// Letters lean no further than this, in degrees, as in a text style.
+const MOST_OBLIQUE: f64 = 85.0;
+
+/// Whether `field` says where text is, not how it looks: those rows stay in
+/// the panel's Geometry section, the others go under Text.
+pub fn places_text(field: Field) -> bool {
+    matches!(field, Field::X1 | Field::Y1)
+}
+
+/// `degrees` as a slant in radians, or `None` when it leans too far.
+pub(super) fn oblique(degrees: f64) -> Option<f64> {
+    (degrees.abs() <= MOST_OBLIQUE).then(|| degrees.to_radians())
+}
 
 const BACKWARD: u8 = 2;
 const UPSIDE_DOWN: u8 = 4;
@@ -71,6 +87,8 @@ pub(super) fn with_value(
         }
         Field::Angle => set_angle(text, arc::normalize(new.to_radians())),
         Field::Height if positive => set_height(text, new),
+        Field::WidthFactor if positive => set_width_factor(text, new),
+        Field::Oblique => text.placement.oblique = oblique(new)?,
         Field::Backward | Field::UpsideDown => {
             text.placement.generation_flags =
                 with_flag(text.placement.generation_flags, field, new);
@@ -90,6 +108,19 @@ fn set_angle(text: &mut SingleLineText, angle: f64) {
         );
     }
     text.placement.rotation = angle;
+}
+
+/// Text between two points grows from the first, so the second follows.
+fn set_width_factor(text: &mut SingleLineText, factor: f64) {
+    let first = text.placement.position;
+    if let Some(a) = &mut text.alignment {
+        let ratio = factor / text.placement.width_factor;
+        a.second = Point::new(
+            first.x + (a.second.x - first.x) * ratio,
+            first.y + (a.second.y - first.y) * ratio,
+        );
+    }
+    text.placement.width_factor = factor;
 }
 
 fn set_height(text: &mut SingleLineText, height: f64) {
@@ -152,6 +183,42 @@ mod tests {
             0.0,
         );
         assert_eq!(shown(&neither.unwrap()), (0.0, 0.0));
+    }
+
+    #[test]
+    fn text_shows_and_edits_its_width_factor_and_slant() {
+        let t = text();
+        assert_eq!(value(&t, Field::WidthFactor), 1.0);
+        let narrow = with_value(&t, Field::WidthFactor, 0.8).unwrap();
+        assert_eq!(value(&narrow, Field::WidthFactor), 0.8);
+        assert!(with_value(&t, Field::WidthFactor, 0.0).is_none());
+        let leaning = with_value(&t, Field::Oblique, -15.0).unwrap();
+        assert!((value(&leaning, Field::Oblique) + 15.0).abs() < 1e-9);
+        assert!(with_value(&t, Field::Oblique, 90.0).is_none());
+        let units = loricad_core::Units::default();
+        assert_eq!(super::super::format(&units, Unit::Slant, -15.0), "-15");
+        assert_eq!(
+            super::super::parse(&units, Unit::Slant, "-15\u{b0}"),
+            Some(-15.0)
+        );
+    }
+
+    #[test]
+    fn a_wider_fitted_text_still_ends_at_its_second_point() {
+        let style = loricad_core::TextStyle::standard();
+        let mut fitted = SingleLineText::new(Point::default(), 2.0, "Hello", TextStyleId::STANDARD);
+        fitted
+            .resolve_alignment(TextAlignmentMode::Fit, Point::new(12.0, 0.0), &style)
+            .unwrap();
+        let twice = fitted.placement.width_factor * 2.0;
+        with_value_of(&mut fitted, twice);
+        let end = fitted.alignment.unwrap().second.x;
+        let width = fitted.projection().layout(&style).actual_width;
+        assert!((end - 24.0).abs() < 1e-9 && (width - end).abs() < 1e-6);
+    }
+
+    fn with_value_of(text: &mut SingleLineText, factor: f64) {
+        super::with_value(text, Field::WidthFactor, factor, true).unwrap();
     }
 
     #[test]

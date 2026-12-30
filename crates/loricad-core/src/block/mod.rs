@@ -47,6 +47,7 @@ mod field_draft;
 pub mod field_edit;
 mod field_eval;
 pub mod field_kinds;
+mod justify;
 mod materialize;
 pub mod numbering;
 mod picture;

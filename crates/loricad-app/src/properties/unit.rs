@@ -17,6 +17,9 @@ use crate::hatch_gradient::{kind_named, packed, parse_rgb, unpacked, KINDS};
 pub enum Unit {
     Length,
     Angle,
+    /// How far letters lean, in degrees from upright: an amount, not a
+    /// direction, so the drawing's base angle does not count.
+    Slant,
     Area,
     /// A plain count.
     Count,
@@ -54,6 +57,7 @@ impl Unit {
                 AngleFormat::DecimalDegrees => "\u{b0}".to_owned(),
                 format => format.label().to_lowercase(),
             },
+            Unit::Slant => "\u{b0}".to_owned(),
             Unit::Area if name.is_empty() => String::new(),
             Unit::Area => format!("{name}\u{b2}"),
             // See `unit_name`.
@@ -83,6 +87,7 @@ impl Field {
             | Field::EndAngle
             | Field::StartParameter
             | Field::EndParameter => Unit::Angle,
+            Field::Oblique => Unit::Slant,
             Field::Area => Unit::Area,
             Field::Vertices
             | Field::Lines
@@ -109,6 +114,7 @@ impl Field {
             Field::Color1 | Field::Color2 => Unit::Rgb,
             Field::Centered => Unit::Flag,
             Field::ScaleX | Field::ScaleY | Field::RadiusRatio | Field::Scale => Unit::Factor,
+            Field::WidthFactor => Unit::Factor,
             _ => Unit::Length,
         }
     }
@@ -139,6 +145,7 @@ pub fn format(units: &Units, unit: Unit, value: f64) -> String {
         Unit::Length => format_length(units, value),
         Unit::Angle => format_angle(units, value.to_radians()),
         Unit::Area => format_area(units, value),
+        Unit::Slant => ((value * 1e4).round() / 1e4 + 0.0).to_string(),
         Unit::Count => format!("{value:.0}"),
         Unit::Factor => format!("{value:.p$}", p = usize::from(units.length_precision)),
         Unit::Ratio | Unit::PaperScale => loricad_core::scale_label(value),
@@ -190,6 +197,7 @@ pub fn parse(units: &Units, unit: Unit, text: &str) -> Option<f64> {
         Unit::Angle => parse_angle(units, text).map(f64::to_degrees),
         Unit::Area => plain(without(&format!("{name}\u{b2}"))),
         Unit::Count | Unit::Factor => plain(text),
+        Unit::Slant => plain(without("\u{b0}")),
         Unit::Ratio => loricad_core::read_scale(text),
         // The words shown are also understood in the interface's language.
         _ if unit == Unit::Flag && shown_as(text, "Yes") => Some(1.0),

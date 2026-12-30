@@ -20,6 +20,7 @@ mod viewport;
 pub use field::Field;
 pub use paper::{can_edit, object_rows, shared_object_value, with_object_value};
 pub use shared::{common_rows, title, total, total_label};
+pub use text::places_text;
 pub use unit::{format, parse, shown_per, unit_name, Unit};
 
 use loricad_core::{arc, Entity, Point};
@@ -160,6 +161,8 @@ pub fn value(entity: &Entity, field: Field) -> f64 {
             Field::Y1 => d.text.position.y,
             Field::Angle => d.text.rotation.to_degrees(),
             Field::Height => d.text.height,
+            Field::WidthFactor => d.text.width_factor,
+            Field::Oblique => d.text.oblique.to_degrees(),
             Field::Backward | Field::UpsideDown => text::flag(d.text.generation_flags, field),
             _ => f64::NAN,
         },
@@ -184,6 +187,8 @@ pub fn value(entity: &Entity, field: Field) -> f64 {
             Field::Y1 => t.placement.position.y,
             Field::Angle => t.placement.rotation.to_degrees(),
             Field::Height => t.placement.height,
+            Field::WidthFactor => t.placement.width_factor,
+            Field::Oblique => t.placement.oblique.to_degrees(),
             Field::Backward | Field::UpsideDown => text::flag(t.placement.generation_flags, field),
             _ => f64::NAN,
         },
@@ -338,6 +343,8 @@ pub fn with_value(entity: &Entity, field: Field, new: f64) -> Option<Entity> {
             Field::Y1 => d.text.position.y = new,
             Field::Angle => d.text.rotation = arc::normalize(new.to_radians()),
             Field::Height if positive => d.text.height = new,
+            Field::WidthFactor if positive => d.text.width_factor = new,
+            Field::Oblique => d.text.oblique = text::oblique(new)?,
             Field::Backward | Field::UpsideDown => {
                 d.text.generation_flags = text::with_flag(d.text.generation_flags, field, new)
             }

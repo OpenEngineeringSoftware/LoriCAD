@@ -36,7 +36,7 @@ pub enum SlotEdit {
     /// A change to the selected objects.
     Attr(AttrEdit),
     Array(crate::array_tab::ArrayTabEdit),
-    /// A change made in the Hatch Creation tab.
+    /// A change made in the Hatch Creation or Hatch Editor tab.
     Hatch(crate::hatch_tab::HatchTabEdit),
     /// The Block Editor's Block panel: the block's name or unit.
     Block(crate::block_editor_ribbon::BlockPanelEdit),

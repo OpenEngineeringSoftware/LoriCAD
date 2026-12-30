@@ -38,7 +38,7 @@ pub(crate) const SELECTING_MORE: &str =
     key!("Select more objects or press Enter to accept the hatch");
 /// Asked while the settings cannot draw the hatch.
 pub(crate) const CHANGE: &str = key!("Change the settings");
-const UNDO: &str = key!("Undo");
+pub(crate) const UNDO: &str = key!("Undo");
 // The options' own prompts, which the Hatch Creation tab answers too.
 pub(crate) use super::hatch_fill_cmd::PATTERN;
 pub(crate) const SCALE: &str = key!("Specify a scale for the pattern");
@@ -204,7 +204,7 @@ pub(crate) fn check_tolerance(h: &loricad_core::HatchEntity) -> f64 {
 
 /// How the areas are being chosen.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
+pub(crate) enum Mode {
     /// By points picked inside them.
     Points,
     /// By the objects around them.
@@ -212,7 +212,7 @@ enum Mode {
 }
 
 /// One answer, whichever way the areas are being chosen.
-enum Got {
+pub(crate) enum Got {
     Point(Point),
     Objects(Vec<EntityId>),
     Keyword(String),
@@ -240,8 +240,20 @@ fn hatch_of(ed: &Editor, areas: &Areas) -> Result<Result<Option<HatchEntity>, St
     Ok(Ok(Some(hatch)))
 }
 
+/// The options of `fill`, if the settings can be changed.
+fn settings<T>(options: Options<T>, fill: Option<&FillChoice>) -> Options<T> {
+    match fill {
+        Some(fill) => with_keywords(options, fill, true),
+        None => options,
+    }
+}
+
 /// Add the area bounded by `ids`, leaving out the objects already chosen.
-fn add_objects(ed: &Editor, areas: &mut Areas, ids: Vec<EntityId>) -> Result<(), Cancelled> {
+pub(crate) fn add_objects(
+    ed: &Editor,
+    areas: &mut Areas,
+    ids: Vec<EntityId>,
+) -> Result<(), Cancelled> {
     let (known, new): (Vec<EntityId>, Vec<EntityId>) =
         ids.into_iter().partition(|id| areas.has_selected(*id));
     if !known.is_empty() {
@@ -259,15 +271,16 @@ fn add_objects(ed: &Editor, areas: &mut Areas, ids: Vec<EntityId>) -> Result<(),
     Ok(())
 }
 
-/// Ask for the next area, in `mode`, showing `hatch` (the areas so far).
-fn ask(
+/// Ask for the next area, in `mode`, showing `hatch` (the areas so far), with
+/// the options of `fill` if the settings can be changed meanwhile.
+pub(crate) fn ask(
     ed: &Editor,
     mode: Mode,
     hatch: Option<&HatchEntity>,
     problem: bool,
     undo: bool,
+    fill: Option<&FillChoice>,
 ) -> Result<Got, Cancelled> {
-    let fill = ed.defaults().hatch.get().fill;
     match mode {
         Mode::Points => {
             let message = match (hatch, problem) {
@@ -285,7 +298,7 @@ fn ask(
             } else {
                 options
             };
-            Ok(match ed.ask_point(with_keywords(options, &fill, true))? {
+            Ok(match ed.ask_point(settings(options, fill))? {
                 Answer::Value(at) => Got::Point(at),
                 Answer::Keyword(k) => Got::Keyword(k),
                 Answer::Enter => Got::Enter,
@@ -309,13 +322,11 @@ fn ask(
             } else {
                 options
             };
-            Ok(
-                match ed.ask_object_or_sweep(with_keywords(options, &fill, true))? {
-                    Answer::Value(swept) => Got::Objects(swept_objects(ed, swept)?),
-                    Answer::Keyword(k) => Got::Keyword(k),
-                    Answer::Enter => Got::Enter,
-                },
-            )
+            Ok(match ed.ask_object_or_sweep(settings(options, fill))? {
+                Answer::Value(swept) => Got::Objects(swept_objects(ed, swept)?),
+                Answer::Keyword(k) => Got::Keyword(k),
+                Answer::Enter => Got::Enter,
+            })
         }
     }
 }
@@ -351,6 +362,7 @@ pub fn hatch_objects(ed: &mut Editor) -> Result<(), Cancelled> {
             hatch.as_ref(),
             problem.is_some(),
             !areas.is_empty(),
+            Some(&ed.defaults().hatch.get().fill),
         )?;
         match got {
             Got::Point(at) => {

@@ -67,6 +67,7 @@ const EDITOR_ONLY: &[&str] = &[
     "hatch_areas.rs",
     "hatch_cmd.rs",
     "hatch_edit.rs",
+    "hatch_editor_cmd.rs",
     "hatch_fill_cmd.rs",
     "image_clip_cmd.rs",
     "join.rs",

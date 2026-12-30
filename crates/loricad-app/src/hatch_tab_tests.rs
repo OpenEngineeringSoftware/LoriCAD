@@ -4,7 +4,7 @@ use loricad_core::{Entity, Point};
 use super::*;
 use crate::hatch_cmd::hatch_objects;
 use crate::ribbon_def::{
-    has_hatch_tab, ribbon_for, tab_after_hatch, with_hatch_tab, RibbonContext,
+    hatch_tab, ribbon_for, tab_after_hatch, with_hatch_tab, HatchTab, RibbonContext,
 };
 
 fn square(min: f64, max: f64) -> Entity {
@@ -231,8 +231,9 @@ fn finish_with_no_boundary_ends_hatch_with_nothing_made() {
 #[test]
 fn the_tab_opens_on_itself_and_gives_back_the_tab_it_covered() {
     let normal = ribbon_for(RibbonContext::Normal);
-    let hatching = with_hatch_tab(ribbon_for(RibbonContext::Normal));
-    assert!(has_hatch_tab(&hatching) && !has_hatch_tab(&normal));
+    let hatching = with_hatch_tab(ribbon_for(RibbonContext::Normal), HatchTab::Creation);
+    assert_eq!(hatch_tab(&hatching), Some(HatchTab::Creation));
+    assert_eq!(hatch_tab(&normal), None);
     assert_eq!(
         hatching.tabs.last().map(|t| t.title),
         Some("Hatch Creation")
@@ -248,7 +249,8 @@ fn the_tab_opens_on_itself_and_gives_back_the_tab_it_covered() {
     tab_after_hatch(4, 4, &normal, &hatching, &mut before);
     assert_eq!(tab_after_hatch(2, 2, &hatching, &normal, &mut before), 2);
     // In the Block Editor, its tab is still there under the hatch tab.
-    let editing = with_hatch_tab(ribbon_for(RibbonContext::BlockEditor));
+    let block = ribbon_for(RibbonContext::BlockEditor);
+    let editing = with_hatch_tab(block, HatchTab::Creation);
     assert_eq!(RibbonContext::shown(&editing), RibbonContext::BlockEditor);
 }
 

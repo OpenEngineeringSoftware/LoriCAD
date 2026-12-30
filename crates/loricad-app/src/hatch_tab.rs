@@ -8,6 +8,9 @@
 //! Numbers go as numbers, so an angle does not depend on the drawing's angle
 //! units. The settings the tab shows are HATCH's remembered ones
 //! (`hatch_memory.rs`), which the command updates as it is answered.
+//!
+//! With no HATCH running the same tab is the Hatch Editor (`hatch_tab/editor.rs`),
+//! and its changes go to the hatches selected.
 
 use std::collections::VecDeque;
 
@@ -21,6 +24,10 @@ use crate::hatch_fill_cmd::{FIRST, ONE, SECOND, TINT, TWO};
 use crate::hatch_gradient::rgb_text;
 use crate::hatch_memory::FillChoice;
 use crate::state::AppState;
+
+pub mod editor;
+
+use editor::HATCHEDIT;
 
 /// The name HATCH runs under.
 pub(crate) const HATCH: &str = "Hatch";
@@ -153,9 +160,10 @@ impl AppState {
         self.is_running(HATCH) || self.is_running(GRADIENT)
     }
 
-    /// Where HATCH is, for the tab.
+    /// Where HATCH is, for the tab, or the Hatch Editor adding areas.
     pub fn hatch_stage(&self) -> Stage {
-        if !self.hatching() || self.hatch_tab_busy() {
+        let asking = self.hatching() || self.is_running(HATCHEDIT);
+        if !asking || self.hatch_tab_busy() {
             return Stage::Other;
         }
         stage_of(self.waiting())
@@ -167,25 +175,33 @@ impl AppState {
     }
 
     /// Whether the tab's settings can be changed now: HATCH waits at one of
-    /// its own prompts, or is still taking the tab's last change.
+    /// its own prompts, or is still taking the tab's last change; or hatches
+    /// are selected and no command runs.
     pub fn hatch_tab_ready(&self) -> bool {
-        self.hatching()
-            && (self.hatch_tab_busy()
-                || matches!(self.hatch_stage(), Stage::Picking | Stage::Selecting))
+        if !self.hatching() {
+            return self.hatch_editor_ready();
+        }
+        self.hatch_tab_busy() || matches!(self.hatch_stage(), Stage::Picking | Stage::Selecting)
     }
 
     /// Whether the fill chosen has an origin (a solid or gradient fill has
     /// none).
     pub fn hatch_origin_applies(&self) -> bool {
+        if !self.hatching() {
+            return self.hatch_editor_has_origin();
+        }
         !matches!(
             self.defaults().hatch.get().fill,
             FillChoice::Solid | FillChoice::Gradient(_)
         )
     }
 
-    /// Make `edit`, by answering HATCH's prompts.
+    /// Make `edit`, by answering HATCH's prompts, or on the hatches selected.
     pub fn hatch_tab(&mut self, edit: HatchTabEdit) {
-        if self.hatching() && self.hatch_tab_busy() {
+        if !self.hatching() {
+            return self.hatch_editor(edit);
+        }
+        if self.hatch_tab_busy() {
             // Made once the answers before it are given.
             self.cmdline.hatch_steps.1 = Some(edit);
             return;
@@ -203,7 +219,9 @@ impl AppState {
     pub(crate) fn feed_hatch_steps(&mut self) {
         self.feed_steps();
         if !self.hatch_tab_busy() {
-            if let Some(edit) = self.cmdline.hatch_steps.1.take() {
+            // Dropped if HATCH ended: it was not meant for the hatches selected.
+            let edit = self.cmdline.hatch_steps.1.take();
+            if let Some(edit) = edit.filter(|_| self.hatching()) {
                 self.hatch_tab(edit);
             }
         }

@@ -1,5 +1,7 @@
 use super::*;
-use crate::ribbon_def::{catalogue, declared_all, ribbon_for, with_hatch_tab, RibbonContext};
+use crate::ribbon_def::{
+    catalogue, declared_all, ribbon_for, with_hatch_tab, HatchTab, RibbonContext,
+};
 
 fn full() -> Draft {
     Draft::new(&Overlay::default(), &declared_all())
@@ -17,7 +19,7 @@ fn made_for(draft: &Draft, context: RibbonContext, hatching: bool) -> Vec<(Strin
     assert!(more.is_empty(), "{more:?}");
     let declared = ribbon_for(context);
     let declared = if hatching {
-        with_hatch_tab(declared)
+        with_hatch_tab(declared, HatchTab::Creation)
     } else {
         declared
     };
@@ -49,7 +51,8 @@ fn the_contextual_tabs_come_last_and_a_new_draft_is_the_built_in_ribbon() {
             "Block Editor",
             "Edit Reference",
             "Array",
-            "Hatch Creation"
+            "Hatch Creation",
+            "Hatch Editor"
         ]
     );
     assert!(draft.is_default());

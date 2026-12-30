@@ -1325,6 +1325,7 @@
 "Block Editor: %{name}": "Blok Düzenleyici – %{name}"
 # Hatch Creation (the contextual tab while HATCH runs)
 "Hatch Creation": "Tarama oluştur"
+"Hatch Editor": "Tarama düzenleyici"
 "Origin": "Origin"
 "Pick Points": "Nokta Seç"
 "Set Origin": "Origin belirle"

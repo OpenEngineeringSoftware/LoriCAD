@@ -4,7 +4,7 @@ use std::path::Path;
 use loricad_ui::ribbon::{Cell, Column, Item, Ribbon, Split};
 
 use super::*;
-use crate::ribbon_def::{ribbon_for, RibbonContext};
+use crate::ribbon_def::{ribbon_for, with_hatch_tab, HatchTab, RibbonContext};
 
 #[test]
 fn a_system_tag_gives_its_language_when_offered() {
@@ -209,8 +209,10 @@ fn ribbon_texts() -> BTreeSet<&'static str> {
     for context in contexts {
         add_ribbon(&ribbon_for(context), &mut texts);
     }
-    let hatching = crate::ribbon_def::with_hatch_tab(ribbon_for(RibbonContext::Normal));
-    add_ribbon(&hatching, &mut texts);
+    for tab in [HatchTab::Creation, HatchTab::Editor] {
+        let hatching = with_hatch_tab(ribbon_for(RibbonContext::Normal), tab);
+        add_ribbon(&hatching, &mut texts);
+    }
     texts
 }
 

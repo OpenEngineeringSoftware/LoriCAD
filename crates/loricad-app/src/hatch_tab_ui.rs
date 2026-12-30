@@ -1,6 +1,7 @@
-//! What the app draws in the slots of the Hatch Creation tab
-//! (`ribbon_def/hatch.rs`): the pattern gallery (`hatch_gallery.rs`), the
-//! Properties fields and the Options. They show HATCH's remembered settings
+//! What the app draws in the slots of the Hatch Creation and Hatch Editor
+//! tabs (`ribbon_def/hatch.rs`): the pattern gallery (`hatch_gallery.rs`), the
+//! Properties fields and the Options. They show HATCH's remembered settings,
+//! or those of the hatches selected ("Varies" where they differ),
 //! and turn a change into a [`HatchTabEdit`]; nothing changes the drawing
 //! here. They are greyed while HATCH asks something else (a point for the
 //! origin, objects to select).
@@ -11,12 +12,16 @@
 //! 135 degrees, each drawn as a line at its angle.
 
 use eframe::egui::{self, pos2, vec2, Align2, FontId, Id, Rect, Sense, Stroke, Ui};
+use loricad_canvas::layer_cache::selection_hash;
 use loricad_core::hatch::HatchStyle;
+use loricad_ui::i18n::tr;
 use loricad_ui::Theme;
 use rust_i18n::t;
 
+use crate::attr_rows::VARIES;
 use crate::coordinates::Reading;
-use crate::hatch_memory::{FillChoice, Memory};
+use crate::hatch_memory::FillChoice;
+use crate::hatch_tab::editor::Shown;
 use crate::hatch_tab::HatchTabEdit;
 use crate::ribbon_def::{HATCH_OPTIONS, HATCH_PROPERTIES, PATTERN_GALLERY};
 use crate::state::AppState;
@@ -26,10 +31,12 @@ pub(crate) const LABEL_W: f32 = 52.0;
 pub(crate) const FIELD_W: f32 = 58.0;
 /// Side of an angle button.
 const TURN_W: f32 = 20.0;
+/// What a value asked for and not yet taken is kept under, beside its field.
+const WANTED: &str = "wanted";
 /// The angles of the buttons beside the angle field, in degrees.
 const TURNS: [f64; 4] = [0.0, 45.0, 90.0, 135.0];
 
-/// Draw the control of a Hatch Creation slot; returns the change made.
+/// Draw the control of a hatch tab's slot; returns the change made.
 pub fn show(
     ui: &mut Ui,
     theme: &Theme,
@@ -37,20 +44,34 @@ pub fn show(
     slot: &str,
     state: &AppState,
 ) -> Option<HatchTabEdit> {
-    if !state.hatching() {
-        return None;
-    }
+    let known = [PATTERN_GALLERY, HATCH_PROPERTIES, HATCH_OPTIONS].contains(&slot);
+    let shown = state.hatch_shown().filter(|_| known)?;
     if !state.hatch_tab_ready() {
         ui.disable();
     }
-    let memory = state.defaults().hatch.get();
+    let id = if state.hatching() {
+        id
+    } else {
+        // What is typed for some hatches is not for the ones picked next.
+        let id = id.with(selection_hash(state.selection()));
+        // A change is made at once: no value is waited for.
+        for field in ["scale", "spacing", "angle"] {
+            ui.data_mut(|d| d.remove::<f64>(id.with(field).with(WANTED)));
+        }
+        id
+    };
     match slot {
         PATTERN_GALLERY => {
             let library = &state.defaults().library;
+            let mut memory = shown.memory;
+            if shown.fill_varies {
+                // None of the pictures is outlined.
+                memory.fill = FillChoice::Named(String::new());
+            }
             crate::hatch_gallery::show(ui, theme, id, &memory, library)
         }
-        HATCH_PROPERTIES => properties(ui, theme, id, &memory, &state.reading()),
-        HATCH_OPTIONS => options(ui, theme, id, &memory),
+        HATCH_PROPERTIES => properties(ui, theme, id, &shown, &state.reading()),
+        HATCH_OPTIONS => options(ui, theme, id, &shown),
         _ => None,
     }
 }
@@ -79,7 +100,8 @@ pub(crate) fn label(ui: &Ui, theme: &Theme, row: usize, text: &str) {
 }
 
 /// A number typed, or stepped by `step` with the wheel. `show` writes it and
-/// `read` reads it; a value `read` refuses changes nothing.
+/// `read` reads it; a value `read` refuses changes nothing. A `value` that is
+/// not a number stands for several: the field is empty and says so.
 pub(crate) fn number(
     ui: &mut Ui,
     rect: Rect,
@@ -89,14 +111,18 @@ pub(crate) fn number(
     show: &dyn Fn(f64) -> String,
     read: &dyn Fn(&str) -> Option<f64>,
 ) -> Option<f64> {
-    let (text_id, wanted_id) = (id.with("text"), id.with("wanted"));
+    let (text_id, wanted_id) = (id.with("text"), id.with(WANTED));
     // The value asked for and not yet taken by HATCH is shown meanwhile.
     let wanted = ui.data(|d| d.get_temp::<f64>(wanted_id));
     let base = wanted.filter(|w| *w != value).unwrap_or(value);
     let mut text = ui
         .data(|d| d.get_temp::<String>(text_id))
-        .unwrap_or_else(|| show(base));
+        .unwrap_or_else(|| match base.is_nan() {
+            true => String::new(),
+            false => show(base),
+        });
     let field = egui::TextEdit::singleline(&mut text)
+        .hint_text(if base.is_nan() { tr(VARIES) } else { "".into() })
         .margin(egui::Margin::symmetric(4, 2))
         .font(FontId::proportional(11.5));
     let response = ui.put(rect, field);
@@ -117,7 +143,7 @@ pub(crate) fn number(
         if wheel != 0.0 {
             let next = base + step * f64::from(wheel.signum());
             // Only a value the field would take (a scale stays positive).
-            made = Some(next).filter(|v| read(&show(*v)).is_some());
+            made = Some(next).filter(|v| !v.is_nan() && read(&show(*v)).is_some());
             if let Some(v) = made {
                 text = show(v);
             }
@@ -155,9 +181,10 @@ fn properties(
     ui: &mut Ui,
     theme: &Theme,
     id: Id,
-    memory: &Memory,
+    shown: &Shown,
     reading: &Reading,
 ) -> Option<HatchTabEdit> {
+    let memory = &shown.memory;
     let area = ui.max_rect();
     let field = |row| row_rect(area, row, LABEL_W, FIELD_W);
     let mut edit = None;
@@ -165,6 +192,10 @@ fn properties(
         let made = number(ui, field(row), id.with(key), value, 1.0, &plain, &positive);
         made.filter(|v| *v > 0.0)
     };
+    if shown.mixed {
+        label(ui, theme, 0, &tr(VARIES));
+        return None;
+    }
     match memory.fill {
         FillChoice::Solid => {
             label(ui, theme, 0, &t!("Solid fill"));
@@ -283,18 +314,22 @@ fn style_name(style: HatchStyle) -> std::borrow::Cow<'static, str> {
     }
 }
 
-fn options(ui: &mut Ui, theme: &Theme, id: Id, memory: &Memory) -> Option<HatchTabEdit> {
+fn options(ui: &mut Ui, theme: &Theme, id: Id, shown: &Shown) -> Option<HatchTabEdit> {
     let mut edit = None;
-    let mut associative = memory.associative;
+    let mut associative = shown.memory.associative;
     let place = row_rect(ui.max_rect(), 0, 0.0, ui.max_rect().width());
-    if check(ui, place, &mut associative, &t!("Associative")) {
+    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(place));
+    if !shown.associable {
+        row.disable();
+    }
+    if check(&mut row, place, &mut associative, &t!("Associative")) {
         edit = Some(HatchTabEdit::Associative(associative));
     }
     label(ui, theme, 1, &t!("Islands"));
     let width = ui.max_rect().width() - LABEL_W;
     let place = row_rect(ui.max_rect(), 1, LABEL_W, width);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place));
-    let current = style_name(memory.style);
+    let current = shown.style.map_or_else(|| tr(VARIES), style_name);
     loricad_ui::widgets::dropdown(
         &mut child,
         theme,
@@ -304,9 +339,9 @@ fn options(ui: &mut Ui, theme: &Theme, id: Id, memory: &Memory) -> Option<HatchT
         |ui| {
             for style in [HatchStyle::Normal, HatchStyle::Outer, HatchStyle::Ignore] {
                 if ui
-                    .selectable_label(memory.style == style, style_name(style))
+                    .selectable_label(shown.style == Some(style), style_name(style))
                     .clicked()
-                    && memory.style != style
+                    && shown.style != Some(style)
                 {
                     edit = Some(HatchTabEdit::Style(style));
                 }

@@ -16,6 +16,7 @@ use loricad_ui::{key, widgets};
 
 use super::{paint_row, paint_sample, Choice, Draft, LIST_HEIGHT, LOAD_WIDTH, ROW_HEIGHT};
 use crate::app::LoriCADApp;
+use crate::picker::Cleared;
 use crate::state::AppState;
 use crate::text::plural;
 use rust_i18n::t;
@@ -170,10 +171,12 @@ impl LoadState {
 
 /// Ask for a `.lin` file and offer what it holds; says why on the status bar
 /// when it cannot be read.
-pub(super) fn choose_lin_file(state: &mut AppState, draft: &mut Draft) {
-    let Some(path) = state
-        .picker
-        .open_file(&t!("Select Linetype File"), None, LIN_FILTER)
+pub(super) fn choose_lin_file(state: &mut AppState, draft: &mut Draft, pass: Cleared) {
+    let Some(path) =
+        state
+            .picker
+            .with(pass)
+            .open_file(&t!("Select Linetype File"), None, LIN_FILTER)
     else {
         return;
     };
@@ -207,8 +210,8 @@ impl LoriCADApp {
                     widgets::field_label(ui, theme, &t!("Source:"));
                     ui.label(&state.source);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if widgets::file_button(ui, theme, &t!("File...")) {
-                            choice = Some(Choice::LoadFile);
+                        if let Some(pass) = Cleared::button(ui, theme, &t!("File...")) {
+                            choice = Some(Choice::LoadFile(pass));
                         }
                         if widgets::secondary_button(ui, theme, &t!("My library")).clicked() {
                             choice = Some(Choice::LoadLibrary);

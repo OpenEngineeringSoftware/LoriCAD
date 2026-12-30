@@ -5,6 +5,7 @@ use eframe::egui;
 use loricad_ui::{widgets, Theme};
 
 use crate::locations::Location;
+use crate::picker::Cleared;
 use crate::settings::{Settings, AUTOSAVE_CHOICES};
 use crate::settings_ui::FolderRequest;
 use loricad_ui::key;
@@ -52,8 +53,8 @@ fn location_row(
                     location.set(draft, None);
                 }
             });
-            if widgets::file_button(ui, theme, &t!("Browse...")) {
-                *request = Some(FolderRequest::Choose(location));
+            if let Some(pass) = Cleared::button(ui, theme, &t!("Browse...")) {
+                *request = Some(FolderRequest::Choose(location, pass));
             }
             let color = if set {
                 theme.colors.text

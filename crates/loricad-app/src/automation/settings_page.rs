@@ -131,8 +131,9 @@ fn connection_groups(
         if let Some(i) = remove {
             draft.automation_roots.remove(i);
         }
-        if widgets::secondary_button(ui, theme, &t!("Add folder...")).clicked() {
-            *request = Some(crate::settings_ui::FolderRequest::Approve);
+        let add = crate::picker::Cleared::button(ui, theme, &t!("Add folder..."));
+        if let Some(pass) = add {
+            *request = Some(crate::settings_ui::FolderRequest::Approve(pass));
         }
     });
 }

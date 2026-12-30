@@ -4,7 +4,31 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+mod ask;
+
+pub use ask::{Cleared, FileAsk};
+
+/// The file dialogs, behind the wait that keeps them above LoriCAD's own
+/// windows: only code that did it has a [`Cleared`] (see `picker/ask.rs`).
 pub trait FilePicker {
+    /// The dialogs, for one to be opened now.
+    fn with(&mut self, pass: Cleared) -> &mut dyn FileDialogs;
+
+    /// What the picker has to say about its last dialog, once.
+    fn problem(&mut self) -> Option<Problem>;
+}
+
+impl<T: FileDialogs> FilePicker for T {
+    fn with(&mut self, _: Cleared) -> &mut dyn FileDialogs {
+        self
+    }
+
+    fn problem(&mut self) -> Option<Problem> {
+        self.take_problem()
+    }
+}
+
+pub trait FileDialogs {
     /// Ask for a drawing to open, starting in `directory` if known; `None`
     /// if the user cancelled.
     fn open(&mut self, directory: Option<&Path>) -> Option<PathBuf>;
@@ -108,7 +132,7 @@ impl NativePicker {
     }
 }
 
-impl FilePicker for NativePicker {
+impl FileDialogs for NativePicker {
     fn open(&mut self, directory: Option<&Path>) -> Option<PathBuf> {
         let mut dialog = rfd::FileDialog::new().set_title("Open drawing");
         if let Some(directory) = directory {
@@ -192,7 +216,7 @@ impl crate::state::AppState {
     /// anything (once a frame is enough): a short line in the status bar and the
     /// whole explanation in the command line's history.
     pub fn report_picker_problem(&mut self) {
-        if let Some(problem) = self.picker.take_problem() {
+        if let Some(problem) = self.picker.problem() {
             self.message = problem.brief;
             self.cmdline.say(problem.details);
         }
@@ -209,7 +233,7 @@ mod scripted {
     use std::path::{Path, PathBuf};
     use std::rc::Rc;
 
-    use super::{FilePicker, Filter};
+    use super::{FileDialogs, Filter};
 
     /// What a test tells the picker to answer, and what it was asked.
     #[derive(Default)]
@@ -288,7 +312,7 @@ mod scripted {
     #[derive(Default)]
     pub struct ScriptedPicker(pub Script);
 
-    impl FilePicker for ScriptedPicker {
+    impl FileDialogs for ScriptedPicker {
         fn open(&mut self, directory: Option<&Path>) -> Option<PathBuf> {
             let mut data = self.0 .0.borrow_mut();
             data.open_dialogs += 1;
@@ -348,7 +372,7 @@ mod tests {
     /// A picker that answers nothing and has a problem to report once.
     struct Troubled(Option<Problem>);
 
-    impl FilePicker for Troubled {
+    impl FileDialogs for Troubled {
         fn open(&mut self, _: Option<&Path>) -> Option<PathBuf> {
             None
         }

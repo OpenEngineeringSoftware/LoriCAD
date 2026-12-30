@@ -11,6 +11,7 @@ use loricad_ui::widgets;
 use rust_i18n::t;
 
 use super::LoriCADApp;
+use crate::picker::Cleared;
 
 const WIDTH: f32 = 700.0;
 const LIST_HEIGHT: f32 = 220.0;
@@ -93,7 +94,7 @@ impl LoriCADApp {
                 ui.horizontal(|ui| {
                     ui.label(t!("Path:"));
                     // The buttons are laid out first, the field takes what is left.
-                    let mut browse = false;
+                    let mut browse = None;
                     widgets::field_row(ui, path, |ui| {
                         if widgets::secondary_button(ui, theme, &t!("Cancel")).clicked() {
                             choice = Some(Choice::PathCancel);
@@ -101,12 +102,12 @@ impl LoriCADApp {
                         if widgets::primary_button(ui, theme, &t!("OK")).clicked() {
                             choice = Some(Choice::PathOk);
                         }
-                        browse = widgets::file_button(ui, theme, &t!("Browse..."));
+                        browse = Cleared::button(ui, theme, &t!("Browse..."));
                     });
-                    if browse {
+                    if let Some(pass) = browse {
                         let dir = selected
                             .and_then(|l| PathBuf::from(&l.path).parent().map(PathBuf::from));
-                        if let Some(found) = self.state.picker.open_file(
+                        if let Some(found) = self.state.picker.with(pass).open_file(
                             &t!("Select Image File"),
                             dir.as_deref().filter(|d| d.is_dir()),
                             PICTURES,

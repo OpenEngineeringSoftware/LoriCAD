@@ -23,7 +23,7 @@ pub use dialog_window::{
     stretch as dialog_stretch,
 };
 pub use field_row::{field_row, field_row_with};
-pub use file_button::file_button;
+pub use file_button::{file_button, windows_let_down};
 pub use placement::{forget as forget_placement, settle as settle_placement};
 pub use switch::switch;
 

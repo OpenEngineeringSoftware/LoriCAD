@@ -29,7 +29,12 @@ pub fn keep_above_main(ctx: &egui::Context, key: egui::Id) {
         .input_for(egui::ViewportId::ROOT, |i| i.viewport().focused)
         .unwrap_or(false);
     // Let down while a system window (a file dialog) opens: see `file_button`.
-    let top = (mine || root) && !super::file_button::let_down(ctx);
+    let down = super::file_button::let_down(ctx);
+    if down {
+        // Another pass is needed to raise the window again.
+        ctx.request_repaint();
+    }
+    let top = (mine || root) && !down;
     if ctx.data(|d| d.get_temp::<bool>(key)) != Some(top) {
         ctx.data_mut(|d| d.insert_temp(key, top));
         ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(if top {

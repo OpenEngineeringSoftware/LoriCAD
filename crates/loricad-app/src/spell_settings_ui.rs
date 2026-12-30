@@ -9,6 +9,7 @@ use loricad_files::spell::{DictionaryInfo, ScanNote};
 use loricad_ui::{widgets, Theme};
 use rust_i18n::t;
 
+use crate::picker::Cleared;
 use crate::spell_memory::Memory;
 
 /// Most added words listed at once; the rest are reached by the language's
@@ -26,7 +27,7 @@ pub struct Page<'a> {
     /// Set when the user pressed Rescan.
     pub rescan: bool,
     /// Set when the user pressed Add dictionary.
-    pub add: bool,
+    pub add: Option<Cleared>,
 }
 
 pub fn page(ui: &mut egui::Ui, theme: &Theme, page: &mut Page<'_>) {
@@ -101,9 +102,7 @@ fn installed(ui: &mut egui::Ui, theme: &Theme, page: &mut Page<'_>) {
             if widgets::secondary_button(ui, theme, &t!("Rescan")).clicked() {
                 page.rescan = true;
             }
-            if widgets::secondary_button(ui, theme, &t!("Add dictionary...")).clicked() {
-                page.add = true;
-            }
+            page.add = Cleared::button(ui, theme, &t!("Add dictionary..."));
         });
         if let Some(folder) = &page.folder {
             note(
@@ -123,6 +122,7 @@ fn installed(ui: &mut egui::Ui, theme: &Theme, page: &mut Page<'_>) {
 pub fn add_dictionary(
     picker: &mut dyn crate::picker::FilePicker,
     folder: Option<&std::path::Path>,
+    pass: Cleared,
 ) -> Option<(String, bool)> {
     let Some(folder) = folder else {
         return Some((
@@ -130,7 +130,7 @@ pub fn add_dictionary(
             false,
         ));
     };
-    let picked = picker.open_file(
+    let picked = picker.with(pass).open_file(
         &t!("Add dictionary"),
         None,
         ("Hunspell dictionary", &["aff", "dic"]),

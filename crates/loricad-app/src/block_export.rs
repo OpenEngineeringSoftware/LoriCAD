@@ -26,7 +26,11 @@ impl AppState {
     /// Asks where to write the block (an `.lcblock`, or a DXF) and writes it.
     /// Returns the line for the window's status bar, or `None` when the user
     /// cancelled. What did not carry across goes in the command line.
-    pub(crate) fn export_block(&mut self, which: Exported) -> Option<String> {
+    pub(crate) fn export_block(
+        &mut self,
+        which: Exported,
+        pass: crate::picker::Cleared,
+    ) -> Option<String> {
         let (file, mut notes) = match self.block_file(&which) {
             Ok(made) => made,
             Err(why) => return Some(why),
@@ -34,7 +38,7 @@ impl AppState {
         let suggested = format!("{}.{EXTENSION}", file.name());
         let directory = self.folder_for_dialogs(self.docs[self.active].path.as_deref());
         let kinds = [lcblock_filter(), loricad_files::dxf_filter()];
-        let chosen = self.picker.save_as_one_of(
+        let chosen = self.picker.with(pass).save_as_one_of(
             &t!("Export block"),
             &suggested,
             directory.as_deref(),

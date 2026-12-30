@@ -56,6 +56,7 @@ impl AppState {
         draft: Option<&crate::layouts::PageDraft>,
         format: PlotFormat,
         view: bool,
+        pass: crate::picker::Cleared,
     ) -> bool {
         let doc = &self.docs[self.active];
         let space = draft.map_or_else(
@@ -77,7 +78,7 @@ impl AppState {
         };
         let suggested = format!("{}-{}.{}", doc.title, name, format.extension());
         let directory = self.folder_for_dialogs(doc.path.as_deref());
-        let Some(chosen) = self.picker.save(
+        let Some(chosen) = self.picker.with(pass).save(
             &rust_i18n::t!("Plot to file"),
             &suggested,
             directory.as_deref(),
@@ -97,7 +98,7 @@ mod tests {
     use loricad_core::{Entity, Point};
 
     use super::PlotFormat;
-
+    use crate::picker::Cleared;
     use crate::picker::{Script, ScriptedPicker};
     use crate::state::AppState;
 
@@ -121,7 +122,7 @@ mod tests {
     fn plotting_writes_a_pdf_and_leaves_the_drawing_untouched() {
         let (mut state, script, dir) = state_in_a_layout("writes");
         script.will_save_to(Some(dir.join("sheet")));
-        assert!(state.plot_layout_with(None, PlotFormat::Pdf, false));
+        assert!(state.plot_layout_with(None, PlotFormat::Pdf, false, Cleared::for_test()));
         assert_eq!(script.suggested(), ["Drawing1-Layout1.pdf"]);
         assert_eq!(script.filters(), ["PDF file"]);
         let bytes = std::fs::read(dir.join("sheet.pdf")).expect("the extension was added");
@@ -134,7 +135,7 @@ mod tests {
         assert!(state.docs[0].is_modified() && state.docs[0].path.is_none());
 
         script.will_save_to(Some(dir.join("sheet.svg")));
-        assert!(state.plot_layout_with(None, PlotFormat::Svg, false));
+        assert!(state.plot_layout_with(None, PlotFormat::Svg, false, Cleared::for_test()));
         assert_eq!(script.filters(), ["PDF file", "SVG file"]);
         let svg = std::fs::read_to_string(dir.join("sheet.svg")).unwrap();
         assert!(svg.contains("<polyline"));
@@ -145,12 +146,12 @@ mod tests {
     fn a_cancelled_dialog_plots_nothing_from_either_tab() {
         let (mut state, _, dir) = state_in_a_layout("needs");
         assert!(
-            !state.plot_layout_with(None, PlotFormat::Pdf, false),
+            !state.plot_layout_with(None, PlotFormat::Pdf, false, Cleared::for_test()),
             "cancelled"
         );
         state.enter_model();
         assert!(
-            !state.plot_layout_with(None, PlotFormat::Pdf, false),
+            !state.plot_layout_with(None, PlotFormat::Pdf, false, Cleared::for_test()),
             "cancelled"
         );
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);

@@ -12,6 +12,7 @@ use loricad_ui::widgets;
 use rust_i18n::t;
 
 use super::LoriCADApp;
+use crate::picker::Cleared;
 use crate::xref_source::{source_problem, stem_of, DRAWINGS};
 
 const WIDTH: f32 = 560.0;
@@ -35,7 +36,10 @@ impl LoriCADApp {
             // The file chooser opens first, as AutoCAD's does; cancelling it
             // ends the command.
             if draft.source_path.trim().is_empty() {
-                match self.state.picker.open_file(
+                let Some(pass) = Cleared::wait(ctx, "xref") else {
+                    return;
+                };
+                match self.state.picker.with(pass).open_file(
                     &t!("Attach External Reference"),
                     dir.as_deref(),
                     DRAWINGS,
@@ -147,13 +151,15 @@ fn name_and_path(
             ui.add(egui::TextEdit::singleline(&mut draft.name).desired_width(f32::INFINITY));
             ui.end_row();
             ui.label(t!("Path:"));
-            let mut browse = false;
+            let mut browse = None;
             widgets::field_row(ui, &mut draft.source_path, |ui| {
-                browse = widgets::file_button(ui, theme, &t!("Browse..."));
+                browse = Cleared::button(ui, theme, &t!("Browse..."));
             });
-            if browse {
+            if let Some(pass) = browse {
                 if let Some(path) =
-                    picker.open_file(&t!("Attach External Reference"), dir, DRAWINGS)
+                    picker
+                        .with(pass)
+                        .open_file(&t!("Attach External Reference"), dir, DRAWINGS)
                 {
                     choose(draft, &path);
                 }

@@ -12,6 +12,8 @@ impl eframe::App for LoriCADApp {
 
     fn ui(&mut self, root: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = &root.ctx().clone();
+        let in_windows = crate::session::pops_out(self.state.settings.popout_windows);
+        self.state.command_dialogs.file_ask.set_waits(in_windows);
         self.apply_layout_request(ctx);
         if !self.io_waker_set {
             // A finished file job wakes the window to collect it.
@@ -64,6 +66,8 @@ impl eframe::App for LoriCADApp {
         self.block_close_dialog(ctx);
         self.block_save_as_dialog(ctx);
         self.consent_dialog(ctx);
+        self.state.run_file_ask(ctx);
+        self.install_picked_plugin(ctx);
         self.autosave_when_due(ctx);
         self.update_window_title(ctx);
         crate::window_memory::observe(ctx);

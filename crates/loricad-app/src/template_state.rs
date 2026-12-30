@@ -71,12 +71,16 @@ impl AppState {
     /// Ask where, and write a copy of the active drawing there as a template
     /// (starting in the templates folder). The drawing itself stays as it is.
     pub fn save_as_template(&mut self) -> bool {
+        self.ask_file(Self::choose_template).unwrap_or(false)
+    }
+
+    fn choose_template(&mut self, pass: crate::picker::Cleared) -> bool {
         let doc = &self.docs[self.active];
         let suggested = format!("{}.{}", doc.title, loricad_files::TEMPLATE_EXTENSION);
         let directory = self.templates_dir.clone().inspect(|d| {
             let _ = std::fs::create_dir_all(d);
         });
-        let Some(chosen) = self.picker.save(
+        let Some(chosen) = self.picker.with(pass).save(
             "Save as template",
             &suggested,
             directory.as_deref(),

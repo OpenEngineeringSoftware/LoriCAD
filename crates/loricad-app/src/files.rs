@@ -114,10 +114,12 @@ impl AppState {
 
     /// Ask which drawing to open, and open it.
     pub fn open_dialog(&mut self) {
-        let directory = self.recent.last_folder();
-        if let Some(path) = self.picker.open(directory.as_deref()) {
-            self.open_path(&path);
-        }
+        self.ask_file(|state, pass| {
+            let directory = state.recent.last_folder();
+            if let Some(path) = state.picker.with(pass).open(directory.as_deref()) {
+                state.open_path(&path);
+            }
+        });
     }
 
     /// Open the `index`th recent file.
@@ -194,21 +196,24 @@ impl AppState {
 
     /// Save drawing `index` to its file, or ask where if it has none.
     pub fn save_doc(&mut self, index: usize) -> bool {
-        if self
-            .docs
-            .get(index)
-            .is_some_and(crate::state::Doc::is_read_only)
-        {
-            return self.save_doc_as(index);
+        self.save_in_place(index)
+            .unwrap_or_else(|| self.save_doc_as(index))
+    }
+
+    /// Save drawing `index` to its own file; `None` when it has none to be
+    /// saved to, so the user has to be asked for one.
+    fn save_in_place(&mut self, index: usize) -> Option<bool> {
+        let Some(doc) = self.docs.get(index) else {
+            return Some(false);
+        };
+        if doc.is_read_only() {
+            return None;
         }
-        if self.docs.get(index).is_some_and(|d| d.lcblock.is_some()) {
-            return self.save_lcblock(index);
+        if doc.lcblock.is_some() {
+            return Some(self.save_lcblock(index));
         }
-        match self.docs.get(index).map(|d| d.path.clone()) {
-            Some(Some(path)) => self.write_doc(index, &path),
-            Some(None) => self.save_doc_as(index),
-            None => false,
-        }
+        let path = doc.path.clone()?;
+        Some(self.write_doc(index, &path))
     }
 
     fn write_doc(&mut self, index: usize, path: &Path) -> bool {
@@ -325,6 +330,9 @@ impl AppState {
     /// Count down to a save begun by `answer_confirm_later`, starting it when
     /// the time comes. True while the question should not be drawn.
     pub(crate) fn hold_confirm(&mut self) -> bool {
+        if self.command_dialogs.file_ask.is_pending() {
+            return true;
+        }
         let Some(confirm) = self.quit.confirm.as_mut() else {
             return false;
         };
@@ -336,14 +344,18 @@ impl AppState {
             return true;
         }
         let uid = confirm.pending.first().copied();
-        if let Some(i) = self.docs.iter().position(|d| Some(d.uid) == uid) {
-            if !self.save_doc(i) {
-                if let Some(confirm) = self.quit.confirm.as_mut() {
+        let save = move |state: &mut Self, pass| {
+            let Some(i) = state.docs.iter().position(|d| Some(d.uid) == uid) else {
+                return;
+            };
+            let saved = state.save_in_place(i);
+            if !saved.unwrap_or_else(|| state.choose_save(i, pass)) {
+                if let Some(confirm) = state.quit.confirm.as_mut() {
                     confirm.set_saving(None);
                 }
             }
-        }
-        false
+        };
+        self.ask_file(save).is_none()
     }
 
     /// The front drawing is settled: ask about the next, or finish.

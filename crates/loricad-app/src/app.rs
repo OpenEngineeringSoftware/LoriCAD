@@ -54,7 +54,6 @@ mod overkill_dialog;
 mod page_setup_dialog;
 mod panels;
 mod plot_dialog;
-mod plot_start;
 mod plugin_bindings;
 mod plugin_form;
 mod plugin_panels;

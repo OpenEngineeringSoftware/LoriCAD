@@ -275,7 +275,7 @@ impl Settings {
 
     /// Ask for a folder and approve it for automation (once). Nothing is
     /// approved if the user cancels.
-    pub fn approve_folder(&mut self, picker: &mut dyn crate::picker::FilePicker) {
+    pub fn approve_folder(&mut self, picker: &mut dyn crate::picker::FileDialogs) {
         if let Some(folder) = picker.folder("Approve a folder for assistants") {
             if !self.automation_roots.contains(&folder) {
                 self.automation_roots.push(folder);
@@ -288,7 +288,7 @@ impl Settings {
     pub fn choose_folder(
         &mut self,
         location: crate::locations::Location,
-        picker: &mut dyn crate::picker::FilePicker,
+        picker: &mut dyn crate::picker::FileDialogs,
     ) {
         if let Some(folder) = picker.folder(location.label()) {
             location.set(self, Some(folder));

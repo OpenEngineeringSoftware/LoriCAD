@@ -110,7 +110,7 @@ impl LoriCADApp {
             notes: &notes,
             folder: dictionary_folder,
             rescan: false,
-            add: false,
+            add: None,
         };
         let plugin_request = std::cell::RefCell::new(None);
         // As a window of its own the dialog is as big as the monitor allows,
@@ -173,11 +173,13 @@ impl LoriCADApp {
 
         self.settings_tab = tab;
         let (mut rescan, add) = (spell_page.rescan, spell_page.add);
-        if add {
+        if let Some(pass) = add {
             let folder = Location::Dictionaries.resolve(&draft);
-            if let Some((said, changed)) =
-                crate::spell_settings_ui::add_dictionary(&mut *self.state.picker, folder.as_deref())
-            {
+            if let Some((said, changed)) = crate::spell_settings_ui::add_dictionary(
+                &mut *self.state.picker,
+                folder.as_deref(),
+                pass,
+            ) {
                 self.state.message = said;
                 rescan |= changed;
             }
@@ -191,9 +193,9 @@ impl LoriCADApp {
         }
         if let Some(request) = request {
             match request {
-                FolderRequest::Approve => draft.approve_folder(&mut *self.state.picker),
-                FolderRequest::Choose(location) => {
-                    draft.choose_folder(location, &mut *self.state.picker);
+                FolderRequest::Approve(pass) => draft.approve_folder(self.state.picker.with(pass)),
+                FolderRequest::Choose(location, pass) => {
+                    draft.choose_folder(location, self.state.picker.with(pass));
                 }
             }
             // The list above was drawn before the folder came back.

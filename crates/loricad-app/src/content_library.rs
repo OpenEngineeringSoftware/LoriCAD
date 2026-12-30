@@ -133,12 +133,16 @@ impl crate::state::AppState {
     /// file is read here, before the window is shown, so a big DWG holds the
     /// app for as long as opening it would.
     pub(crate) fn pick_blocks_to_import(&mut self) {
+        self.ask_file(Self::import_blocks);
+    }
+
+    fn import_blocks(&mut self, pass: crate::picker::Cleared) {
         const FILES: crate::picker::Filter = (
             "Drawings and block files",
             loricad_content::lcblock::IMPORT_EXTENSIONS,
         );
         let title = rust_i18n::t!("Import blocks");
-        let Some(path) = self.picker.open_file(&title, None, FILES) else {
+        let Some(path) = self.picker.with(pass).open_file(&title, None, FILES) else {
             return;
         };
         let file = path
@@ -163,18 +167,25 @@ impl crate::state::AppState {
     /// Content Manager for import, each as a block. The files are read on a
     /// thread of their own; `ctx`, when given, is woken as each one comes.
     pub(crate) fn pick_folder_to_import(&mut self, ctx: Option<eframe::egui::Context>) {
-        let title = rust_i18n::t!("Import a folder of blocks");
-        if let Some(path) = self.picker.folder(&title) {
-            self.command_dialogs.content.start_folder_import(&path, ctx);
-        }
+        self.ask_file(move |state, pass| {
+            let title = rust_i18n::t!("Import a folder of blocks");
+            if let Some(path) = state.picker.with(pass).folder(&title) {
+                let content = &mut state.command_dialogs.content;
+                content.start_folder_import(&path, ctx);
+            }
+        });
     }
 
     /// Asks for a `.pat` file and offers its hatch patterns to the Content
     /// Manager for import.
     pub(crate) fn pick_patterns_to_import(&mut self) {
+        self.ask_file(Self::import_patterns);
+    }
+
+    fn import_patterns(&mut self, pass: crate::picker::Cleared) {
         const PAT: crate::picker::Filter = ("Hatch patterns", &["pat"]);
         let title = rust_i18n::t!("Import hatch patterns");
-        let Some(path) = self.picker.open_file(&title, None, PAT) else {
+        let Some(path) = self.picker.with(pass).open_file(&title, None, PAT) else {
             return;
         };
         let file = path

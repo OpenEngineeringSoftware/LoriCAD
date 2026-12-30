@@ -34,8 +34,10 @@ fn attaching(answer: Option<PathBuf>) -> (LoriCADApp, egui::Context, Script) {
         .start_command("XATTACH", crate::xref_cmd::attach_dialog);
     app.state.settle_command();
     let ctx = egui::Context::default();
-    frame_with_windows(&mut app, &ctx, 0.0);
-    frame_with_windows(&mut app, &ctx, 0.02);
+    // The chooser waits two frames for the app's own windows to be let down.
+    for i in 0..4 {
+        frame_with_windows(&mut app, &ctx, f64::from(i) * 0.02);
+    }
     (app, ctx, script)
 }
 

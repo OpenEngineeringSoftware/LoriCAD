@@ -100,17 +100,7 @@ impl AppState {
                 });
             }
             Request::InsertFile => {
-                let directory = self.folder_for_dialogs(self.docs[self.active].path.as_deref());
-                let title = rust_i18n::t!("Insert a block from a file");
-                let filter = crate::blocks_palette::file_filter();
-                let Some(path) = self.picker.open_file(&title, directory.as_deref(), filter) else {
-                    return;
-                };
-                let options = self.settings.blocks_palette.insert;
-                let live = self.command_dialogs.blocks.live(options);
-                self.start_command("INSERT", move |ed| {
-                    crate::blocks_palette::insert_from_file(ed, &path, live)
-                });
+                self.ask_file(Self::insert_block_file);
             }
             Request::Favourite(id, on) => {
                 let library = &self.defaults().library;
@@ -129,9 +119,11 @@ impl AppState {
                 self.command_dialogs.content.open_on(place);
             }
             Request::Export(which) => {
-                if let Some(said) = self.export_block(which) {
-                    self.command_dialogs.blocks.say(said);
-                }
+                self.ask_file(move |state, pass| {
+                    if let Some(said) = state.export_block(which, pass) {
+                        state.command_dialogs.blocks.say(said);
+                    }
+                });
             }
             Request::AddToLibrary(name) => {
                 let defaults = Arc::clone(self.defaults());
@@ -144,6 +136,23 @@ impl AppState {
                 self.command_dialogs.content.add_drawing_block(&name, &env);
             }
         }
+    }
+
+    /// Asks for a drawing or block file and places what it holds with the
+    /// palette's options.
+    fn insert_block_file(&mut self, pass: crate::picker::Cleared) {
+        let directory = self.folder_for_dialogs(self.docs[self.active].path.as_deref());
+        let title = rust_i18n::t!("Insert a block from a file");
+        let filter = crate::blocks_palette::file_filter();
+        let picker = self.picker.with(pass);
+        let Some(path) = picker.open_file(&title, directory.as_deref(), filter) else {
+            return;
+        };
+        let options = self.settings.blocks_palette.insert;
+        let live = self.command_dialogs.blocks.live(options);
+        self.start_command("INSERT", move |ed| {
+            crate::blocks_palette::insert_from_file(ed, &path, live)
+        });
     }
 
     /// Places the drawing's block `name` with the palette's options, read

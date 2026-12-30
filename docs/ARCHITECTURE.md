@@ -525,6 +525,13 @@ Rules that follow:
   switched to, not opened twice; a blank untouched drawing makes way for the
   one being opened. File dialogs sit behind `FilePicker`, so tests script them.
 
+  Dialogs and panels in windows of their own are kept above the main window, so
+  they are let down for two frames before a file dialog opens (`picker/ask.rs`).
+  `FilePicker::with` takes a `Cleared`, the proof that this was done, so a file
+  dialog that skips it does not compile: a command or a request goes through
+  `AppState::ask_file` (any plain button will do), a button that needs the answer
+  in place is `Cleared::button`, and code run on every frame uses `Cleared::wait`.
+
 ## Object groups
 
 A group has a case-insensitive name and belongs to the drawing. It lists entity IDs in one space and can reference child groups. Draw order, layers and geometry stay on the entities. An entity or child group may have more than one parent. The document indexes memberships in both directions and excludes unavailable objects from interactive selection. The Group Selection toggle, Ctrl+H or `PICKSTYLE` controls whether a pick expands through selectable groups. Individual-object prompts remain individual picks (GROUPEDIT's Add and Remove hold group expansion off for their prompt). The setting is shared with a running command, so Ctrl+H, which is transparent, changes its next pick. `PICKSTYLE` accepts 0 to 3 and reads bit 1 only; bit 2 (associative hatches) is not stored. Home > Groups > Group Bounding Box toggles the selection outline. The canvas frames the finite extents of fully selected groups in the active space and draws only the outermost selected ancestor for nested groups. It caches the bounds until the drawing, space or selection changes. Existing object grips continue to work.

@@ -201,8 +201,12 @@ impl AppState {
     /// Ask for a `.ctb` file, add it to LoriCAD's folder and use it in the
     /// dialog that is open.
     pub fn add_plot_table(&mut self) {
+        self.ask_file(Self::choose_plot_table);
+    }
+
+    fn choose_plot_table(&mut self, pass: crate::picker::Cleared) {
         let title = rust_i18n::t!("Add a Plot Style Table");
-        let picked = self.picker.open_file(&title, None, ctb_filter());
+        let picked = self.picker.with(pass).open_file(&title, None, ctb_filter());
         let Some(path) = picked else {
             return;
         };

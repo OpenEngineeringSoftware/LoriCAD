@@ -1,63 +1,81 @@
-//! A button that opens a window of the system (a file dialog, say). A dialog
-//! shown in its own OS window is kept above the main one, so it would cover
-//! that window; this button lets the dialog windows down first.
+//! Opening a window of the system (a file dialog, say). Dialogs and panels
+//! shown in their own OS windows are kept above the main one, so they would
+//! cover that window: they are let down first.
 
 use egui::Ui;
 
 use crate::Theme;
 
-/// Where a click on one such button has got to: let down, waited one pass,
-/// then the system window opened.
+/// Where one opening has got to: asked for, waited one pass, then the system
+/// window opened (which ends it).
 #[derive(Clone, Copy)]
 enum Step {
-    Clicked,
+    Asked,
     Down,
-    Opened,
+}
+
+/// The number of the main window's pass, which counts the frames whichever
+/// window is being drawn.
+fn pass_nr(ctx: &egui::Context) -> u64 {
+    ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT)
+}
+
+/// Whether what was noted in pass `noted` still holds: in that pass and the
+/// next. An opening given up half way is so forgotten by itself.
+fn holds(ctx: &egui::Context, noted: u64) -> bool {
+    noted + 1 >= pass_nr(ctx)
 }
 
 fn down_id() -> egui::Id {
     egui::Id::unique("dialogs_let_down")
 }
 
-/// Whether the dialog windows are let down for a system window just now.
+/// Whether the windows are let down for a system window just now.
 pub(super) fn let_down(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(down_id())).unwrap_or(false)
+    ctx.data(|d| d.get_temp::<u64>(down_id()))
+        .is_some_and(|noted| holds(ctx, noted))
+}
+
+/// Let the windows down for a system window, then say when to open it. Call
+/// it once a pass with the same `key`; `asked` starts it. `true` comes two
+/// passes later, once the windows are no longer above the others (a window
+/// level changes only between passes, and the system window blocks the pass
+/// that opens it); they are raised again by themselves once it is closed.
+/// With dialogs inside the main window there is nothing to wait for.
+pub fn windows_let_down(ctx: &egui::Context, key: egui::Id, asked: bool) -> bool {
+    if !super::dialog_window::viewport_mode(ctx) {
+        return asked;
+    }
+    let step = ctx
+        .data(|d| d.get_temp::<(Step, u64)>(key))
+        .filter(|(_, noted)| holds(ctx, *noted))
+        .map(|(step, _)| step);
+    let next = match step {
+        None if !asked => return false,
+        None => Some(Step::Asked),
+        Some(Step::Asked) => Some(Step::Down),
+        Some(Step::Down) => None,
+    };
+    let now = pass_nr(ctx);
+    ctx.data_mut(|d| {
+        d.insert_temp(down_id(), now);
+        match next {
+            Some(step) => {
+                d.insert_temp(key, (step, now));
+            }
+            None => d.remove::<(Step, u64)>(key),
+        }
+    });
+    ctx.request_repaint();
+    next.is_none()
 }
 
 /// A secondary button whose click opens a system window: `true` when it is
-/// time to open it. With dialogs in their own windows, that is two passes
-/// after the click, once the dialog windows are no longer above the others
-/// (a window level changes only between passes, and the system window blocks
-/// the pass that opens it); they are raised again once it is closed.
+/// time to open it (see [`windows_let_down`]).
 pub fn file_button(ui: &mut Ui, theme: &Theme, text: &str) -> bool {
     let response = super::secondary_button(ui, theme, text);
-    let ctx = ui.ctx().clone();
-    if !super::dialog_window::viewport_mode(&ctx) {
-        return response.clicked();
-    }
     let key = response.id.with("file_button_step");
-    let step = ctx.data(|d| d.get_temp::<Step>(key));
-    let next = match (step, response.clicked()) {
-        (None, true) => Some(Step::Clicked),
-        (Some(Step::Clicked), _) => Some(Step::Down),
-        (Some(Step::Down), _) => Some(Step::Opened),
-        (Some(Step::Opened), _) | (None, false) => None,
-    };
-    ctx.data_mut(|d| {
-        match next {
-            Some(step) => {
-                d.insert_temp(key, step);
-            }
-            None => d.remove::<Step>(key),
-        }
-        if next.is_some() || step.is_some() {
-            d.insert_temp(down_id(), next.is_some());
-        }
-    });
-    if next.is_some() {
-        ctx.request_repaint();
-    }
-    matches!(next, Some(Step::Opened))
+    windows_let_down(ui.ctx(), key, response.clicked())
 }
 
 #[cfg(test)]
@@ -115,6 +133,8 @@ mod tests {
         let (open, _) = pass(&ctx, &theme, vec![]);
         assert!(open, "the file dialog opens on the third pass");
         // Once it is closed, the dialogs are raised again.
+        let (open, _) = pass(&ctx, &theme, vec![]);
+        assert!(!open);
         let (open, _) = pass(&ctx, &theme, vec![]);
         assert!(!open);
         assert!(!let_down(&ctx));

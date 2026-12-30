@@ -15,6 +15,7 @@ use rust_i18n::t;
 
 use super::image_preview::Preview;
 use super::LoriCADApp;
+use crate::picker::Cleared;
 
 const WIDTH: f32 = 560.0;
 const NEUTRAL: u8 = loricad_raster::NEUTRAL;
@@ -119,9 +120,12 @@ impl LoriCADApp {
         };
         let dir = self.state.xref_host_dir().map(PathBuf::from);
         if !dialog.asked {
-            dialog.asked = true;
             if dialog.draft.source_path.trim().is_empty() {
-                match self.state.picker.open_file(
+                let Some(pass) = Cleared::wait(ctx, "image") else {
+                    self.state.command_dialogs.image_attach = Some(dialog);
+                    return;
+                };
+                match self.state.picker.with(pass).open_file(
                     &t!("Select Image File"),
                     dir.as_deref(),
                     PICTURES,
@@ -133,6 +137,7 @@ impl LoriCADApp {
                     }
                 }
             }
+            dialog.asked = true;
         }
         dialog.look(ctx, dir.as_deref());
         dialog.preview.update(ctx, NEUTRAL, NEUTRAL);
@@ -216,9 +221,9 @@ fn name_and_path(
             ui.add(egui::TextEdit::singleline(&mut dialog.draft.name).desired_width(f32::INFINITY));
             ui.end_row();
             ui.label(t!("Path:"));
-            let mut browse = false;
+            let mut browse = None;
             let typed = widgets::field_row(ui, &mut dialog.draft.source_path, |ui| {
-                browse = widgets::file_button(ui, theme, &t!("Browse..."));
+                browse = Cleared::button(ui, theme, &t!("Browse..."));
             });
             if typed.changed() {
                 let name = stem(&dialog.draft.source_path);
@@ -226,8 +231,12 @@ fn name_and_path(
                     dialog.draft.name = name;
                 }
             }
-            if browse {
-                if let Some(path) = picker.open_file(&t!("Select Image File"), dir, PICTURES) {
+            if let Some(pass) = browse {
+                if let Some(path) =
+                    picker
+                        .with(pass)
+                        .open_file(&t!("Select Image File"), dir, PICTURES)
+                {
                     dialog.choose(&path);
                 }
             }

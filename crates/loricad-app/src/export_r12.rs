@@ -72,6 +72,10 @@ impl AppState {
     /// Write a copy of the active drawing as DXF R12. What R12 cannot hold
     /// is told before a file name is asked for, and nothing is written.
     pub fn export_dxf_r12(&mut self) -> bool {
+        self.ask_file(Self::choose_export_r12).unwrap_or(false)
+    }
+
+    fn choose_export_r12(&mut self, pass: crate::picker::Cleared) -> bool {
         let doc = &self.docs[self.active];
         let refused = r12_refusals(doc.drawing().document());
         if !refused.is_empty() {
@@ -83,7 +87,7 @@ impl AppState {
         }
         let suggested = format!("{}-R12.dxf", doc.title);
         let directory = self.folder_for_dialogs(doc.source_path());
-        let Some(chosen) = self.picker.save(
+        let Some(chosen) = self.picker.with(pass).save(
             "Export DXF R12",
             &suggested,
             directory.as_deref(),

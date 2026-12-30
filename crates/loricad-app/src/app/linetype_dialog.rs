@@ -12,6 +12,7 @@ use super::LoriCADApp;
 use crate::content_manager::shelf::ShelfPlace;
 use crate::content_manager::Place;
 use crate::linetype_ui;
+use crate::picker::Cleared;
 
 mod load;
 
@@ -50,7 +51,7 @@ enum Choice {
     LoadOk,
     LoadCancel,
     /// Offer a `.lin` file's definitions.
-    LoadFile,
+    LoadFile(Cleared),
     /// Offer the stock library again.
     LoadStock,
     /// Offer the user's Content Manager library.
@@ -156,8 +157,8 @@ impl LoriCADApp {
                 }
                 self.linetype_draft = Some(draft);
             }
-            Some(Choice::LoadFile) => {
-                load::choose_lin_file(&mut self.state, &mut draft);
+            Some(Choice::LoadFile(pass)) => {
+                load::choose_lin_file(&mut self.state, &mut draft, pass);
                 self.linetype_draft = Some(draft);
             }
             Some(Choice::LoadCancel) => {

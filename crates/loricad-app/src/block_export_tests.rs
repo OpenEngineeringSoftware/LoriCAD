@@ -3,6 +3,7 @@ use loricad_content::library::CaptureRequest;
 
 use super::*;
 use crate::library_cmd_tests::drawing_with_box;
+use crate::picker::Cleared;
 use crate::picker::{Script, ScriptedPicker};
 
 fn with_picker(state: &mut AppState) -> Script {
@@ -19,7 +20,7 @@ fn a_drawing_block_is_exported_to_a_block_file_and_the_drawing_is_unchanged() {
     let path = dir.path().join("Crate.lcblock");
     script.will_save_to(Some(path.clone()));
     let revision = state.session().revision();
-    let said = state.export_block(Exported::Drawing("Box".into()));
+    let said = state.export_block(Exported::Drawing("Box".into()), Cleared::for_test());
     assert_eq!(
         said.as_deref(),
         Some("Block \"Box\" exported to Crate.lcblock.")
@@ -39,8 +40,8 @@ fn a_dxf_name_writes_a_dxf_and_a_bare_name_gets_lcblock() {
     let script = with_picker(&mut state);
     script.will_save_to(Some(dir.path().join("Box.DXF")));
     script.will_save_to(Some(dir.path().join("Bare")));
-    state.export_block(Exported::Drawing("Box".into()));
-    state.export_block(Exported::Drawing("Box".into()));
+    state.export_block(Exported::Drawing("Box".into()), Cleared::for_test());
+    state.export_block(Exported::Drawing("Box".into()), Cleared::for_test());
     let dxf = std::fs::read(dir.path().join("Box.DXF")).expect("the DXF");
     assert!(String::from_utf8_lossy(&dxf).contains("BLOCK"));
     assert!(dir.path().join("Bare.lcblock").exists());
@@ -61,10 +62,13 @@ fn a_library_block_is_exported_and_cancelling_writes_nothing() {
         .expect("added")
         .id;
     let script = with_picker(&mut state);
-    assert_eq!(state.export_block(Exported::Library(id)), None);
+    assert_eq!(
+        state.export_block(Exported::Library(id), Cleared::for_test()),
+        None
+    );
     let path = dir.path().join("FromLib.lcblock");
     script.will_save_to(Some(path.clone()));
-    state.export_block(Exported::Library(id));
+    state.export_block(Exported::Library(id), Cleared::for_test());
     assert_eq!(BlockFile::load(&path).expect("the file").name(), "Box");
 }
 
@@ -73,10 +77,10 @@ fn a_missing_block_or_a_wrong_extension_is_said() {
     let dir = tempfile::tempdir().expect("dir");
     let mut state = drawing_with_box(&dir.path().join("lib"), 2.0);
     let script = with_picker(&mut state);
-    let said = state.export_block(Exported::Drawing("Nope".into()));
+    let said = state.export_block(Exported::Drawing("Nope".into()), Cleared::for_test());
     assert_eq!(said.as_deref(), Some("Block \"Nope\" not found."));
     script.will_save_to(Some(dir.path().join("Box.txt")));
-    let said = state.export_block(Exported::Drawing("Box".into()));
+    let said = state.export_block(Exported::Drawing("Box".into()), Cleared::for_test());
     assert!(said.is_some_and(|s| s.contains(".lcblock")));
     assert!(!dir.path().join("Box.txt").exists());
 }

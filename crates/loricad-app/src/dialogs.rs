@@ -20,6 +20,8 @@ impl Default for PrintHandle {
 /// What the dialogs a command opens hold while they are open.
 #[derive(Default)]
 pub struct CommandDialogs {
+    /// The file dialog about to open (`picker/ask.rs`).
+    pub file_ask: crate::picker::FileAsk,
     /// Where paper plots go; the printers of this machine unless a test says otherwise.
     pub print: PrintHandle,
     pub aliases: Option<crate::app::alias_editor::Editor>,

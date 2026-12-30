@@ -64,7 +64,7 @@ fn a_file_offers_what_it_holds_and_says_what_it_could_not_read() {
 fn choosing_a_file_asks_for_a_lin_file_and_offers_it() {
     let (mut state, script, path) = state_picking("choose", FILE.as_bytes());
     let mut draft = draft();
-    choose_lin_file(&mut state, &mut draft);
+    choose_lin_file(&mut state, &mut draft, crate::picker::Cleared::for_test());
     let _ = std::fs::remove_file(&path);
     assert_eq!(
         script.file_dialogs(),
@@ -86,7 +86,7 @@ fn cancelling_the_file_dialog_keeps_what_was_offered() {
     state.picker = Box::new(ScriptedPicker(script));
     let mut draft = draft();
     draft.load = Some(LoadState::stock(true));
-    choose_lin_file(&mut state, &mut draft);
+    choose_lin_file(&mut state, &mut draft, crate::picker::Cleared::for_test());
     assert_eq!(draft.load.unwrap().source, "Stock library");
 }
 
@@ -98,7 +98,7 @@ fn a_file_that_cannot_be_read_says_so_and_changes_nothing() {
     state.picker = Box::new(ScriptedPicker(script));
     let mut draft = draft();
     draft.load = Some(LoadState::stock(true));
-    choose_lin_file(&mut state, &mut draft);
+    choose_lin_file(&mut state, &mut draft, crate::picker::Cleared::for_test());
     assert!(state
         .message
         .starts_with("Could not read loricad-no-such-file.lin"));
@@ -112,7 +112,7 @@ fn a_file_that_is_not_utf8_still_loads() {
     bytes.extend_from_slice(b"__\r\nA,12,-3\r\n");
     let (mut state, _, path) = state_picking("sjis", &bytes);
     let mut draft = draft();
-    choose_lin_file(&mut state, &mut draft);
+    choose_lin_file(&mut state, &mut draft, crate::picker::Cleared::for_test());
     let _ = std::fs::remove_file(&path);
     assert_eq!(draft.load.unwrap().offers[0].name, "JIS_09_29");
 }

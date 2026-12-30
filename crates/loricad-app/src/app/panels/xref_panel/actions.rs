@@ -88,14 +88,15 @@ impl Action {
                     .and_then(|r| Path::new(&r.found).parent().map(Path::to_path_buf))
                     .filter(|dir| !dir.as_os_str().is_empty());
                 let start = found.or_else(|| state.xref_host_dir().map(PathBuf::from));
-                let chosen = state
-                    .picker
-                    .open_file("Select New Path", start.as_deref(), DRAWINGS);
-                if let Some(file) = chosen {
-                    state.start_command("XREFPATH", move |ed| {
-                        crate::xref_apply::repath(ed, b, file)
-                    });
-                }
+                state.ask_file(move |state, pass| {
+                    let picker = state.picker.with(pass);
+                    let chosen = picker.open_file("Select New Path", start.as_deref(), DRAWINGS);
+                    if let Some(file) = chosen {
+                        state.start_command("XREFPATH", move |ed| {
+                            crate::xref_apply::repath(ed, b, file)
+                        });
+                    }
+                });
             }
             (Self::Bind, Some(b)) => {
                 let kind = state.xref_defaults().bind_type;

@@ -86,19 +86,22 @@ impl LoriCADApp {
                 self.plugin_runner.stop(&id);
                 return;
             }
+            // Installed by `install_picked_plugin` once it is chosen.
             Request::InstallFile => {
-                let filter = ("LoriCAD plugin", &["lcplugin"][..]);
-                let title = rust_i18n::t!("Install Plugin");
-                match self.state.picker.open_file(&title, None, filter) {
-                    Some(path) => self.install_plugin(&path, &user),
-                    None => return,
-                }
+                self.state.ask_file(|state, pass| {
+                    let filter = ("LoriCAD plugin", &["lcplugin"][..]);
+                    let title = rust_i18n::t!("Install Plugin");
+                    let picker = state.picker.with(pass);
+                    state.command_dialogs.file_ask.plugin = picker.open_file(&title, None, filter);
+                });
+                return;
             }
             Request::InstallFolder => {
-                match self.state.picker.folder(&rust_i18n::t!("Install Plugin")) {
-                    Some(path) => self.install_plugin(&path, &user),
-                    None => return,
-                }
+                self.state.ask_file(|state, pass| {
+                    let title = rust_i18n::t!("Install Plugin");
+                    state.command_dialogs.file_ask.plugin = state.picker.with(pass).folder(&title);
+                });
+                return;
             }
             Request::Remove(id) => self.remove_plugin(&id, &user),
         };
@@ -106,6 +109,15 @@ impl LoriCADApp {
             crate::plugins::discover(crate::plugins::bundled_dir().as_deref(), Some(&user));
         self.plugin_icons.borrow_mut().clear();
         self.state.cmdline.say(line);
+    }
+
+    /// Install the plugin chosen from the Plugins page, if one was.
+    pub(super) fn install_picked_plugin(&mut self, ctx: &eframe::egui::Context) {
+        if let Some(path) = self.state.command_dialogs.file_ask.plugin.take() {
+            self.plugin_files.push(path);
+            self.install_plugin_files();
+            ctx.request_repaint();
+        }
     }
 
     /// Install the `.lcplugin` files opened from a file manager or dropped on the window.

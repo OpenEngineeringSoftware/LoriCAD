@@ -134,7 +134,7 @@ impl AppState {
     /// Export the block file in the active tab as a DXF, for other CAD
     /// programs. It is the block as last saved: changes in the editor are not
     /// in it, so they are asked to be saved first.
-    pub(crate) fn export_lcblock_dxf(&mut self) -> bool {
+    pub(crate) fn export_lcblock_dxf(&mut self, pass: crate::picker::Cleared) -> bool {
         let doc = &self.docs[self.active];
         let Some(link) = doc.lcblock.as_ref() else {
             return false;
@@ -146,7 +146,7 @@ impl AppState {
         let file = link.file.clone();
         let suggested = format!("{}.dxf", file.name());
         let directory = self.folder_for_dialogs(doc.path.as_deref());
-        let Some(chosen) = self.picker.save(
+        let Some(chosen) = self.picker.with(pass).save(
             "Export DXF",
             &suggested,
             directory.as_deref(),
@@ -185,7 +185,7 @@ impl AppState {
     }
 
     /// Ask where to save the block file in tab `index`, and save it there.
-    pub(crate) fn save_lcblock_as(&mut self, index: usize) -> bool {
+    pub(crate) fn save_lcblock_as(&mut self, index: usize, pass: crate::picker::Cleared) -> bool {
         let doc = &self.docs[index];
         let name = doc
             .lcblock
@@ -193,7 +193,7 @@ impl AppState {
             .map_or_else(|| doc.title.clone(), |l| l.file.name().to_owned());
         let suggested = format!("{name}.{EXTENSION}");
         let directory = self.folder_for_dialogs(doc.path.as_deref());
-        let Some(chosen) = self.picker.save(
+        let Some(chosen) = self.picker.with(pass).save(
             "Save block as",
             &suggested,
             directory.as_deref(),

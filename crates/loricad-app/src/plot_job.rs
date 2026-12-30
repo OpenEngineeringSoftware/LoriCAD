@@ -333,6 +333,10 @@ impl AppState {
     /// plot opens on it and a cancelled one changes nothing.
     /// Closes the dialog when the plot starts.
     pub fn plot_dialog_run(&mut self) -> bool {
+        self.ask_file(Self::plot_draft).unwrap_or(false)
+    }
+
+    fn plot_draft(&mut self, pass: crate::picker::Cleared) -> bool {
         let Some(mut dialog) = self.command_dialogs.plot.take() else {
             return false;
         };
@@ -349,8 +353,8 @@ impl AppState {
             self.settings.plot_view_when_done = view;
         }
         let started = match dialog.target.clone() {
-            Target::Pdf => self.plot_layout_with(Some(&dialog.draft), PlotFormat::Pdf, view),
-            Target::Svg => self.plot_layout_with(Some(&dialog.draft), PlotFormat::Svg, view),
+            Target::Pdf => self.plot_layout_with(Some(&dialog.draft), PlotFormat::Pdf, view, pass),
+            Target::Svg => self.plot_layout_with(Some(&dialog.draft), PlotFormat::Svg, view, pass),
             Target::Printer(printer) => {
                 self.print_draft(&dialog.draft, printer, dialog.copies, dialog.dpi)
             }

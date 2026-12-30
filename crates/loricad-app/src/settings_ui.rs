@@ -5,6 +5,7 @@ use eframe::egui;
 use loricad_ui::{widgets, Theme};
 
 use crate::locations::Location;
+use crate::picker::Cleared;
 use crate::settings::{
     Settings, CROSSHAIR_SIZE_RANGE, GRID_SPACING_RANGE, GRIP_LIMIT_RANGE, GRIP_SIZE_RANGE,
     PICK_SIZE_RANGE, SNAP_APERTURE_RANGE, ZOOM_SPEED_RANGE,
@@ -16,8 +17,8 @@ use rust_i18n::t;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FolderRequest {
     /// Add a folder assistants may use.
-    Approve,
-    Choose(Location),
+    Approve(Cleared),
+    Choose(Location, Cleared),
 }
 
 /// The page titles, in the interface language.

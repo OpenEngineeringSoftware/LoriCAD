@@ -16,9 +16,13 @@ impl AppState {
     /// Asks for a `.lin` file and offers its linetypes to the Content
     /// Manager for import.
     pub(crate) fn pick_linetypes_to_import(&mut self) {
+        self.ask_file(Self::import_linetypes);
+    }
+
+    fn import_linetypes(&mut self, pass: crate::picker::Cleared) {
         const LIN: crate::picker::Filter = ("Linetype files", &["lin"]);
         let title = t!("Import linetypes");
-        let Some(path) = self.picker.open_file(&title, None, LIN) else {
+        let Some(path) = self.picker.with(pass).open_file(&title, None, LIN) else {
             return;
         };
         let file = path

@@ -83,12 +83,14 @@ impl AppState {
     /// Ask for a file to stand in for the recent drawing `id`. Nothing
     /// changes unless it opens; then it takes the entry's place.
     pub fn locate_recent(&mut self, id: RecentId) {
-        let directory = self.recent.last_folder();
-        if let Some(path) = self.picker.open(directory.as_deref()) {
-            self.locate.retain(|(_, old)| *old != id);
-            self.locate.push((path.clone(), id));
-            self.open_path(&path);
-        }
+        self.ask_file(move |state, pass| {
+            let directory = state.recent.last_folder();
+            if let Some(path) = state.picker.with(pass).open(directory.as_deref()) {
+                state.locate.retain(|(_, old)| *old != id);
+                state.locate.push((path.clone(), id));
+                state.open_path(&path);
+            }
+        });
     }
 
     /// Note that `path` was opened or saved successfully.

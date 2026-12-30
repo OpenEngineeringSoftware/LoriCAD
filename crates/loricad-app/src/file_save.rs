@@ -3,17 +3,30 @@
 use std::path::Path;
 
 use crate::files::same_file;
+use crate::picker::Cleared;
 use crate::state::AppState;
 
 impl AppState {
     /// Ask where to save drawing `index`, and save it there. Returns false
     /// if the user cancelled or the save failed.
     pub fn save_doc_as(&mut self, index: usize) -> bool {
+        let Some(uid) = self.docs.get(index).map(|d| d.uid) else {
+            return false;
+        };
+        let choose = move |state: &mut Self, pass| {
+            let index = state.docs.iter().position(|d| d.uid == uid);
+            index.is_some_and(|i| state.choose_save(i, pass))
+        };
+        self.ask_file(choose).unwrap_or(false)
+    }
+
+    /// The file dialog of [`save_doc_as`](Self::save_doc_as), and the save.
+    pub(crate) fn choose_save(&mut self, index: usize, pass: Cleared) -> bool {
         let Some(doc) = self.docs.get(index) else {
             return false;
         };
         if doc.lcblock.is_some() {
-            return self.save_lcblock_as(index);
+            return self.save_lcblock_as(index, pass);
         }
         let as_dxf = doc.recovery_origin.is_none()
             && doc
@@ -52,6 +65,7 @@ impl AppState {
         let kinds = if as_dxf { &kinds[..] } else { &kinds[1..] };
         let Some(chosen) =
             self.picker
+                .with(pass)
                 .save_as_one_of(title, &suggested, directory.as_deref(), kinds)
         else {
             return false;
@@ -68,13 +82,17 @@ impl AppState {
     /// The drawing itself stays as it is: still unsaved if it was, and still
     /// tied to its own file.
     pub fn export_dxf(&mut self) -> bool {
+        self.ask_file(Self::choose_export).unwrap_or(false)
+    }
+
+    fn choose_export(&mut self, pass: Cleared) -> bool {
         if self.docs[self.active].lcblock.is_some() {
-            return self.export_lcblock_dxf();
+            return self.export_lcblock_dxf(pass);
         }
         let doc = &self.docs[self.active];
         let suggested = format!("{}.dxf", doc.title);
         let directory = self.folder_for_dialogs(doc.path.as_deref());
-        let Some(chosen) = self.picker.save(
+        let Some(chosen) = self.picker.with(pass).save(
             "Export DXF",
             &suggested,
             directory.as_deref(),

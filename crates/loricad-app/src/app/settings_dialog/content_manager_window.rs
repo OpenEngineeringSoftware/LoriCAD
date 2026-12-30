@@ -137,9 +137,11 @@ impl LoriCADApp {
                         .start_command("Hatch", crate::hatch_cmd::hatch_objects);
                 }
                 Request::Export(which) => {
-                    if let Some(said) = self.state.export_block(which) {
-                        self.state.command_dialogs.content.say(said);
-                    }
+                    self.state.ask_file(move |state, pass| {
+                        if let Some(said) = state.export_block(which, pass) {
+                            state.command_dialogs.content.say(said);
+                        }
+                    });
                 }
                 Request::RenameDrawingBlock(id, name) => {
                     let before = self.state.session().revision();

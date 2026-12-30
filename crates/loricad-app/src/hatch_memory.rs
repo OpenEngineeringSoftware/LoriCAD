@@ -68,6 +68,8 @@ pub struct Memory {
     pub origin: Point,
     /// Whether a new hatch follows its boundary objects (`HPASSOCIATIVE`).
     pub associative: bool,
+    /// Whether each area is hatched on its own (`HPSEPARATE`).
+    pub separate: bool,
     /// A pattern taken from the open drawing (the Content Manager's This
     /// drawing), drawn instead of the built-in or library pattern of its
     /// name while that name is the fill. Not saved.
@@ -90,6 +92,7 @@ impl Default for Memory {
             style: HatchStyle::Normal,
             origin: Point::default(),
             associative: true,
+            separate: false,
             drawing: None,
             gradient: GradientMemory::default(),
         }
@@ -194,7 +197,7 @@ impl Memory {
     }
 }
 
-const KEYS: [&str; 7] = [
+const KEYS: [&str; 8] = [
     "hatch_name",
     "hatch_angle",
     "hatch_scale",
@@ -202,6 +205,7 @@ const KEYS: [&str; 7] = [
     "hatch_double",
     "hatch_style",
     "hatch_associative",
+    "hatch_separate",
 ];
 
 /// Take the saved settings, keeping the default for anything missing or not
@@ -245,6 +249,9 @@ pub fn load(storage: Option<&dyn eframe::Storage>) -> Memory {
     if let Some(a) = real(KEYS[6]) {
         m.associative = a != 0.0;
     }
+    if let Some(s) = real(KEYS[7]) {
+        m.separate = s != 0.0;
+    }
     m.gradient = crate::hatch_gradient::load(storage);
     m
 }
@@ -259,6 +266,7 @@ pub fn save(m: &Memory, storage: &mut dyn eframe::Storage) {
         i64::from(m.double).to_string(),
         m.style.code().to_string(),
         i64::from(m.associative).to_string(),
+        i64::from(m.separate).to_string(),
     ];
     for (key, value) in KEYS.iter().zip(values) {
         storage.set_string(key, value);
@@ -274,8 +282,8 @@ fn real(value: Value) -> f64 {
     }
 }
 
-/// `HPNAME`, `HPANG`, `HPSCALE`, `HPSPACE`, `HPDOUBLE`, `HPASSOCIATIVE` and
-/// `HPISLANDDETECTION`.
+/// `HPNAME`, `HPANG`, `HPSCALE`, `HPSPACE`, `HPDOUBLE`, `HPASSOCIATIVE`,
+/// `HPSEPARATE` and `HPISLANDDETECTION`.
 pub fn variables() -> Vec<SysVar<AppState>> {
     vec![
         SysVar {
@@ -347,6 +355,16 @@ pub fn variables() -> Vec<SysVar<AppState>> {
             },
         ),
         SysVar::int(
+            "HPSEPARATE",
+            key!("Whether each area hatched is a hatch of its own: 0 no, 1 yes"),
+            (0, 1),
+            |st| Value::Int(i64::from(st.defaults().hatch.get().separate)),
+            |st, v| {
+                st.defaults().hatch.change(|m| m.separate = real(v) != 0.0);
+                Ok(())
+            },
+        ),
+        SysVar::int(
             "HPISLANDDETECTION",
             key!("How hatch treats islands: 0 normal, 1 outer, 2 ignore"),
             (0, 2),
@@ -393,6 +411,7 @@ mod tests {
             spacing: 2.5,
             double: true,
             style: HatchStyle::Ignore,
+            separate: true,
             ..Memory::default()
         };
         let mut saved = Saved::default();

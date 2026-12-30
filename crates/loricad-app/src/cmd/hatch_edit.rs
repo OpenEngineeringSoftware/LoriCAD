@@ -29,14 +29,9 @@ impl Drop for Restore {
     }
 }
 
-/// The settings that describe `h` in the coordinate system `ccs`, or why they
-/// cannot (a pattern that is not in the catalog cannot be rebuilt from its name).
-fn settings_of(
-    h: &HatchEntity,
-    mut m: Memory,
-    ccs: Ccs,
-    library: &LibraryHandle,
-) -> Result<Memory, String> {
+/// `m` with the settings that describe `h` in the coordinate system `ccs`; its
+/// pattern may be one no catalogue has.
+pub(crate) fn read_settings(h: &HatchEntity, mut m: Memory, ccs: Ccs) -> Memory {
     m.style = h.style;
     match &h.fill {
         HatchFill::Solid => m.fill = FillChoice::Solid,
@@ -53,23 +48,35 @@ fn settings_of(
                 m.spacing = p.scale_or_spacing;
                 m.double = p.double;
             } else {
-                m.fill = Memory::choice_named_in(&p.name, library)
-                    .filter(|c| matches!(c, FillChoice::Named(_)))
-                    .ok_or_else(|| {
-                        format!(
-                            "The pattern {} is not in the catalog; change it in Properties.",
-                            p.name
-                        )
-                    })?;
+                m.fill = FillChoice::Named(p.name.trim().to_uppercase());
                 m.scale = p.scale_or_spacing;
             }
         }
+    }
+    m
+}
+
+/// The settings that describe `h`, or why they cannot (a pattern that is not
+/// in the catalog cannot be rebuilt from its name).
+fn settings_of(
+    h: &HatchEntity,
+    m: Memory,
+    ccs: Ccs,
+    library: &LibraryHandle,
+) -> Result<Memory, String> {
+    let m = read_settings(h, m, ccs);
+    if let FillChoice::Named(name) = &m.fill {
+        Memory::choice_named_in(name, library)
+            .filter(|c| matches!(c, FillChoice::Named(_)))
+            .ok_or_else(|| {
+                format!("The pattern {name} is not in the catalog; change it in Properties.")
+            })?;
     }
     Ok(m)
 }
 
 /// `h` with the fill and style the settings now describe in `ccs`.
-fn edited(
+pub(crate) fn edited(
     h: &HatchEntity,
     settings: &Memory,
     ccs: Ccs,

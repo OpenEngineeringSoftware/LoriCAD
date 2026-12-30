@@ -4,7 +4,7 @@ use loricad_core::{Entity, Point};
 use super::*;
 use crate::hatch_cmd::hatch_objects;
 use crate::ribbon_def::{
-    has_hatch_tab, ribbon_for, tab_after_hatch, with_hatch_tab, RibbonContext,
+    hatch_tab, ribbon_for, tab_after_hatch, with_hatch_tab, HatchTab, RibbonContext,
 };
 
 fn square(min: f64, max: f64) -> Entity {
@@ -231,8 +231,9 @@ fn finish_with_no_boundary_ends_hatch_with_nothing_made() {
 #[test]
 fn the_tab_opens_on_itself_and_gives_back_the_tab_it_covered() {
     let normal = ribbon_for(RibbonContext::Normal);
-    let hatching = with_hatch_tab(ribbon_for(RibbonContext::Normal));
-    assert!(has_hatch_tab(&hatching) && !has_hatch_tab(&normal));
+    let hatching = with_hatch_tab(ribbon_for(RibbonContext::Normal), HatchTab::Creation);
+    assert_eq!(hatch_tab(&hatching), Some(HatchTab::Creation));
+    assert_eq!(hatch_tab(&normal), None);
     assert_eq!(
         hatching.tabs.last().map(|t| t.title),
         Some("Hatch Creation")
@@ -248,7 +249,8 @@ fn the_tab_opens_on_itself_and_gives_back_the_tab_it_covered() {
     tab_after_hatch(4, 4, &normal, &hatching, &mut before);
     assert_eq!(tab_after_hatch(2, 2, &hatching, &normal, &mut before), 2);
     // In the Block Editor, its tab is still there under the hatch tab.
-    let editing = with_hatch_tab(ribbon_for(RibbonContext::BlockEditor));
+    let block = ribbon_for(RibbonContext::BlockEditor);
+    let editing = with_hatch_tab(block, HatchTab::Creation);
     assert_eq!(RibbonContext::shown(&editing), RibbonContext::BlockEditor);
 }
 
@@ -258,4 +260,58 @@ fn the_tab_is_wanted_while_hatch_runs() {
     assert!(state.hatching());
     state.cancel();
     assert!(!state.hatching());
+}
+
+/// The hatches of the drawing, with their places in the drawing order.
+fn hatches(state: &AppState) -> Vec<(usize, loricad_core::HatchEntity)> {
+    let objects = state.session().document().objects().iter().enumerate();
+    objects
+        .filter_map(|(at, o)| match &o.entity {
+            Entity::Hatch(h) => Some((at, (**h).clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn separate_hatches_make_one_for_each_boundary_in_one_undo_step() {
+    let mut state = AppState::new();
+    for (min, max) in [(0.0, 10.0), (4.0, 6.0), (20.0, 30.0)] {
+        state.add_entity(square(min, max));
+    }
+    state.select_all();
+    state.start_command(HATCH, hatch_objects);
+    state.settle_command();
+    make(&mut state, HatchTabEdit::Separate(true));
+    assert_eq!(state.hatch_shown().unwrap().separate, Some(true));
+    make(&mut state, HatchTabEdit::Close);
+    let made = hatches(&state);
+    let areas: Vec<f64> = made.iter().map(|(_, h)| h.area(1e-6).unwrap()).collect();
+    assert_eq!(areas, [96.0, 100.0], "the small square is an island");
+    assert!(made.iter().all(|(_, h)| h.associative));
+    // Each just behind its own boundary: hatch, two squares, hatch, square.
+    assert_eq!([made[0].0, made[1].0], [0, 3]);
+    state.undo();
+    assert!(hatches(&state).is_empty());
+}
+
+#[test]
+fn an_island_picked_after_the_area_around_it_is_a_hatch_beside_it() {
+    let mut state = AppState::new();
+    state.add_entity(square(0.0, 10.0));
+    state.add_entity(square(4.0, 6.0));
+    state.defaults().hatch.change(|m| m.separate = true);
+    state.start_command(HATCH, hatch_objects);
+    state.settle_command();
+    for at in [1.0, 5.0] {
+        state.answer_point(Point::new(at, at));
+        state.settle_command();
+    }
+    make(&mut state, HatchTabEdit::Close);
+    let mut areas: Vec<f64> = hatches(&state)
+        .iter()
+        .map(|(_, h)| h.area(1e-6).unwrap())
+        .collect();
+    areas.sort_by(f64::total_cmp);
+    assert_eq!(areas, [4.0, 96.0]);
 }

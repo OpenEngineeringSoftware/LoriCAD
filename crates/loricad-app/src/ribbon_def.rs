@@ -23,11 +23,11 @@ mod view;
 
 pub use array::{array_tab_kind, with_array_tab};
 pub use block_editor::{BLOCK_NAME, BLOCK_UNIT};
-use hatch::HATCH_CREATION_TAB;
 pub use hatch::{
-    has_hatch_tab, OPTIONS as HATCH_OPTIONS, PATTERN_GALLERY, PROPERTIES as HATCH_PROPERTIES,
+    hatch_tab, HatchTab, OPTIONS as HATCH_OPTIONS, PATTERN_GALLERY, PROPERTIES as HATCH_PROPERTIES,
 };
 pub use hatch::{tab_after_hatch, with_hatch_tab};
+use hatch::{HATCH_CREATION_TAB, HATCH_EDITOR_TAB};
 pub use layout::{LAYOUT_TAB, VIEWPORT_SCALE};
 
 /// The title of the contextual tab shown while the Block Editor is open.
@@ -60,7 +60,7 @@ impl RibbonContext {
     }
 
     /// The context `ribbon` was made for, told by its contextual tab (the
-    /// Hatch Creation tab may follow it).
+    /// Hatch Creation or Hatch Editor tab may follow it).
     pub fn shown(ribbon: &Ribbon) -> Self {
         let contextual = ribbon.tabs.iter().filter(|t| t.contextual);
         let found = contextual.map(|t| match t.title {
@@ -87,7 +87,7 @@ pub fn ribbon_for(context: RibbonContext) -> Ribbon {
     declared(context).fitted()
 }
 
-/// The commands of the ribbon itself: those of the Hatch Creation tab and
+/// The commands of the ribbon itself: those of the hatch tabs and
 /// the one that edits the ribbon.
 pub fn own_commands() -> Vec<loricad_commands::Command<AppState>> {
     let mut all = hatch::commands();
@@ -110,7 +110,7 @@ pub(crate) fn catalogue() -> crate::ribbon_overlay::Catalogue {
         .collect();
     let mut all = all;
     all.push(Ribbon {
-        tabs: [vec![hatch::creation()], array::all()].concat(),
+        tabs: [hatch::all(), array::all()].concat(),
     });
     crate::ribbon_overlay::Catalogue::union(&all)
 }
@@ -122,7 +122,7 @@ pub(crate) fn declared_all() -> Ribbon {
     ribbon.tabs.push(block_editor::block_editor());
     ribbon.tabs.push(reference::reference_editor());
     ribbon.tabs.push(array::standing_for_all());
-    ribbon.tabs.push(hatch::creation());
+    ribbon.tabs.extend(hatch::all());
     ribbon
 }
 
@@ -133,6 +133,7 @@ pub(crate) fn is_contextual_title(title: &str) -> bool {
         BLOCK_EDITOR_TAB,
         REFERENCE_EDITOR_TAB,
         HATCH_CREATION_TAB,
+        HATCH_EDITOR_TAB,
         array::ARRAY_TAB,
     ]
     .contains(&title)

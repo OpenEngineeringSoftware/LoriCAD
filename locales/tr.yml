@@ -1325,10 +1325,12 @@
 "Block Editor: %{name}": "Blok Düzenleyici – %{name}"
 # Hatch Creation (the contextual tab while HATCH runs)
 "Hatch Creation": "Tarama oluştur"
+"Hatch Editor": "Tarama düzenleyici"
 "Origin": "Origin"
 "Pick Points": "Nokta Seç"
 "Set Origin": "Origin belirle"
 "Finish": "Bitir"
+"Separate": "Ayır"
 # Hatch gradients (their options stay English, as every option does)
 "Enter a gradient kind": "Renk geçişi türünü girin"
 "Specify the first color": "Birinci rengi belirtin"

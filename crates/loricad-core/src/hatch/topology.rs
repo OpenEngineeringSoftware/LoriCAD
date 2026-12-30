@@ -87,32 +87,48 @@ pub(super) struct Selected {
     pub area: f64,
 }
 
+/// Whether a loop encloses anything.
+pub(super) fn has_area(contour: &[Point]) -> bool {
+    contour.len() >= 3 && contour_area(contour) > 0.0
+}
+
+/// For each loop, the larger loops that contain it: as many as its depth.
+/// Loops with no area contain nothing and are in none.
+pub(super) fn holders(contours: &[Vec<Point>]) -> Vec<Vec<usize>> {
+    let real: Vec<usize> = (0..contours.len())
+        .filter(|&i| has_area(&contours[i]))
+        .collect();
+    let of_real: Vec<(usize, f64, Bounds)> = real
+        .iter()
+        .map(|&i| (i, contour_area(&contours[i]), bounds_of(&contours[i])))
+        .collect();
+    let mut holders = vec![Vec::new(); contours.len()];
+    for (i, area, bounds) in &of_real {
+        let Some(p) = interior_point(&contours[*i]) else {
+            continue;
+        };
+        holders[*i] = of_real
+            .iter()
+            .filter(|(j, larger, around)| {
+                j != i
+                    && larger > area
+                    && bounds_contain(around, bounds)
+                    && contains(&contours[*j], p)
+            })
+            .map(|(j, ..)| *j)
+            .collect();
+    }
+    holders
+}
+
 /// Applies `style` to `contours`. Loops with no area are left out.
 pub(super) fn select(contours: Vec<Vec<Point>>, style: HatchStyle) -> Result<Selected, HatchError> {
-    let contours: Vec<Vec<Point>> = contours
-        .into_iter()
-        .filter(|c| c.len() >= 3 && contour_area(c) > 0.0)
-        .collect();
+    let contours: Vec<Vec<Point>> = contours.into_iter().filter(|c| has_area(c)).collect();
     if contours.len() > MAX_NESTED_LOOPS {
         return Err(HatchError::TooLarge("boundaries to nest"));
     }
     let areas: Vec<f64> = contours.iter().map(|c| contour_area(c)).collect();
-    let boxes: Vec<Bounds> = contours.iter().map(|c| bounds_of(c)).collect();
-    let samples: Vec<Option<Point>> = contours.iter().map(|c| interior_point(c)).collect();
-    let depth = |i: usize| -> usize {
-        let Some(p) = samples[i] else {
-            return 0;
-        };
-        (0..contours.len())
-            .filter(|&j| {
-                j != i
-                    && areas[j] > areas[i]
-                    && bounds_contain(&boxes[j], &boxes[i])
-                    && contains(&contours[j], p)
-            })
-            .count()
-    };
-    let depths: Vec<usize> = (0..contours.len()).map(depth).collect();
+    let depths: Vec<usize> = holders(&contours).iter().map(Vec::len).collect();
     let mut kept = Vec::new();
     let mut area = 0.0;
     for (i, mut contour) in contours.into_iter().enumerate() {

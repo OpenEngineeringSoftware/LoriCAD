@@ -54,6 +54,7 @@ pub(crate) mod group_cmd;
 pub(crate) mod hatch_areas;
 pub(crate) mod hatch_cmd;
 pub(crate) mod hatch_edit;
+pub(crate) mod hatch_editor_cmd;
 pub(crate) mod hatch_fill_cmd;
 pub(crate) mod image_clip_cmd;
 pub(crate) mod join;

@@ -1,4 +1,4 @@
-//! The pattern gallery of the Hatch Creation tab: one row of pictures as
+//! The pattern gallery of the hatch tabs: one row of pictures as
 //! wide as the ribbon leaves room for (SOLID, USER, the gradients, the
 //! favourites, then the built-in patterns), the chosen one outlined, and a
 //! button at its end that opens every pattern and gradient, the library's

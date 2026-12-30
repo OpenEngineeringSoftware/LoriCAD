@@ -1,14 +1,17 @@
 //! The areas HATCH has been given so far: each point picked inside an area
 //! and each set of objects selected adds one, and Undo takes the last one
-//! back. Together they make one hatch, as AutoCAD's HATCH does by default.
+//! back. Together they make one hatch, as AutoCAD's HATCH does by default, or
+//! one for each outer boundary (`HPSEPARATE`).
 
 use loricad_canvas::{select_in, Region};
 use loricad_commands::{Cancelled, Editor, Picked, Swept, Wording};
 use loricad_core::hatch::{loops_and_sources, trace, BoundarySource, HatchLoop};
-use loricad_core::{Entity, EntityId, Point};
+use loricad_core::{Entity, EntityId, HatchEntity, Point};
 use loricad_ui::key;
 
+use crate::defaults::EditorDefaults;
 use crate::edges_sweep::ask_window;
+use crate::hatch_cmd::check_tolerance;
 use crate::match_props::window_or_crossing;
 use crate::message_language::because;
 
@@ -27,12 +30,25 @@ pub(crate) struct Area {
     pub seed: Option<Point>,
 }
 
+/// What one hatch is to be made of.
+#[derive(Debug)]
+pub(crate) struct Filled {
+    pub loops: Vec<HatchLoop>,
+    /// The objects it is drawn behind.
+    pub sources: Vec<EntityId>,
+    pub seeds: Vec<Point>,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Areas(Vec<Area>);
 
 impl Areas {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
     }
 
     pub fn push(&mut self, area: Area) {
@@ -64,10 +80,74 @@ impl Areas {
         self.0.iter().filter_map(|a| a.seed).collect()
     }
 
+    /// The areas to fill together: all of them, or (`separate`) each point's
+    /// on its own and the objects', which may be each other's islands,
+    /// together. An island picked as an area of its own is then a hatch
+    /// beside the one around it.
+    pub fn filled(&self, separate: bool) -> Vec<Filled> {
+        let together = |areas: Vec<Area>| {
+            let areas = Areas(areas);
+            Filled {
+                loops: areas.loops(),
+                sources: areas.sources(),
+                seeds: areas.seeds(),
+            }
+        };
+        if !separate {
+            return vec![together(self.0.clone())];
+        }
+        let (points, objects): (Vec<Area>, Vec<Area>) =
+            self.0.iter().cloned().partition(|a| a.seed.is_some());
+        std::iter::once(objects)
+            .chain(points.into_iter().map(|a| vec![a]))
+            .map(together)
+            .collect()
+    }
+
     /// Whether `id` was selected for one of the areas.
     pub fn has_selected(&self, id: EntityId) -> bool {
         self.0.iter().any(|a| a.selected.contains(&id))
     }
+}
+
+/// Hatches to make, and the objects each is drawn behind.
+pub(crate) type Made = (Vec<HatchEntity>, Vec<Vec<EntityId>>);
+
+/// The hatches `areas` make with the current settings (none with no area
+/// yet), or `Err(why)` if the settings cannot make one.
+pub(crate) fn hatches_of(ed: &Editor, areas: &Areas) -> Result<Result<Made, String>, Cancelled> {
+    let (ccs, metric) = ed.read(|doc| (doc.ccs(), doc.units().metric()))?;
+    let memory = ed.defaults().hatch.get();
+    let mut made = Made::default();
+    for area in areas.filled(memory.separate) {
+        if area.loops.is_empty() {
+            continue;
+        }
+        let mut hatch = match memory.hatch(area.loops, ccs, metric, &ed.defaults().library) {
+            Ok(h) => h,
+            Err(why) => return Ok(Err(why)),
+        };
+        hatch.seed_points = area.seeds;
+        hatch.associative = memory.associative;
+        let parts = if memory.separate {
+            hatch.separated(check_tolerance(&hatch))
+        } else {
+            vec![hatch]
+        };
+        for part in parts {
+            made.1.push(if memory.separate {
+                part.source_ids().collect()
+            } else {
+                area.sources.clone()
+            });
+            made.0.push(if memory.associative {
+                part
+            } else {
+                part.detached()
+            });
+        }
+    }
+    Ok(Ok(made))
 }
 
 /// Whether `a` and `b` are the same boundary found twice: made of the same

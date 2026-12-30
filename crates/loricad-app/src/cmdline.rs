@@ -141,13 +141,14 @@ impl CommandLine {
     /// to repeat. As in AutoCAD that is any command (U, ZOOM, ROTATEVIEW,
     /// PLAN, CCS, LAYOFF, PLOT...), except the switches and panels, which are
     /// settings rather than commands: repeating F7 would only turn the grid
-    /// back off.
+    /// back off, and the buttons of the hatch tabs.
     pub fn note_last(&mut self, id: &'static str) {
         let view = id.starts_with("view.");
         let moves_the_view = id.starts_with("view.zoom")
             || id.starts_with("view.ccs")
             || ["view.pan", "view.rotate", "view.plan"].contains(&id);
         if (view && !moves_the_view)
+            || id.starts_with("hatch.")
             || matches!(
                 id,
                 "tool.select" | "edit.cancel" | "manage.aliases" | "manage.ribbon_edit"
@@ -163,7 +164,7 @@ impl CommandLine {
     pub fn note_recent(&mut self, id: &'static str) {
         const KEPT: usize = 6;
         if matches!(id, "manage.aliases" | "manage.ribbon_edit")
-            || ["edit.", "view.", "file.", "tool.", "layer."]
+            || ["edit.", "view.", "file.", "tool.", "layer.", "hatch."]
                 .iter()
                 .any(|prefix| id.starts_with(prefix))
         {

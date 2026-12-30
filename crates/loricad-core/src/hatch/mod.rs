@@ -30,6 +30,7 @@ mod gradient;
 mod graph;
 mod pattern;
 mod recover;
+mod separate;
 mod topology;
 mod trace;
 mod transform;

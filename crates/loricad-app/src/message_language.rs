@@ -168,6 +168,8 @@ mod tests {
         "files",
         "hatch_cmd",
         "hatch_edit",
+        "hatch_tab/editor",
+        "hatch_editor_cmd",
         "icon_library",
         "insert_cmd",
         "interact",

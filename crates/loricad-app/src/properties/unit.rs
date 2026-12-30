@@ -4,19 +4,25 @@
 use loricad_core::dimension::Arrow;
 use loricad_core::hatch::HatchStyle;
 use loricad_core::mleader::MLeaderLineType;
-use loricad_core::units::{format_angle, format_area, format_length, parse_angle, parse_length_in};
+use loricad_core::units::{
+    format_angle, format_area, format_length, format_turn, parse_angle, parse_length_in,
+};
 use loricad_core::{AngleFormat, Color, Document, LayoutId, Units};
 
 use loricad_ui::i18n::tr;
 use rust_i18n::t;
 
 use super::Field;
+use crate::dynamic_input::sweep_units;
 use crate::hatch_gradient::{kind_named, packed, parse_rgb, unpacked, KINDS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unit {
     Length,
+    /// A direction, read from the drawing's base angle in its angle direction.
     Angle,
+    /// An amount of turn, whatever the base angle and direction.
+    Turn,
     Area,
     /// A plain count.
     Count,
@@ -50,6 +56,7 @@ impl Unit {
         let name = units.insert.abbreviation();
         match self {
             Unit::Length => name.to_owned(),
+            Unit::Turn => Unit::Angle.suffix(&sweep_units(units)),
             Unit::Angle => match units.angle {
                 AngleFormat::DecimalDegrees => "\u{b0}".to_owned(),
                 format => format.label().to_lowercase(),
@@ -83,6 +90,7 @@ impl Field {
             | Field::EndAngle
             | Field::StartParameter
             | Field::EndParameter => Unit::Angle,
+            Field::TotalAngle => Unit::Turn,
             Field::Area => Unit::Area,
             Field::Vertices
             | Field::Lines
@@ -138,6 +146,7 @@ pub fn format(units: &Units, unit: Unit, value: f64) -> String {
     match unit {
         Unit::Length => format_length(units, value),
         Unit::Angle => format_angle(units, value.to_radians()),
+        Unit::Turn => format_turn(&sweep_units(units), value.to_radians()),
         Unit::Area => format_area(units, value),
         Unit::Count => format!("{value:.0}"),
         Unit::Factor => format!("{value:.p$}", p = usize::from(units.length_precision)),
@@ -188,6 +197,7 @@ pub fn parse(units: &Units, unit: Unit, text: &str) -> Option<f64> {
         Unit::Length => parse_length_in(units, without(name)),
         Unit::PaperLength => parse_length_in(units, without("mm")),
         Unit::Angle => parse_angle(units, text).map(f64::to_degrees),
+        Unit::Turn => parse_angle(&sweep_units(units), text).map(f64::to_degrees),
         Unit::Area => plain(without(&format!("{name}\u{b2}"))),
         Unit::Count | Unit::Factor => plain(text),
         Unit::Ratio => loricad_core::read_scale(text),

@@ -75,9 +75,14 @@ const CIRCLE: &[Row] = &[
 const ARC: &[Row] = &[
     row(Field::X1, key!("Center X"), Unit::Length, true),
     row(Field::Y1, key!("Center Y"), Unit::Length, true),
+    row(Field::StartX, key!("Start X"), Unit::Length, false),
+    row(Field::StartY, key!("Start Y"), Unit::Length, false),
+    row(Field::EndX, key!("End X"), Unit::Length, false),
+    row(Field::EndY, key!("End Y"), Unit::Length, false),
     row(Field::Radius, key!("Radius"), Unit::Length, true),
     row(Field::StartAngle, key!("Start angle"), Unit::Angle, true),
     row(Field::EndAngle, key!("End angle"), Unit::Angle, true),
+    row(Field::TotalAngle, key!("Total angle"), Unit::Turn, false),
     row(Field::Length, key!("Length"), Unit::Length, false),
 ];
 
@@ -230,6 +235,11 @@ pub fn value(entity: &Entity, field: Field) -> f64 {
             Field::Radius => radius.abs(),
             Field::StartAngle => start.to_degrees(),
             Field::EndAngle => end.to_degrees(),
+            Field::StartX => arc::point_at(*center, radius.abs(), *start).x,
+            Field::StartY => arc::point_at(*center, radius.abs(), *start).y,
+            Field::EndX => arc::point_at(*center, radius.abs(), *end).x,
+            Field::EndY => arc::point_at(*center, radius.abs(), *end).y,
+            Field::TotalAngle => arc::sweep(*start, *end).to_degrees(),
             Field::Length => radius.abs() * arc::sweep(*start, *end),
             _ => f64::NAN,
         },
@@ -412,6 +422,37 @@ mod tests {
             with_value(&a, Field::Length, 3.0).is_none(),
             "length is derived"
         );
+    }
+
+    #[test]
+    fn an_arc_shows_its_ends_and_total_angle_read_only() {
+        // From 270 to 90 degrees, through zero.
+        let a = Entity::Arc {
+            center: Point::new(1.0, 2.0),
+            radius: 5.0,
+            start: 3.0 * std::f64::consts::FRAC_PI_2,
+            end: std::f64::consts::FRAC_PI_2,
+        };
+        for (field, expected) in [
+            (Field::StartX, 1.0),
+            (Field::StartY, -3.0),
+            (Field::EndX, 1.0),
+            (Field::EndY, 7.0),
+            (Field::TotalAngle, 180.0),
+        ] {
+            assert!((value(&a, field) - expected).abs() < 1e-9, "{field:?}");
+            assert!(rows(&a).iter().any(|r| r.field == field && !r.editable));
+            assert!(with_value(&a, field, 1.0).is_none(), "{field:?} is derived");
+        }
+        // An amount of turn: the base angle and direction do not change it.
+        let units = Units {
+            base_angle: std::f64::consts::FRAC_PI_2,
+            clockwise: true,
+            ..Units::default()
+        };
+        let shown = format(&units, Field::TotalAngle.unit(), 180.0);
+        assert_eq!(shown.parse(), Ok(180.0));
+        assert_eq!(parse(&units, Unit::Turn, &shown), Some(180.0));
     }
 
     #[test]

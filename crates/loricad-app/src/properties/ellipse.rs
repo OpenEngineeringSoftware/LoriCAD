@@ -33,6 +33,10 @@ const FULL: &[Row] = &[
 const ARC: &[Row] = &[
     row(Field::X1, key!("Center X"), Unit::Length, true),
     row(Field::Y1, key!("Center Y"), Unit::Length, true),
+    row(Field::StartX, key!("Start X"), Unit::Length, false),
+    row(Field::StartY, key!("Start Y"), Unit::Length, false),
+    row(Field::EndX, key!("End X"), Unit::Length, false),
+    row(Field::EndY, key!("End Y"), Unit::Length, false),
     row(Field::MajorRadius, key!("Major radius"), Unit::Length, true),
     row(Field::MinorRadius, key!("Minor radius"), Unit::Length, true),
     row(Field::Angle, key!("Rotation"), Unit::Angle, true),
@@ -77,6 +81,10 @@ pub(super) fn value(e: &Ellipse, field: Field) -> f64 {
     match field {
         Field::X1 => e.center.x,
         Field::Y1 => e.center.y,
+        Field::StartX => e.start_point().x,
+        Field::StartY => e.start_point().y,
+        Field::EndX => e.end_point().x,
+        Field::EndY => e.end_point().y,
         Field::MajorRadius => e.major_radius(),
         Field::MinorRadius => e.minor_radius(),
         Field::RadiusRatio => e.radius_ratio,
@@ -184,5 +192,23 @@ mod tests {
         let closed = with_value(&e, Field::EndParameter, 45.0).unwrap();
         assert!(closed.is_full(), "an end on the start closes it");
         assert!(value(&e, Field::Length) > 0.0);
+    }
+
+    #[test]
+    fn an_arc_shows_its_ends_read_only() {
+        // Upright, 4 by 2, from the top of the major axis to the left side.
+        let e = Ellipse::new(p(1.0, 2.0), p(0.0, 4.0), 0.5, 0.0, PI / 2.0).unwrap();
+        for (field, expected) in [
+            (Field::StartX, 1.0),
+            (Field::StartY, 6.0),
+            (Field::EndX, -1.0),
+            (Field::EndY, 2.0),
+        ] {
+            assert!((value(&e, field) - expected).abs() < 1e-9, "{field:?}");
+            assert!(rows(&e).iter().any(|r| r.field == field && !r.editable));
+            assert_eq!(with_value(&e, field, 1.0), None, "{field:?} is derived");
+        }
+        let full = Ellipse::full(p(1.0, 2.0), p(0.0, 4.0), 0.5).unwrap();
+        assert!(rows(&full).iter().all(|r| r.field != Field::StartX));
     }
 }

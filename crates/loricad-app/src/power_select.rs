@@ -145,7 +145,7 @@ impl Prop {
     pub fn typed(self) -> bool {
         matches!(
             self.unit(),
-            Some(Unit::Length | Unit::Angle | Unit::Area | Unit::Count | Unit::Factor)
+            Some(Unit::Length | Unit::Angle | Unit::Turn | Unit::Area | Unit::Count | Unit::Factor)
         ) || matches!(self, Prop::Data(_, FieldKind::Number))
     }
 

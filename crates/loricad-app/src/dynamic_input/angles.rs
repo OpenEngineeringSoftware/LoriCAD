@@ -46,7 +46,7 @@ pub(super) fn field_direction(degrees: f64, turn: bool, reading: Reading) -> f64
 /// The units an included angle reads in: the drawing's angle format, but
 /// from no base angle and counter-clockwise; bearings, which mean nothing for
 /// an amount of turn, read as plain degrees.
-fn sweep_units(units: &Units) -> Units {
+pub(crate) fn sweep_units(units: &Units) -> Units {
     let mut units = *units;
     units.base_angle = 0.0;
     units.clockwise = false;

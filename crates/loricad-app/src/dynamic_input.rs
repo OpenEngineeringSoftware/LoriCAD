@@ -19,6 +19,7 @@ pub mod dimensions;
 mod echo;
 mod placement;
 mod radial;
+pub(crate) use angles::sweep_units;
 use angles::{field_direction, shown_angle};
 pub use placement::{avoid, cursor_clearance, Placement};
 

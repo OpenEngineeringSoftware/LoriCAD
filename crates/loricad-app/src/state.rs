@@ -265,7 +265,11 @@ impl AppState {
                 Some(next) if next != *old => changes.push((id, next)),
                 Some(_) => {}
                 None => {
-                    let said = Wording::new(key!("%{label} must be a number above zero"), &[]);
+                    let said = match field {
+                        Field::Oblique => key!("%{label} must be between -85 and 85 degrees"),
+                        _ => key!("%{label} must be a number above zero"),
+                    };
+                    let said = Wording::new(said, &[]);
                     self.set_message(said.part("label", Wording::plain(label)));
                     return;
                 }

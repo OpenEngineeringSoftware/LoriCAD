@@ -98,6 +98,7 @@ const MARKED: &[&str] = &[
     "content_manager/toolbar",
     "content_manager/tree",
     "content_manager/unit_menu",
+    "properties_ui/definition_rows",
     "field_picker",
     "hatch_choices",
     "hatch_gallery",

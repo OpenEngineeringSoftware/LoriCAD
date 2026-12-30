@@ -147,6 +147,7 @@ mod tests {
         "cmdline",
         "commands",
         "crash_log",
+        "properties_ui/definition_rows",
         "dim_override_cmd",
         "dim_style_library",
         "mleader_style_library",

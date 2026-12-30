@@ -22,6 +22,7 @@ pub(crate) use flag_cell::flag_cell;
 pub(crate) use text_cell::text_cell;
 use value_row::{total_row, value_row};
 
+mod definition_rows;
 mod flag_cell;
 mod text_cell;
 mod value_row;
@@ -99,7 +100,12 @@ fn body(ui: &mut Ui, theme: &Theme, state: &AppState, selected: &[&Object]) -> O
 
     // Geometry rows: the ones every shown entity has, so a rectangle's sides
     // only when every polyline shown traces one.
-    let rows = properties::object_rows(&shown);
+    // How text looks goes with its style, further down.
+    let styled_kind = style_rows::kind(&shown);
+    let is_text = styled_kind == Some(style_rows::Kind::Text);
+    let (rows, text_rows): (Vec<_>, Vec<_>) = properties::object_rows(&shown)
+        .into_iter()
+        .partition(|row| !is_text || properties::places_text(row.field));
     let mut pattern = None;
     let mut reveal = None;
     if !rows.is_empty() {
@@ -159,14 +165,28 @@ fn body(ui: &mut Ui, theme: &Theme, state: &AppState, selected: &[&Object]) -> O
             }
         }
     }
-    // The style of dimensions or of text, when that is all that is shown.
-    if let Some(kind) = style_rows::kind(&shown) {
-        let styled = section(ui, theme, &tr(kind.title()), |ui| {
-            style_rows::row(ui, theme, document, &shown, kind)
+    if let Some(definitions) = definition_rows::definitions(&shown) {
+        let changed = section(ui, theme, &t!("Attribute"), |ui| {
+            definition_rows::show(ui, theme, document.units(), &definitions)
         });
-        if let Some(styled) = styled {
-            edit = Some(Edit::Style(styled));
+        if let Some(change) = changed {
+            edit = Some(Edit::Definition {
+                edit: change,
+                kind: filter,
+            });
         }
+    }
+    // The style of dimensions or of text, when that is all that is shown.
+    if let Some(kind) = styled_kind {
+        let styled = section(ui, theme, &tr(kind.title()), |ui| {
+            let mut edit = style_rows::rows(ui, theme, document, &shown, kind)
+                .map(|edit| Edit::Style { edit, kind: filter });
+            for row in &text_rows {
+                edit = value_row(ui, theme, state, &shown, row, filter).or(edit);
+            }
+            edit
+        });
+        edit = styled.or(edit);
     }
     edit
 }

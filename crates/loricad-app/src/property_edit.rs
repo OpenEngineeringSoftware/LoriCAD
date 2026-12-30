@@ -21,12 +21,21 @@ pub enum Edit {
     },
     /// Layer, colour, linetype or lineweight.
     Attr { edit: AttrEdit, kind: Option<Group> },
-    /// The dimension style of dimensions or the text style of text.
-    Style(StyleEdit),
+    /// The dimension style of dimensions, or the text style or the
+    /// justification of text.
+    Style {
+        edit: StyleEdit,
+        kind: Option<Group>,
+    },
     /// The value of an attribute of the selected block references.
     Attribute {
         tag: String,
         value: String,
+        kind: Option<Group>,
+    },
+    /// A text, a mode or the width of the selected attribute definitions.
+    Definition {
+        edit: loricad_core::block::definition_edit::DefinitionEdit,
         kind: Option<Group>,
     },
     /// A parameter of the selected dynamic block references, as a length in
@@ -71,8 +80,9 @@ impl AppState {
                 kind,
             } => self.set_property(field, label, value, kind),
             Edit::Attr { edit, kind } => self.set_attrs(&edit, kind),
-            Edit::Style(edit) => self.set_object_style(&edit),
+            Edit::Style { edit, kind } => self.set_object_style(&edit, kind),
             Edit::Attribute { tag, value, kind } => self.set_attribute_value(&tag, &value, kind),
+            Edit::Definition { edit, kind } => self.edit_attribute_definitions(&edit, kind),
             Edit::Schema(edit) => self.apply_schema_edit(edit),
             Edit::Dynamic {
                 parameter,

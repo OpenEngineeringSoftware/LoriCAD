@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::cmdline::CommandLine;
 use crate::defaults::CommandDefaults;
 use crate::dock::LayoutRequest;
+use crate::image_transparency_cmd::{in_colour as is_in_colour, left_in_colour};
 use crate::io::Io;
 use crate::object_group::{takes, Group};
 use crate::picker::FilePicker;
@@ -246,6 +247,8 @@ impl AppState {
     /// limits the edit to one kind of entity (the panel's type filter).
     pub fn set_property(&mut self, field: Field, label: &str, new: f64, kind: Option<Group>) {
         self.interrupt_command();
+        let host = self.xref_host_dir();
+        let mut in_colour = 0;
         let catalogue = &self.automation.plugin_objects;
         let doc = &mut self.docs[self.active];
         let mut changes = Vec::new();
@@ -261,9 +264,22 @@ impl AppState {
             if !properties::can_edit(object, field) {
                 continue;
             }
-            match properties::with_object_value(object, field, new) {
+            if field == Field::Transparency
+                && new != 0.0
+                && is_in_colour(document, old, host.as_deref())
+            {
+                in_colour += 1;
+                continue;
+            }
+            match properties::with_object_value(document, object, field, new) {
                 Some(next) if next != *old => changes.push((id, next)),
                 Some(_) => {}
+                None if properties::is_level(field) => {
+                    self.set_message(key!(
+                        "Brightness, contrast and fade must be between 0 and 100."
+                    ));
+                    return;
+                }
                 None => {
                     let said = Wording::new(key!("%{label} must be a number above zero"), &[]);
                     self.set_message(said.part("label", Wording::plain(label)));
@@ -271,7 +287,11 @@ impl AppState {
                 }
             }
         }
+        let left = (in_colour > 0).then(|| left_in_colour(in_colour));
         if changes.is_empty() {
+            if let Some(left) = left {
+                self.set_message(left);
+            }
             return;
         }
         let document = doc.session.document();
@@ -279,7 +299,8 @@ impl AppState {
         let value = properties::format(document.units(), field.unit(), new / per);
         self.modify_rescaling(&format!("Change {label}"), changes);
         let said = Wording::new(key!("%{label} set to %{value}"), &[("value", &value)]);
-        self.set_message(said.part("label", Wording::plain(label)));
+        let said = said.part("label", Wording::plain(label));
+        self.set_message(left.unwrap_or(said));
     }
 
     pub fn undo(&mut self) -> Option<String> {

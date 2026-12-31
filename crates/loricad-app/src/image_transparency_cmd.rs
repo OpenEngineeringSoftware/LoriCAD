@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use loricad_commands::{Cancelled, Command, Editor, Options, Wording};
-use loricad_core::{Entity, EntityId, ImageEntity};
+use loricad_core::{Document, Entity, EntityId, ImageEntity};
 use loricad_ui::key;
 
 use crate::image_clip_cmd::{change, select_pictures};
@@ -42,11 +42,7 @@ pub(crate) fn image_transparency(ed: &mut Editor) -> Result<(), Cancelled> {
     let allowed = if on {
         let (allowed, left) = bitonal_only(ed, &pictures)?;
         if left > 0 {
-            ed.say(Wording::count(
-                left,
-                key!("Transparency applies only to black and white pictures: %{count} picture was left as it is."),
-                key!("Transparency applies only to black and white pictures: %{count} pictures were left as they are."),
-            ));
+            ed.say(left_in_colour(left));
         }
         allowed
     } else {
@@ -68,6 +64,34 @@ pub(crate) fn image_transparency(ed: &mut Editor) -> Result<(), Cancelled> {
     Ok(())
 }
 
+/// What is said of `count` pictures left as they are.
+pub(crate) fn left_in_colour(count: usize) -> Wording {
+    Wording::count(
+        count,
+        key!("Transparency applies only to black and white pictures: %{count} picture was left as it is."),
+        key!("Transparency applies only to black and white pictures: %{count} pictures were left as they are."),
+    )
+}
+
+/// Whether `entity` is a picture known to be in colour or grey, which has no
+/// background to clear.
+pub(crate) fn in_colour(document: &Document, entity: &Entity, host: Option<&str>) -> bool {
+    match entity {
+        Entity::Image(image) => {
+            (document.raster_def(image.def)).is_some_and(|def| colour_file(&def.path, host))
+        }
+        _ => false,
+    }
+}
+
+/// Whether the file at `path` is known to be a colour or grey picture.
+fn colour_file(path: &str, host: Option<&str>) -> bool {
+    loricad_files::resolve(path, host.map(Path::new))
+        .ok()
+        .and_then(|file| loricad_raster::probe(&file).ok())
+        .is_some_and(|probe| !probe.bitonal)
+}
+
 /// The pictures whose files are not known to be colour or grey, and how many
 /// that leaves out. A file that cannot be read is allowed: it is not known.
 fn bitonal_only(
@@ -86,11 +110,7 @@ fn bitonal_only(
     let host = crate::xref_cmd::host_dir(ed);
     let mut allowed = Vec::new();
     for (id, path) in files {
-        let colour = loricad_files::resolve(&path, host.as_deref().map(Path::new))
-            .ok()
-            .and_then(|file| loricad_raster::probe(&file).ok())
-            .is_some_and(|probe| !probe.bitonal);
-        if !colour {
+        if !colour_file(&path, host.as_deref()) {
             allowed.push(id);
         }
     }

@@ -141,3 +141,25 @@ fn nothing_but_pictures_is_changed() {
     state.settle_command();
     assert!(state.waiting().is_none());
 }
+
+#[test]
+fn the_properties_panel_follows_the_same_rule() {
+    use crate::properties::Field;
+    let set = |state: &mut AppState, on: f64| {
+        state.select_all();
+        state.set_property(Field::Transparency, "Background transparency", on, None);
+    };
+    let (mut state, _dir) = drawing(Some(one_bit_png()));
+    set(&mut state, 1.0);
+    assert!(transparent(&state));
+    set(&mut state, 0.0);
+    assert!(!transparent(&state));
+    let (mut state, _dir) = drawing(None);
+    set(&mut state, 1.0);
+    assert!(!transparent(&state));
+    assert!(
+        state.message.contains("black and white"),
+        "{}",
+        state.message
+    );
+}

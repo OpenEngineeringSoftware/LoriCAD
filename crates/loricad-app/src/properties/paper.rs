@@ -1,13 +1,14 @@
 //! The Properties rows of annotations a scale zone sized: the text's height as
 //! it is on paper, and the scale a dimension or leader was drawn for. They
 //! come from the object's attributes, where the other rows need only its
-//! geometry.
+//! geometry. A picture's scale, which its definition counts from, is here for
+//! the same reason.
 
 use loricad_core::{is_annotation, Document, Entity, Object};
 use loricad_ui::key;
 
 use super::shared::shared_value;
-use super::{common_rows, row, rows, value, with_value, Field, Row, Unit};
+use super::{common_rows, image, row, rows, value, with_value, Field, Row, Unit};
 
 const HEIGHT: Row = row(
     Field::PaperHeight,
@@ -56,6 +57,9 @@ pub fn object_rows(objects: &[&Object]) -> Vec<Row> {
 /// Current value of `field`, those of the paper included.
 pub fn object_value(document: &Document, object: &Object, field: Field) -> f64 {
     let unit = paper_unit(object).unwrap_or(f64::NAN);
+    if let (Entity::Image(i), Field::Scale) = (&object.entity, field) {
+        return image::scale(document, i);
+    }
     match field {
         Field::PaperHeight => value(&object.entity, Field::Height) / unit,
         Field::AnnotationScale => document.paper_scale(unit),
@@ -82,7 +86,16 @@ pub fn can_edit(object: &Object, field: Field) -> bool {
 }
 
 /// `object`'s entity with `field` changed; `None` when the value will not do.
-pub fn with_object_value(object: &Object, field: Field, new: f64) -> Option<Entity> {
+pub fn with_object_value(
+    document: &Document,
+    object: &Object,
+    field: Field,
+    new: f64,
+) -> Option<Entity> {
+    if let (Entity::Image(i), Field::Scale) = (&object.entity, field) {
+        let resized = image::resized(i, image::scale(document, i), new)?;
+        return Some(Entity::Image(Box::new(resized)));
+    }
     match field {
         Field::PaperHeight => with_value(&object.entity, Field::Height, new * paper_unit(object)?),
         _ => with_value(&object.entity, field, new),

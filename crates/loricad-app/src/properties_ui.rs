@@ -23,6 +23,7 @@ pub(crate) use text_cell::text_cell;
 use value_row::{total_row, value_row};
 
 mod flag_cell;
+mod image_rows;
 mod text_cell;
 mod value_row;
 
@@ -102,7 +103,9 @@ fn body(ui: &mut Ui, theme: &Theme, state: &AppState, selected: &[&Object]) -> O
     let rows = properties::object_rows(&shown);
     let mut pattern = None;
     let mut reveal = None;
-    if !rows.is_empty() {
+    if image_rows::apply(&shown) {
+        edit = image_rows::show(ui, theme, state, &shown, &rows, filter).or(edit);
+    } else if !rows.is_empty() {
         let geometry = section(ui, theme, &t!("Geometry"), |ui| {
             reveal = crate::block_name_row::show(ui, theme, document, &entities, filter);
             pattern = crate::hatch_pattern_row::show(ui, theme, &entities, state, filter);

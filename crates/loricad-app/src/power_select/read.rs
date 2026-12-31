@@ -73,7 +73,7 @@ pub(super) fn read(
         Prop::Data(at, _) => field(document, object, kind, at),
         Prop::LinetypeScale => Reading::Number(attrs.linetype_scale),
         Prop::Field(f) => Reading::Number(
-            properties::value(&object.entity, f)
+            properties::object_value(document, object, f)
                 / properties::shown_per(document, object.layout, f.unit()),
         ),
     }

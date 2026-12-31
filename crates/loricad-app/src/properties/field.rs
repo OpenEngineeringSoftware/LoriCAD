@@ -98,4 +98,10 @@ pub enum Field {
     Locked,
     Shown,
     Clipped,
+    /// A picture's levels, from 0 to 100, and whether the background of a
+    /// black-and-white one is clear (its size is `Width`, `Height`, `Scale`).
+    Brightness,
+    Contrast,
+    Fade,
+    Transparency,
 }
